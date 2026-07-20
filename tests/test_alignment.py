@@ -60,6 +60,17 @@ def test_reject_weak_text_match() -> None:
         align_to_reference(reference, candidate)
 
 
+@pytest.mark.parametrize(
+    "minimum_coverage",
+    [float("nan"), float("inf"), float("-inf"), -0.1, 1.1],
+)
+def test_reject_invalid_minimum_coverage(minimum_coverage: float) -> None:
+    empty = TimedDocument(language="en")
+
+    with pytest.raises(InvalidInputError, match="finite number from 0 to 1"):
+        align_to_reference(empty, empty, minimum_coverage=minimum_coverage)
+
+
 def test_drop_cues_shifted_entirely_before_media_start() -> None:
     reference = document(
         [10_000_000, 20_000_000, 30_000_000],

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import statistics
 from collections import Counter
 from difflib import SequenceMatcher
@@ -35,6 +36,8 @@ def align_to_reference(
     minimum_scale: float = 0.95,
     maximum_scale: float = 1.05,
 ) -> tuple[TimedDocument, AlignmentReport]:
+    if not math.isfinite(minimum_coverage) or not 0.0 <= minimum_coverage <= 1.0:
+        raise InvalidInputError("Minimum coverage must be a finite number from 0 to 1")
     anchors = _text_anchors(reference, candidate)
     coverage = len(anchors) / max(len(reference.cues), len(candidate.cues), 1)
     if len(anchors) < minimum_anchors:
