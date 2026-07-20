@@ -219,6 +219,31 @@ def test_verification_checks_new_subtitle_dispositions(
     assert result.subtitle_is_forced is forced
 
 
+def test_verification_matches_qualified_language_case(monkeypatch: MonkeyPatch) -> None:
+    source = report("source.mkv", StreamInfo(index=0, kind="video", codec="h264"))
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(
+            index=1,
+            kind="subtitle",
+            codec="subrip",
+            language="zh-hant",
+            title="Traditional Chinese",
+        ),
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="zh-Hant",
+        title="Traditional Chinese",
+    )
+
+    assert result.passed
+
+
 def test_verification_rejects_wrong_new_subtitle_disposition(
     monkeypatch: MonkeyPatch,
 ) -> None:

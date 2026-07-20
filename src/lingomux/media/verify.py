@@ -62,7 +62,8 @@ def verify_muxed_media(
     expected_language = matroska_language_code(language)
     new_subtitle = _new_subtitle(source_report, output_report)
     if new_subtitle is not None and (
-        new_subtitle.language != expected_language or new_subtitle.title != title
+        new_subtitle.language.casefold() != expected_language.casefold()
+        or new_subtitle.title != title
     ):
         new_subtitle = None
     if new_subtitle is None:

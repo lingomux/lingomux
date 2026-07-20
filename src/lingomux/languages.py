@@ -183,4 +183,6 @@ def _valid_subtag(part: str, minimum: int, maximum: int) -> bool:
 
 def matroska_language_code(language: str) -> str:
     tag = normalize_language_tag(language)
+    if "-" in tag:
+        return tag
     return MATROSKA_LANGUAGE_CODES.get(tag.split("-", maxsplit=1)[0], tag)

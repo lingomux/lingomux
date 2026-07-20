@@ -69,4 +69,6 @@ def test_reject_undetermined_translation_target() -> None:
 
 
 def test_matroska_language_code() -> None:
-    assert matroska_language_code("fa-IR") == "fas"
+    assert matroska_language_code("fa") == "fas"
+    assert matroska_language_code("fa-IR") == "fa-IR"
+    assert matroska_language_code("zh-Hant") == "zh-Hant"
