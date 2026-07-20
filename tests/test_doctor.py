@@ -27,6 +27,7 @@ def test_doctor_uses_tool_specific_version_options(monkeypatch: MonkeyPatch) -> 
         ("ffmpeg", "-version"),
         ("ffprobe", "-version"),
         ("mkvmerge", "--version"),
+        ("whisper", "--help"),
     ]
     assert all(status.version is not None for status in statuses)
 
@@ -37,7 +38,7 @@ def test_optional_tool_version_failure_does_not_abort(monkeypatch: MonkeyPatch) 
 
     def fake_run(args: tuple[Path, str], *, timeout: float) -> CommandResult:
         del timeout
-        if args[0] == Path("mkvmerge"):
+        if args[0] in {Path("mkvmerge"), Path("whisper")}:
             raise ExternalToolError("fixture version failure")
         return CommandResult(args=(str(args[0]), args[1]), stdout="tool test\n", stderr="")
 
@@ -46,6 +47,9 @@ def test_optional_tool_version_failure_does_not_abort(monkeypatch: MonkeyPatch) 
 
     statuses = collect_tool_status()
     mkvmerge = next(status for status in statuses if status.name == "mkvmerge")
+    whisper = next(status for status in statuses if status.name == "whisper")
 
     assert mkvmerge.available
     assert mkvmerge.version is None
+    assert whisper.available
+    assert whisper.version is None

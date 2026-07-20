@@ -18,6 +18,7 @@ TOOLS: tuple[tuple[str, bool, str], ...] = (
     ("ffmpeg", True, "-version"),
     ("ffprobe", True, "-version"),
     ("mkvmerge", False, "--version"),
+    ("whisper", False, "--help"),
 )
 
 
