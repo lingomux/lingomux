@@ -9,11 +9,13 @@ from lingomux.process import CommandResult
 from lingomux.subtitles import TimedDocument, read_subtitle
 
 
-def test_read_subtitle_converts_ass_with_ffmpeg(
+@pytest.mark.parametrize("suffix", [".ass", ".ssa"])
+def test_read_subtitle_keeps_ffmpeg_for_generic_ass_and_ssa(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
+    suffix: str,
 ) -> None:
-    subtitle = tmp_path / "styled.ass"
+    subtitle = tmp_path / f"styled{suffix}"
     subtitle.write_text("[Script Info]\n", encoding="utf-8")
 
     def fake_run(

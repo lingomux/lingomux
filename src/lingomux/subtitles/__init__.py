@@ -1,4 +1,11 @@
-from lingomux.subtitles.ass import AssStyle, render_ass, write_ass
+from lingomux.subtitles.ass import (
+    AssParseLimits,
+    AssStyle,
+    parse_ass,
+    read_ass,
+    render_ass,
+    write_ass,
+)
 from lingomux.subtitles.io import read_subtitle
 from lingomux.subtitles.models import SubtitleCue, TimedDocument
 from lingomux.subtitles.quality import LintProfile, LintReport, Severity, lint_document
@@ -16,6 +23,7 @@ __all__ = [
     "SubtitleCue",
     "SubtitleSubtype",
     "AssStyle",
+    "AssParseLimits",
     "TimedDocument",
     "LintProfile",
     "LintReport",
@@ -25,8 +33,10 @@ __all__ = [
     "infer_subtitle_subtype",
     "lint_document",
     "parse_srt",
+    "parse_ass",
     "parse_webvtt",
     "read_srt",
+    "read_ass",
     "read_subtitle",
     "read_webvtt",
     "render_srt",
