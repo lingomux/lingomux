@@ -330,6 +330,40 @@ def test_lint_rejects_an_empty_subtitle(tmp_path: Path) -> None:
     assert "cue None" not in result.stdout
 
 
+def test_lint_uses_a_named_profile(tmp_path: Path) -> None:
+    subtitle = tmp_path / "line.srt"
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:03,000\n" + "x" * 40 + "\n",
+        encoding="utf-8",
+    )
+
+    default_result = runner.invoke(app, ["lint", str(subtitle), "--json"])
+    broadcast_result = runner.invoke(
+        app,
+        ["lint", str(subtitle), "--profile", "broadcast", "--json"],
+    )
+
+    assert default_result.exit_code == 0
+    assert broadcast_result.exit_code == 0
+    assert json.loads(default_result.stdout)["profile"] == "default"
+    payload = json.loads(broadcast_result.stdout)
+    assert payload["profile"] == "broadcast"
+    assert "line-length" in {issue["code"] for issue in payload["issues"]}
+
+
+def test_lint_rejects_an_unknown_profile(tmp_path: Path) -> None:
+    subtitle = tmp_path / "line.srt"
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nText\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["lint", str(subtitle), "--profile", "cinema"])
+
+    assert result.exit_code == 1
+    assert "Unknown lint profile" in result.stderr
+
+
 def test_translate_rejects_an_empty_subtitle_without_writing(tmp_path: Path) -> None:
     subtitle = tmp_path / "empty.srt"
     output = tmp_path / "translated.srt"

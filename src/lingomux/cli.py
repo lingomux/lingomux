@@ -31,6 +31,7 @@ from lingomux.subtitles import (
     AssStyle,
     Severity,
     SubtitleSubtype,
+    get_lint_profile,
     lint_document,
     read_srt,
     read_subtitle,
@@ -175,11 +176,23 @@ def lint_subtitle(
     ] = "und",
     as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
     strict: Annotated[bool, typer.Option(help="Treat warnings as a failing result.")] = False,
+    profile_id: Annotated[
+        str | None,
+        typer.Option(
+            "--profile",
+            help="Named thresholds: general, broadcast, or streaming.",
+        ),
+    ] = None,
 ) -> None:
     """Check an SRT file for timing, layout, and language problems."""
     try:
         document = read_srt(subtitle, language=language)
-        report = lint_document(document)
+        profile = (
+            get_lint_profile(profile_id, language=document.language)
+            if profile_id is not None
+            else None
+        )
+        report = lint_document(document, profile=profile)
     except LingoMuxError as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
@@ -188,6 +201,7 @@ def lint_subtitle(
         payload = report.model_dump(mode="json")
         payload["error_count"] = report.error_count
         payload["warning_count"] = report.warning_count
+        payload["profile"] = profile_id or "default"
         typer.echo(json.dumps(payload, indent=2, ensure_ascii=False))
     else:
         for issue in report.issues:
