@@ -1,8 +1,11 @@
+from pathlib import Path
+
 import pytest
 
 from lingomux.errors import InvalidInputError
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.transcription import select_audio_track
+from lingomux.transcription.audio import build_audio_extraction_plan
 
 
 def report(*streams: StreamInfo) -> MediaReport:
@@ -74,3 +77,23 @@ def test_audio_selection_requires_a_requested_language_match() -> None:
             report(StreamInfo(index=1, kind="audio", codec="aac", language="jpn")),
             language="en",
         )
+
+
+def test_audio_extraction_plan_is_deterministic() -> None:
+    selection = select_audio_track(
+        report(StreamInfo(index=3, kind="audio", codec="aac", language="eng")),
+        stream_index=3,
+    )
+
+    plan = build_audio_extraction_plan(selection)
+
+    assert plan.stream_index == 3
+    assert plan.channels == 1
+    assert plan.sample_rate_hz == 16_000
+    assert plan.normalization == "none"
+    assert plan.ffmpeg_arguments(Path("movie.mkv"), Path("audio.wav"))[-4:] == (
+        "16000",
+        "-c:a",
+        "pcm_s16le",
+        Path("audio.wav"),
+    )

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from pydantic import BaseModel, ConfigDict
 
 from lingomux.errors import InvalidInputError
@@ -26,6 +28,41 @@ class AudioTrackSelection(BaseModel):
     title: str | None
     score: int
     reasons: tuple[str, ...]
+
+
+class AudioExtractionPlan(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    stream_index: int
+    channels: int = 1
+    sample_rate_hz: int = 16_000
+    codec: str = "pcm_s16le"
+    normalization: str = "none"
+
+    def ffmpeg_arguments(self, media: Path, output: Path) -> tuple[str | Path, ...]:
+        return (
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-v",
+            "error",
+            "-i",
+            media,
+            "-map",
+            f"0:{self.stream_index}",
+            "-vn",
+            "-ac",
+            str(self.channels),
+            "-ar",
+            str(self.sample_rate_hz),
+            "-c:a",
+            self.codec,
+            output,
+        )
+
+
+def build_audio_extraction_plan(selection: AudioTrackSelection) -> AudioExtractionPlan:
+    return AudioExtractionPlan(stream_index=selection.stream_index)
 
 
 def select_audio_track(
