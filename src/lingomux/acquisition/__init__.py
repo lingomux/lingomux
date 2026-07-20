@@ -25,6 +25,13 @@ from lingomux.acquisition.provider import (
     SubtitleSearchRequest,
     SubtitleSearchResult,
 )
+from lingomux.acquisition.ranking import (
+    CandidateScoreReason,
+    RankedSubtitleCandidate,
+    SubtitleCandidateRanking,
+    rank_subtitle_candidates,
+    unique_best_candidate,
+)
 
 __all__ = [
     "ArchiveEntry",
@@ -33,6 +40,7 @@ __all__ = [
     "ArchivePolicy",
     "ExtractedArchiveEntry",
     "FrameRate",
+    "CandidateScoreReason",
     "MediaHash",
     "MediaIdentity",
     "MediaIdentityEvidence",
@@ -41,11 +49,15 @@ __all__ = [
     "AcquisitionRequestLimits",
     "ProviderId",
     "ProviderAttribution",
+    "RankedSubtitleCandidate",
     "SubtitleAcquisitionProvider",
     "SubtitleCandidate",
+    "SubtitleCandidateRanking",
     "SubtitleDownloadResult",
     "SubtitleSearchRequest",
     "SubtitleSearchResult",
     "extract_inspected_subtitle_archive",
     "inspect_subtitle_archive",
+    "rank_subtitle_candidates",
+    "unique_best_candidate",
 ]

@@ -8,6 +8,13 @@ from lingomux.acquisition.archive import (
     extract_inspected_subtitle_archive,
     inspect_subtitle_archive,
 )
+from lingomux.acquisition.ranking import (
+    CandidateScoreReason,
+    RankedSubtitleCandidate,
+    SubtitleCandidateRanking,
+    rank_subtitle_candidates,
+    unique_best_candidate,
+)
 
 
 def test_acquisition_exports_archive_quarantine_api() -> None:
@@ -26,4 +33,19 @@ def test_acquisition_exports_archive_quarantine_api() -> None:
         "ExtractedArchiveEntry",
         "extract_inspected_subtitle_archive",
         "inspect_subtitle_archive",
+    } <= set(acquisition.__all__)
+
+
+def test_acquisition_exports_candidate_ranking_api() -> None:
+    assert acquisition.CandidateScoreReason is CandidateScoreReason
+    assert acquisition.RankedSubtitleCandidate is RankedSubtitleCandidate
+    assert acquisition.SubtitleCandidateRanking is SubtitleCandidateRanking
+    assert acquisition.rank_subtitle_candidates is rank_subtitle_candidates
+    assert acquisition.unique_best_candidate is unique_best_candidate
+    assert {
+        "CandidateScoreReason",
+        "RankedSubtitleCandidate",
+        "SubtitleCandidateRanking",
+        "rank_subtitle_candidates",
+        "unique_best_candidate",
     } <= set(acquisition.__all__)
