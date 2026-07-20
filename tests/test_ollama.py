@@ -9,7 +9,13 @@ import pytest
 
 from lingomux.errors import ExternalToolError
 from lingomux.translation import OllamaProvider, TranslationBatch, TranslationText
-from lingomux.translation.ollama import JsonObject, build_chat_request, post_json
+from lingomux.translation.ollama import (
+    PROMPT_VERSION,
+    RESPONSE_SCHEMA_VERSION,
+    JsonObject,
+    build_chat_request,
+    post_json,
+)
 
 
 def test_chat_request_uses_schema_and_context() -> None:
@@ -26,6 +32,8 @@ def test_chat_request_uses_schema_and_context() -> None:
 
     assert request["stream"] is False
     assert isinstance(request["format"], dict)
+    assert task["prompt_version"] == PROMPT_VERSION
+    assert task["response_schema_version"] == RESPONSE_SCHEMA_VERSION
     assert task["context_before"][0]["cue_id"] == "1"
     assert task["cues_to_translate"][0]["cue_id"] == "2"
 

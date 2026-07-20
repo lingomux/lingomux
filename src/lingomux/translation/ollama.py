@@ -16,6 +16,8 @@ from lingomux.translation.contracts import TranslationBatch, TranslationResult
 
 JsonObject = dict[str, object]
 Transport = Callable[[str, JsonObject, float], JsonObject]
+PROMPT_VERSION = "ollama-subtitle-v1"
+RESPONSE_SCHEMA_VERSION = "translation-result-v1"
 
 SYSTEM_PROMPT = """You translate film and television subtitles.
 Preserve meaning, intent, register, names, numbers, inline markup, and recurring terms.
@@ -85,6 +87,8 @@ class OllamaProvider:
 def build_chat_request(model: str, batch: TranslationBatch) -> JsonObject:
     schema = TranslationResult.model_json_schema()
     task = {
+        "prompt_version": PROMPT_VERSION,
+        "response_schema_version": RESPONSE_SCHEMA_VERSION,
         "source_language": batch.source_language,
         "target_language": batch.target_language,
         "register": batch.dialogue_register,
