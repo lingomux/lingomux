@@ -122,3 +122,11 @@ def test_read_srt_rejects_an_oversized_file(tmp_path: Path) -> None:
 
     with pytest.raises(SubtitleParseError, match="20 MB input limit"):
         read_srt(subtitle)
+
+
+def test_parse_srt_accepts_spaces_on_blank_separator_lines() -> None:
+    document = parse_srt(
+        "1\n00:00:00,000 --> 00:00:01,000\nFirst\n   \n2\n00:00:02,000 --> 00:00:03,000\nSecond\n"
+    )
+
+    assert [cue.text for cue in document.cues] == ["First", "Second"]

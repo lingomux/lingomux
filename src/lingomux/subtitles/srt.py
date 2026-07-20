@@ -43,7 +43,7 @@ def parse_srt(content: str, *, language: str = "und") -> TimedDocument:
         return TimedDocument(language=language)
 
     cues: list[SubtitleCue] = []
-    for position, block in enumerate(re.split(r"\n{2,}", normalized), start=1):
+    for position, block in enumerate(re.split(r"\n(?:[^\S\n]*\n)+", normalized), start=1):
         lines = block.splitlines()
         if len(lines) < 3:
             raise SubtitleParseError(f"Cue block {position} has fewer than three lines")
