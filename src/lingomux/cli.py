@@ -707,6 +707,22 @@ def translate_subtitle(
         int,
         typer.Option(min=1, max=100, help="Maximum cues sent in one request."),
     ] = 16,
+    batch_characters: Annotated[
+        int,
+        typer.Option(
+            "--max-batch-characters",
+            min=1,
+            help="Maximum cue text characters sent in one request.",
+        ),
+    ] = 12_000,
+    batch_bytes: Annotated[
+        int,
+        typer.Option(
+            "--max-batch-bytes",
+            min=1,
+            help="Maximum UTF-8 cue text bytes sent in one request.",
+        ),
+    ] = 48_000,
     context_cues: Annotated[
         int,
         typer.Option(min=0, max=20, help="Neighboring cues supplied as context."),
@@ -745,6 +761,8 @@ def translate_subtitle(
                 dialogue_register=register,
                 glossary=glossary,
                 max_batch_cues=batch_size,
+                max_batch_characters=batch_characters,
+                max_batch_bytes=batch_bytes,
                 context_cues=context_cues,
             ),
         )
@@ -1057,6 +1075,22 @@ def run_pipeline(
         int,
         typer.Option(min=1, max=100, help="Maximum cues sent in one request."),
     ] = 16,
+    batch_characters: Annotated[
+        int,
+        typer.Option(
+            "--max-batch-characters",
+            min=1,
+            help="Maximum cue text characters sent in one request.",
+        ),
+    ] = 12_000,
+    batch_bytes: Annotated[
+        int,
+        typer.Option(
+            "--max-batch-bytes",
+            min=1,
+            help="Maximum UTF-8 cue text bytes sent in one request.",
+        ),
+    ] = 48_000,
     context_cues: Annotated[
         int,
         typer.Option(min=0, max=20, help="Neighboring cues supplied as context."),
@@ -1130,6 +1164,8 @@ def run_pipeline(
                 dialogue_register=register,
                 glossary=glossary,
                 max_batch_cues=batch_size,
+                max_batch_characters=batch_characters,
+                max_batch_bytes=batch_bytes,
                 context_cues=context_cues,
             ),
             source_stream_index=source_track,

@@ -26,6 +26,7 @@ from lingomux.subtitles import (
 )
 from lingomux.subtitles.quality import SubtitleIssue
 from lingomux.transcription import WhisperTranscriptionReport
+from lingomux.translation import TranslationSettings
 
 runner = CliRunner()
 
@@ -67,6 +68,63 @@ def test_run_help_lists_manifest_path_privacy_modes() -> None:
 
     assert result.exit_code == 0
     assert "--manifest-path-privacy" in registered_options
+
+
+def test_translation_commands_list_request_size_limits() -> None:
+    command = cast(TyperGroup, get_command(app))
+
+    for command_name in ("translate", "run"):
+        subcommand = command.commands[command_name]
+        registered_options = {
+            option
+            for parameter in subcommand.params
+            if isinstance(parameter, TyperOption)
+            for option in (*parameter.opts, *parameter.secondary_opts)
+        }
+        assert "--max-batch-characters" in registered_options
+        assert "--max-batch-bytes" in registered_options
+
+
+def test_run_passes_request_size_limits(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+
+    def fake_pipeline(*_args: object, **kwargs: object) -> None:
+        settings = cast(TranslationSettings, kwargs["settings"])
+        assert settings.max_batch_characters == 700
+        assert settings.max_batch_bytes == 900
+        raise InvalidInputError("limits checked")
+
+    monkeypatch.setattr("lingomux.cli.run_embedded_subtitle_pipeline", fake_pipeline)
+
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            str(media),
+            "-o",
+            str(tmp_path / "output.mkv"),
+            "--from",
+            "en",
+            "--to",
+            "fa",
+            "--title",
+            "Persian",
+            "--model",
+            "local-model",
+            "--allow-network",
+            "--max-batch-characters",
+            "700",
+            "--max-batch-bytes",
+            "900",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "limits checked" in result.stderr
 
 
 def test_run_passes_manifest_path_privacy_to_the_pipeline(
