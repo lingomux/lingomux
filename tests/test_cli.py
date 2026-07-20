@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 
 from lingomux.cli import app
 from lingomux.doctor import ToolStatus
+from lingomux.errors import InvalidInputError
 from lingomux.media import BurnResult, BurnVerification
 from lingomux.media.models import MediaReport
 from lingomux.planning import PipelinePlan
@@ -569,6 +570,64 @@ def test_burn_runs_as_one_line_with_short_style_options(
     assert style.alignment == 8
     assert style.margin_vertical == 70
     assert style.opaque_box
+
+    human = runner.invoke(
+        app,
+        ["burn", str(media), str(subtitle), "-o", str(output), "-q"],
+    )
+    assert human.exit_code == 0
+    assert "video      stream 0, libx264" in human.stdout
+    assert "quality    veryfast, CRF 23" in human.stdout
+    assert "verified   2 decoded seconds" in human.stdout
+
+
+def test_burn_reports_service_errors(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    subtitle = tmp_path / "film.srt"
+    media.write_bytes(b"media")
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nText.\n",
+        encoding="utf-8",
+    )
+
+    def fail_burn(_media: Path, _subtitle: Path, **_options: object) -> BurnResult:
+        raise InvalidInputError("fixture encoder failure")
+
+    monkeypatch.setattr("lingomux.cli.burn_subtitle", fail_burn)
+
+    result = runner.invoke(
+        app,
+        ["burn", str(media), str(subtitle), "-o", str(tmp_path / "output.mkv")],
+    )
+
+    assert result.exit_code == 1
+    assert "fixture encoder failure" in result.stderr
+
+
+def test_style_reports_invalid_presentation_settings(tmp_path: Path) -> None:
+    subtitle = tmp_path / "source.srt"
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nText.\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "style",
+            str(subtitle),
+            "-o",
+            str(tmp_path / "output.ass"),
+            "--font-name",
+            "Bad,Font",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "font name cannot contain commas" in result.stderr
 
 
 def test_burn_help_shows_the_short_command_options() -> None:
