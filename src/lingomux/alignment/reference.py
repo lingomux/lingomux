@@ -45,6 +45,10 @@ def align_to_reference(
         or maximum_scale < minimum_scale
     ):
         raise InvalidInputError("Alignment scale bounds must be finite, positive, and ordered")
+    if minimum_anchors < 2:
+        raise InvalidInputError("Minimum anchors must be at least 2")
+    if maximum_p95_residual_us < 0:
+        raise InvalidInputError("Maximum residual cannot be negative")
     anchors = _text_anchors(reference, candidate)
     coverage = len(anchors) / max(len(reference.cues), len(candidate.cues), 1)
     if len(anchors) < minimum_anchors:

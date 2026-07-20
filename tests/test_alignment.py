@@ -92,6 +92,21 @@ def test_reject_invalid_scale_bounds(minimum_scale: float, maximum_scale: float)
         )
 
 
+@pytest.mark.parametrize("minimum_anchors", [0, 1])
+def test_reject_too_few_required_anchors(minimum_anchors: int) -> None:
+    empty = TimedDocument(language="en")
+
+    with pytest.raises(InvalidInputError, match="at least 2"):
+        align_to_reference(empty, empty, minimum_anchors=minimum_anchors)
+
+
+def test_reject_negative_residual_limit() -> None:
+    empty = TimedDocument(language="en")
+
+    with pytest.raises(InvalidInputError, match="cannot be negative"):
+        align_to_reference(empty, empty, maximum_p95_residual_us=-1)
+
+
 def test_drop_cues_shifted_entirely_before_media_start() -> None:
     reference = document(
         [10_000_000, 20_000_000, 30_000_000],
