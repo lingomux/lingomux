@@ -62,6 +62,14 @@ class OllamaProvider:
     def name(self) -> str:
         return "ollama"
 
+    @property
+    def prompt_version(self) -> str:
+        return PROMPT_VERSION
+
+    @property
+    def response_schema_version(self) -> str:
+        return RESPONSE_SCHEMA_VERSION
+
     def translate(self, batch: TranslationBatch) -> TranslationResult:
         payload = build_chat_request(self.model, batch)
         response = self._transport(

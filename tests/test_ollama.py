@@ -38,6 +38,13 @@ def test_chat_request_uses_schema_and_context() -> None:
     assert task["cues_to_translate"][0]["cue_id"] == "2"
 
 
+def test_provider_exposes_request_contract_versions() -> None:
+    provider = OllamaProvider(model="test-model")
+
+    assert provider.prompt_version == PROMPT_VERSION
+    assert provider.response_schema_version == RESPONSE_SCHEMA_VERSION
+
+
 def test_provider_parses_structured_response() -> None:
     def transport(_url: str, _payload: JsonObject, _timeout: float) -> JsonObject:
         return {
