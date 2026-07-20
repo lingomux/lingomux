@@ -97,6 +97,22 @@ def test_pipeline_rejects_an_empty_title_before_media_work(tmp_path: Path) -> No
         )
 
 
+def test_pipeline_rejects_a_control_character_in_title(tmp_path: Path) -> None:
+    with pytest.raises(InvalidInputError, match="control characters"):
+        run_embedded_subtitle_pipeline(
+            tmp_path / "missing.mkv",
+            output=tmp_path / "output.mkv",
+            subtitle_output=tmp_path / "output.srt",
+            manifest_output=tmp_path / "output.json",
+            source_language="en",
+            target_language="fa",
+            title="Persian\0track",
+            provider=UnusedProvider(),
+            model_name="unused",
+            settings=TranslationSettings(source_language="en", target_language="fa"),
+        )
+
+
 def test_pipeline_rejects_a_nonrunnable_media_plan(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,

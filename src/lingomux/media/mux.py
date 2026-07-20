@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import unicodedata
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -23,6 +24,15 @@ class MuxResult(BaseModel):
     verification: VerificationReport
 
 
+def validate_subtitle_title(title: str) -> str:
+    normalized = title.strip()
+    if not normalized:
+        raise InvalidInputError("Subtitle title cannot be empty")
+    if any(unicodedata.category(character) == "Cc" for character in normalized):
+        raise InvalidInputError("Subtitle title cannot contain control characters")
+    return normalized
+
+
 def mux_subtitle(
     media: Path,
     subtitle: Path,
@@ -36,8 +46,7 @@ def mux_subtitle(
 ) -> MuxResult:
     source = media.resolve()
     sidecar = subtitle.resolve()
-    if not title.strip():
-        raise InvalidInputError("Subtitle title cannot be empty")
+    normalized_title = validate_subtitle_title(title)
     document = read_srt(sidecar, language=language)
     lint_report = lint_document(document)
     if lint_report.error_count:
@@ -90,7 +99,7 @@ def mux_subtitle(
                 f"-metadata:s:s:{subtitle_position}",
                 f"language={container_language}",
                 f"-metadata:s:s:{subtitle_position}",
-                f"title={title.strip()}",
+                f"title={normalized_title}",
                 f"-disposition:s:{subtitle_position}",
                 dispositions,
                 "-f",
@@ -102,7 +111,7 @@ def mux_subtitle(
             source,
             temporary,
             language=normalized_language,
-            title=title.strip(),
+            title=normalized_title,
             expected_subtitle=sidecar,
             default=default,
             forced=forced,
@@ -119,6 +128,6 @@ def mux_subtitle(
     return MuxResult(
         output=str(target),
         language=normalized_language,
-        title=title.strip(),
+        title=normalized_title,
         verification=verification,
     )

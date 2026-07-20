@@ -8,7 +8,7 @@ from pytest import MonkeyPatch
 from lingomux.errors import InvalidInputError
 from lingomux.media.ffprobe import FFPROBE_TIMEOUT_SECONDS, parse_probe_document, probe_media
 from lingomux.media.models import MediaReport, StreamInfo
-from lingomux.media.mux import mux_subtitle
+from lingomux.media.mux import mux_subtitle, validate_subtitle_title
 from lingomux.process import CommandResult
 
 
@@ -114,3 +114,9 @@ def test_mux_rejects_a_second_default_subtitle(
             title="Persian",
             default=True,
         )
+
+
+@pytest.mark.parametrize("title", ["Line one\nLine two", "Persian\0track"])
+def test_subtitle_title_rejects_control_characters(title: str) -> None:
+    with pytest.raises(InvalidInputError, match="control characters"):
+        validate_subtitle_title(title)

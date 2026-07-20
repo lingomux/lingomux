@@ -20,6 +20,7 @@ from lingomux.manifest import (
     write_manifest,
 )
 from lingomux.media import extract_subtitle, mux_subtitle, verify_muxed_media
+from lingomux.media.mux import validate_subtitle_title
 from lingomux.media.verify import VerificationReport
 from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
 from lingomux.planning import PipelinePlan, plan_pipeline
@@ -79,9 +80,7 @@ def run_embedded_subtitle_pipeline(
         raise InvalidInputError(
             "Translation settings target language does not match the pipeline target language"
         )
-    normalized_title = title.strip()
-    if not normalized_title:
-        raise InvalidInputError("Subtitle title cannot be empty")
+    normalized_title = validate_subtitle_title(title)
 
     source = media.resolve()
     plan = plan_pipeline(
