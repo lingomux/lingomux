@@ -182,3 +182,58 @@ def test_translation_rejects_out_of_order_source_before_provider_call() -> None:
         )
 
     assert provider.call_count == 0
+
+
+def test_translation_rejects_mislabeled_source_before_provider_call() -> None:
+    provider = CountingProvider()
+    source = sample_document().model_copy(update={"language": "fr"})
+
+    with pytest.raises(InvalidInputError, match="does not match en"):
+        translate_document(
+            source,
+            provider,
+            TranslationSettings(source_language="en", target_language="fa"),
+        )
+
+    assert provider.call_count == 0
+
+
+def test_translation_rejects_exact_same_language_before_provider_call() -> None:
+    provider = CountingProvider()
+
+    with pytest.raises(InvalidInputError, match="must differ"):
+        translate_document(
+            sample_document(),
+            provider,
+            TranslationSettings(source_language="en", target_language="en"),
+        )
+
+    assert provider.call_count == 0
+
+
+def test_translation_allows_undetermined_document_language() -> None:
+    provider = CountingProvider()
+    source = sample_document().model_copy(update={"language": "und"})
+
+    translated = translate_document(
+        source,
+        provider,
+        TranslationSettings(source_language="en", target_language="fa"),
+    )
+
+    assert translated.language == "fa"
+    assert provider.call_count > 0
+
+
+def test_translation_allows_regional_localization() -> None:
+    provider = CountingProvider()
+    source = sample_document().model_copy(update={"language": "en-GB"})
+
+    translated = translate_document(
+        source,
+        provider,
+        TranslationSettings(source_language="en-GB", target_language="en-US"),
+    )
+
+    assert translated.language == "en-US"
+    assert provider.call_count > 0

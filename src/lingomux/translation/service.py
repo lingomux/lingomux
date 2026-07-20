@@ -3,7 +3,7 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field
 
 from lingomux.errors import InvalidInputError, ProviderResponseError
-from lingomux.languages import normalize_language_tag, normalize_translation_target
+from lingomux.languages import languages_match, normalize_language_tag, normalize_translation_target
 from lingomux.subtitles import Severity, SubtitleCue, TimedDocument, lint_document
 from lingomux.translation.contracts import (
     TranslationBatch,
@@ -32,6 +32,13 @@ def translate_document(
 ) -> TimedDocument:
     source_language = normalize_language_tag(settings.source_language)
     target_language = normalize_translation_target(settings.target_language)
+    document_language = normalize_language_tag(document.language)
+    if source_language == target_language:
+        raise InvalidInputError("Source and target languages must differ")
+    if document_language != "und" and not languages_match(document_language, source_language):
+        raise InvalidInputError(
+            f"Source subtitle language {document_language} does not match {source_language}"
+        )
     source_lint = lint_document(document)
     timing_errors = [
         issue
