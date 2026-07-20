@@ -1,7 +1,13 @@
 import pytest
 from pydantic import ValidationError
 
-from lingomux.transcription.evidence import SegmentEvidence, WordTiming, WordTimingStatus
+from lingomux.transcription.evidence import (
+    SegmentEvidence,
+    SpeechBackend,
+    TranscriptionEvidence,
+    WordTiming,
+    WordTimingStatus,
+)
 
 
 def test_word_timing_accepts_aligned_evidence() -> None:
@@ -81,4 +87,47 @@ def test_segment_evidence_rejects_words_outside_interval() -> None:
                     status=WordTimingStatus.ALIGNED,
                 ),
             ),
+        )
+
+
+def test_transcription_evidence_reports_word_coverage() -> None:
+    evidence = TranscriptionEvidence(
+        backend=SpeechBackend.FASTER_WHISPER,
+        model="base.en",
+        device="cuda",
+        compute_type="float16",
+        language="en",
+        language_probability=0.98,
+        segments=(
+            SegmentEvidence(
+                cue_id="1",
+                start_us=0,
+                end_us=1_000_000,
+                text="Hello there",
+                words=(
+                    WordTiming(
+                        text="Hello",
+                        start_us=0,
+                        end_us=400_000,
+                        status=WordTimingStatus.ALIGNED,
+                    ),
+                    WordTiming(text="there", status=WordTimingStatus.UNKNOWN),
+                ),
+            ),
+        ),
+    )
+
+    assert evidence.timed_word_coverage == 0.5
+    assert [word.text for word in evidence.words] == ["Hello", "there"]
+
+
+def test_transcription_evidence_rejects_duplicate_cues() -> None:
+    segment = SegmentEvidence(cue_id="1", start_us=0, end_us=1, text="One")
+    with pytest.raises(ValidationError, match="cue IDs must be unique"):
+        TranscriptionEvidence(
+            backend=SpeechBackend.WHISPERX,
+            model="large-v3",
+            device="cpu",
+            language="en",
+            segments=(segment, segment),
         )

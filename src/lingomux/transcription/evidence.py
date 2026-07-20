@@ -12,6 +12,12 @@ class WordTimingStatus(StrEnum):
     UNKNOWN = "unknown"
 
 
+class SpeechBackend(StrEnum):
+    OPENAI_WHISPER = "openai-whisper"
+    FASTER_WHISPER = "faster-whisper"
+    WHISPERX = "whisperx"
+
+
 class WordTiming(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -74,4 +80,42 @@ class SegmentEvidence(BaseModel):
                 continue
             if word.start_us < self.start_us or word.end_us > self.end_us:
                 raise ValueError("timed words must stay inside their segment")
+        return self
+
+
+class TranscriptionEvidence(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    backend: SpeechBackend
+    model: str = Field(min_length=1, max_length=500)
+    model_revision: str | None = Field(default=None, max_length=500)
+    device: str = Field(min_length=1, max_length=100)
+    compute_type: str | None = Field(default=None, max_length=100)
+    language: str = Field(min_length=2, max_length=100)
+    language_probability: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    segments: tuple[SegmentEvidence, ...]
+
+    @property
+    def words(self) -> tuple[WordTiming, ...]:
+        return tuple(word for segment in self.segments for word in segment.words)
+
+    @property
+    def timed_word_coverage(self) -> float:
+        words = self.words
+        if not words:
+            return 0.0
+        timed = sum(word.start_us is not None for word in words)
+        return timed / len(words)
+
+    @model_validator(mode="after")
+    def validate_segments(self) -> TranscriptionEvidence:
+        previous_start = -1
+        identifiers: set[str] = set()
+        for segment in self.segments:
+            if segment.cue_id in identifiers:
+                raise ValueError("segment cue IDs must be unique")
+            if segment.start_us < previous_start:
+                raise ValueError("segments must be ordered by start time")
+            identifiers.add(segment.cue_id)
+            previous_start = segment.start_us
         return self
