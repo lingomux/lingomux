@@ -14,7 +14,7 @@ from lingomux.media import probe_media
 from lingomux.paths import prepare_output, promote_outputs
 from lingomux.process import find_executable, run_command
 from lingomux.subtitles import lint_document, read_srt, write_srt
-from lingomux.transcription.audio import AudioTrackSelection, select_audio_track
+from lingomux.transcription.audio import build_audio_extraction_plan, select_audio_track
 from lingomux.transcription.whisper import read_whisper_json
 
 DEFAULT_TRANSCRIPTION_TIMEOUT_SECONDS = 21_600.0
@@ -87,7 +87,8 @@ def transcribe_media_with_whisper(
     with tempfile.TemporaryDirectory(prefix="lingomux-whisper-") as temporary_directory:
         work = Path(temporary_directory)
         audio = work / "audio.wav"
-        _extract_whisper_audio(source, selection, audio)
+        audio_plan = build_audio_extraction_plan(selection)
+        run_command(audio_plan.ffmpeg_arguments(source, audio), timeout=600)
         arguments: list[str | Path] = [
             whisper,
             audio,
@@ -141,35 +142,6 @@ def transcribe_media_with_whisper(
         duration_us=document.duration_us,
         warning_count=lint.warning_count,
         selection_reasons=selection.reasons,
-    )
-
-
-def _extract_whisper_audio(
-    media: Path,
-    selection: AudioTrackSelection,
-    output: Path,
-) -> None:
-    run_command(
-        (
-            "ffmpeg",
-            "-nostdin",
-            "-hide_banner",
-            "-v",
-            "error",
-            "-i",
-            media,
-            "-map",
-            f"0:{selection.stream_index}",
-            "-vn",
-            "-ac",
-            "1",
-            "-ar",
-            "16000",
-            "-c:a",
-            "pcm_s16le",
-            output,
-        ),
-        timeout=600,
     )
 
 
