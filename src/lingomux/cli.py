@@ -21,7 +21,15 @@ from lingomux.media import (
 from lingomux.paths import prepare_output
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
-from lingomux.subtitles import Severity, SubtitleSubtype, lint_document, read_srt, write_srt
+from lingomux.subtitles import (
+    AssStyle,
+    Severity,
+    SubtitleSubtype,
+    lint_document,
+    read_srt,
+    write_ass,
+    write_srt,
+)
 from lingomux.transcription import transcribe_media_with_whisper
 from lingomux.translation import (
     OllamaProvider,
@@ -206,6 +214,106 @@ def extract_subtitle_track(
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
     typer.echo(result)
+
+
+@app.command("style")
+def style_subtitle(
+    subtitle: InputFile,
+    output: OutputFile,
+    language: Annotated[
+        str,
+        typer.Option("--language", "-l", help="BCP 47 language tag for the subtitle."),
+    ] = "und",
+    font_name: Annotated[str, typer.Option(help="Preferred playback font family.")] = "Arial",
+    font_size: Annotated[
+        float,
+        typer.Option(min=8, max=200, help="ASS font size in script resolution units."),
+    ] = 48.0,
+    primary_color: Annotated[
+        str,
+        typer.Option(help="Text color as #RRGGBB or #RRGGBBAA."),
+    ] = "#FFFFFF",
+    outline_color: Annotated[
+        str,
+        typer.Option(help="Outline color as #RRGGBB or #RRGGBBAA."),
+    ] = "#000000",
+    background_color: Annotated[
+        str,
+        typer.Option(help="Shadow or box color as #RRGGBB or #RRGGBBAA."),
+    ] = "#00000080",
+    bold: Annotated[bool, typer.Option(help="Prefer bold text.")] = False,
+    italic: Annotated[bool, typer.Option(help="Prefer italic text.")] = False,
+    underline: Annotated[bool, typer.Option(help="Prefer underlined text.")] = False,
+    outline: Annotated[
+        float,
+        typer.Option(min=0, max=10, help="Outline thickness."),
+    ] = 2.0,
+    shadow: Annotated[
+        float,
+        typer.Option(min=0, max=10, help="Shadow depth."),
+    ] = 0.0,
+    alignment: Annotated[
+        int,
+        typer.Option(min=1, max=9, help="ASS numpad alignment, 2 is bottom center."),
+    ] = 2,
+    margin_left: Annotated[int, typer.Option(min=0, max=2_000)] = 80,
+    margin_right: Annotated[int, typer.Option(min=0, max=2_000)] = 80,
+    margin_vertical: Annotated[int, typer.Option(min=0, max=2_000)] = 60,
+    resolution_width: Annotated[
+        int,
+        typer.Option(min=16, max=16_384, help="ASS script width."),
+    ] = 1_920,
+    resolution_height: Annotated[
+        int,
+        typer.Option(min=16, max=16_384, help="ASS script height."),
+    ] = 1_080,
+    overwrite: Annotated[bool, typer.Option(help="Replace an existing ASS file.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Convert SRT to styled ASS with validated playback preferences."""
+    try:
+        document = read_srt(subtitle, language=language)
+        style = AssStyle(
+            font_name=font_name,
+            font_size=font_size,
+            primary_color=primary_color,
+            outline_color=outline_color,
+            background_color=background_color,
+            bold=bold,
+            italic=italic,
+            underline=underline,
+            outline=outline,
+            shadow=shadow,
+            alignment=alignment,
+            margin_left=margin_left,
+            margin_right=margin_right,
+            margin_vertical=margin_vertical,
+            play_resolution_x=resolution_width,
+            play_resolution_y=resolution_height,
+        )
+        result = write_ass(
+            document,
+            output,
+            style=style,
+            overwrite=overwrite,
+            inputs=(subtitle,),
+        )
+    except (LingoMuxError, ValueError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(
+            json.dumps(
+                {"output": str(result), "language": document.language, "style": style.model_dump()},
+                indent=2,
+            )
+        )
+        return
+    typer.echo(f"wrote       {result}")
+    typer.echo(f"font        {style.font_name} {style.font_size:g}")
+    typer.echo(f"alignment   {style.alignment}")
+    typer.echo("player note soft-subtitle styles can be overridden by playback settings")
 
 
 @app.command("mux")

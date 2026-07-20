@@ -427,6 +427,62 @@ def test_plan_displays_track_subtypes(
     assert "source     embedded-text (full)" in result.stdout
 
 
+def test_style_command_writes_ass_preferences(tmp_path: Path) -> None:
+    subtitle = tmp_path / "source.srt"
+    output = tmp_path / "styled.ass"
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:02,000\nStyled subtitle.\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "style",
+            str(subtitle),
+            "--output",
+            str(output),
+            "--language",
+            "en",
+            "--font-name",
+            "Inter",
+            "--font-size",
+            "56",
+            "--primary-color",
+            "#F5E6D3",
+            "--alignment",
+            "8",
+            "--margin-vertical",
+            "72",
+        ],
+    )
+
+    assert result.exit_code == 0
+    content = output.read_text(encoding="utf-8-sig")
+    assert "Style: Default,Inter,56,&H00D3E6F5" in content
+    assert ",8,80,80,72,1" in content
+    assert "soft-subtitle styles can be overridden" in result.stdout
+
+
+def test_style_json_reports_effective_settings(tmp_path: Path) -> None:
+    subtitle = tmp_path / "source.srt"
+    output = tmp_path / "styled.ass"
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:02,000\nStyled subtitle.\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        ["style", str(subtitle), "--output", str(output), "--font-size", "60", "--json"],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["style"]["font_size"] == 60
+    assert payload["output"] == str(output.resolve())
+
+
 def test_module_cli_writes_a_unicode_output_path(tmp_path: Path) -> None:
     subtitle_text = """1
 00:00:01,000 --> 00:00:02,000
