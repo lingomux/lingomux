@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from enum import StrEnum
+from typing import Annotated
 
 import regex
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_serializer, model_validator
 
 from lingomux.subtitles.models import SubtitleCue, TimedDocument
 from lingomux.subtitles.persian import persian_text_issues
@@ -29,6 +31,13 @@ class SubtitleIssue(BaseModel):
     cue_id: str | None = None
 
 
+def _freeze_issues(value: Sequence[SubtitleIssue]) -> Sequence[SubtitleIssue]:
+    return tuple(value)
+
+
+ImmutableSubtitleIssues = Annotated[Sequence[SubtitleIssue], AfterValidator(_freeze_issues)]
+
+
 class LintProfile(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -50,7 +59,11 @@ class LintReport(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     cue_count: int
-    issues: list[SubtitleIssue] = []
+    issues: ImmutableSubtitleIssues = Field(default_factory=tuple, validate_default=True)
+
+    @field_serializer("issues")
+    def serialize_issues(self, value: Sequence[SubtitleIssue]) -> list[SubtitleIssue]:
+        return list(value)
 
     @property
     def error_count(self) -> int:

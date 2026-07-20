@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
@@ -216,7 +216,7 @@ def _validate_result(batch: TranslationBatch, result: TranslationResult) -> None
         raise ProviderResponseError("Provider returned an empty translation")
 
 
-def _split_scenes(cues: list[SubtitleCue], scene_gap_us: int) -> list[list[SubtitleCue]]:
+def _split_scenes(cues: Sequence[SubtitleCue], scene_gap_us: int) -> list[list[SubtitleCue]]:
     scenes: list[list[SubtitleCue]] = []
     current: list[SubtitleCue] = []
     previous: SubtitleCue | None = None

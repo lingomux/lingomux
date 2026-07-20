@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Sequence
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_serializer, model_validator
 
 from lingomux.languages import normalize_language_tag
 
@@ -39,11 +41,22 @@ class SubtitleCue(BaseModel):
         return self.end_us - self.start_us
 
 
+def _freeze_cues(value: Sequence[SubtitleCue]) -> Sequence[SubtitleCue]:
+    return tuple(value)
+
+
+ImmutableSubtitleCues = Annotated[Sequence[SubtitleCue], AfterValidator(_freeze_cues)]
+
+
 class TimedDocument(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     language: str = "und"
-    cues: list[SubtitleCue] = []
+    cues: ImmutableSubtitleCues = Field(default_factory=tuple, validate_default=True)
+
+    @field_serializer("cues")
+    def serialize_cues(self, value: Sequence[SubtitleCue]) -> list[SubtitleCue]:
+        return list(value)
 
     @model_validator(mode="after")
     def validate_document(self) -> TimedDocument:

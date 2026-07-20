@@ -1,9 +1,20 @@
+import json
 import math
+from collections.abc import Sequence
+from typing import assert_type, cast
 
 import pytest
 from pydantic import ValidationError
 
-from lingomux.subtitles import LintProfile, SubtitleCue, TimedDocument, lint_document
+from lingomux.subtitles import (
+    LintProfile,
+    LintReport,
+    Severity,
+    SubtitleCue,
+    TimedDocument,
+    lint_document,
+)
+from lingomux.subtitles.quality import SubtitleIssue
 
 THRESHOLD_FIELDS = (
     "max_characters_per_second",
@@ -13,6 +24,43 @@ THRESHOLD_FIELDS = (
     "max_duration_us",
     "min_gap_us",
 )
+
+
+def test_lint_report_copies_and_freezes_issues() -> None:
+    issue_list = [
+        SubtitleIssue(
+            severity=Severity.WARNING,
+            code="review",
+            message="Review this cue",
+            cue_id="1",
+        )
+    ]
+    report = LintReport(cue_count=1, issues=issue_list)
+    issue_list.clear()
+
+    assert_type(report.issues, Sequence[SubtitleIssue])
+    assert len(report.issues) == 1
+    with pytest.raises(AttributeError):
+        cast(list[SubtitleIssue], report.issues).clear()
+
+
+def test_lint_report_keeps_json_issues_as_a_list() -> None:
+    report = LintReport(
+        cue_count=1,
+        issues=[
+            SubtitleIssue(
+                severity=Severity.WARNING,
+                code="review",
+                message="Review this cue",
+                cue_id="1",
+            )
+        ],
+    )
+
+    payload = json.loads(report.model_dump_json())
+
+    assert isinstance(payload["issues"], list)
+    assert payload["issues"][0]["code"] == "review"
 
 
 def test_lint_profile_keeps_default_thresholds() -> None:
@@ -141,7 +189,7 @@ def test_clean_persian_cues_pass() -> None:
 
     report = lint_document(document)
 
-    assert report.issues == []
+    assert report.issues == ()
 
 
 def test_wrong_script_is_a_blocking_document_error() -> None:
