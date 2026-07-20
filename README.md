@@ -398,6 +398,8 @@ A shortened example:
   "subtitle_forced": false,
   "provider": "ollama",
   "model": "MODEL_NAME",
+  "prompt_version": "ollama-subtitle-v2",
+  "response_schema_version": "translation-result-v1",
   "max_batch_cues": 16,
   "max_batch_characters": 12000,
   "max_batch_bytes": 48000,
