@@ -3,6 +3,7 @@ from typing import Any, cast
 
 import pytest
 
+import lingomux.subtitles as subtitles
 from lingomux.errors import InvalidInputError
 from lingomux.subtitles.models import SubtitleCue, TimedDocument
 from lingomux.subtitles.profiles import (
@@ -25,6 +26,13 @@ def test_builtin_profile_ids_are_explicit_and_stable() -> None:
     assert BROADCAST_PROFILE.id == BROADCAST_PROFILE_ID == "broadcast"
     assert STREAMING_PROFILE.id == STREAMING_PROFILE_ID == "streaming"
     assert LINT_PROFILE_REGISTRY.ids == ("general", "broadcast", "streaming")
+
+
+def test_subtitle_package_exports_named_profiles() -> None:
+    assert subtitles.NamedLintProfile is NamedLintProfile
+    assert subtitles.LintProfileRegistry is LintProfileRegistry
+    assert subtitles.LINT_PROFILE_REGISTRY is LINT_PROFILE_REGISTRY
+    assert subtitles.get_lint_profile is get_lint_profile
 
 
 def test_builtin_profiles_keep_conservative_threshold_ordering() -> None:
