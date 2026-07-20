@@ -1,0 +1,72 @@
+name: Acquisition provider proposal
+description: Propose a subtitle search or download provider with terms and test evidence.
+title: "Provider: "
+labels:
+  - provider
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Provider name
+    validations:
+      required: true
+  - type: input
+    id: api
+    attributes:
+      label: Official API documentation
+      placeholder: https://example.com/api-docs
+    validations:
+      required: true
+  - type: input
+    id: terms
+    attributes:
+      label: Terms URL
+      placeholder: https://example.com/terms
+    validations:
+      required: true
+  - type: textarea
+    id: capabilities
+    attributes:
+      label: Supported operations
+      description: Describe search, download, languages, subtitle types, archive formats, and file-size limits.
+    validations:
+      required: true
+  - type: textarea
+    id: attribution
+    attributes:
+      label: Attribution and redistribution
+      description: State required credit, storage rules, removal duties, and fixture redistribution rights.
+    validations:
+      required: true
+  - type: textarea
+    id: auth
+    attributes:
+      label: Authentication and consent
+      description: Name required environment variables without including values. Explain every network request.
+    validations:
+      required: true
+  - type: textarea
+    id: limits
+    attributes:
+      label: Rate and request limits
+      description: Include documented quotas, retry headers, maximum page sizes, and download limits.
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Contract test plan
+      description: Explain how mocked responses cover success, malformed data, limits, removal, and attribution.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Provider checks
+      options:
+        - label: The proposal uses an official documented API, not page scraping.
+          required: true
+        - label: Tests will not contact the live provider.
+          required: true
+        - label: No API key, token, cookie, or private response is included here.
+          required: true
