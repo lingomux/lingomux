@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from pytest import MonkeyPatch
 
-from lingomux.errors import InvalidInputError
+from lingomux.errors import ExternalToolError, InvalidInputError
 from lingomux.media.burn import (
     burn_subtitle,
     render_ass_filter,
@@ -254,6 +254,49 @@ def test_burn_subtitle_rejects_output_and_font_paths(tmp_path: Path) -> None:
         )
 
 
+def test_burn_subtitle_rejects_a_blocking_subtitle_lint(tmp_path: Path) -> None:
+    media = tmp_path / "source.mkv"
+    subtitle = tmp_path / "empty.srt"
+    media.write_bytes(b"media")
+    subtitle.write_text("", encoding="utf-8")
+
+    with pytest.raises(InvalidInputError, match="blocking lint errors"):
+        burn_subtitle(media, subtitle, output=tmp_path / "output.mkv")
+
+
+def test_burn_subtitle_removes_temporary_output_after_encoder_failure(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "source.mkv"
+    subtitle = tmp_path / "source.srt"
+    media.write_bytes(b"media")
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nText.\n",
+        encoding="utf-8",
+    )
+    report = media_report(StreamInfo(index=0, kind="video", codec="h264"))
+
+    def fail_encoder(
+        _args: Sequence[str | Path],
+        *,
+        timeout: float | None = None,
+    ) -> CommandResult:
+        assert timeout is not None
+        raise ExternalToolError("encoder failed")
+
+    def fake_probe(_path: Path) -> MediaReport:
+        return report
+
+    monkeypatch.setattr("lingomux.media.burn.probe_media", fake_probe)
+    monkeypatch.setattr("lingomux.media.burn.run_command", fail_encoder)
+
+    with pytest.raises(ExternalToolError, match="encoder failed"):
+        burn_subtitle(media, subtitle, output=tmp_path / "output.mkv")
+
+    assert not list(tmp_path.glob("*.lingomux.tmp.*"))
+
+
 def test_verify_burned_media_reports_stream_and_duration_changes(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
@@ -292,3 +335,43 @@ def test_verify_burned_media_reports_stream_and_duration_changes(
     assert "soft subtitle" in message
     assert "expected 1 chapters" in message
     assert "duration changed" in message
+
+
+def test_verify_burned_media_checks_copied_audio_metadata(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = media_report(
+        StreamInfo(index=0, kind="video", codec="mpeg4"),
+        StreamInfo(index=1, kind="audio", codec="aac", language="eng", title="Main"),
+    )
+    broken = MediaReport(
+        path=str(tmp_path / "broken.mkv"),
+        format_name="matroska",
+        duration_seconds=10,
+        streams=[
+            StreamInfo(index=0, kind="video", codec="h264"),
+            StreamInfo(index=1, kind="video", codec="h264"),
+            StreamInfo(index=2, kind="audio", codec="opus", language="fra", title="Dub"),
+        ],
+        chapters=source.chapters,
+    )
+
+    def fake_probe(_path: Path) -> MediaReport:
+        return broken
+
+    monkeypatch.setattr("lingomux.media.burn.probe_media", fake_probe)
+
+    with pytest.raises(InvalidInputError) as captured:
+        verify_burned_media(
+            source,
+            tmp_path / "broken.mkv",
+            video_encoder="libx264",
+            audio_encoder="copy",
+            verify_seconds=0,
+        )
+
+    message = str(captured.value)
+    assert "expected one video stream" in message
+    assert "changed codec" in message
+    assert "changed language or title" in message
