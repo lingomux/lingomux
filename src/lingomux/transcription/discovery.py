@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from lingomux.errors import ExternalToolError, InvalidInputError
-from lingomux.process import run_command
+from lingomux.process import find_executable, run_command
 
 PACKAGE_NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
 MODULE_PROBE = (
@@ -64,6 +65,62 @@ def probe_python_module(
         package=distribution,
         package_version=payload.package,
     )
+
+
+def discover_python_module(
+    *,
+    module: str,
+    distribution: str,
+    executable: Path | None = None,
+) -> PythonModuleRuntime | None:
+    if executable is not None:
+        runtime = probe_python_module(executable, module=module, distribution=distribution)
+        if runtime is None:
+            raise InvalidInputError(
+                f"Python environment does not contain {distribution}: {executable.resolve()}"
+            )
+        return runtime
+
+    for candidate in _python_candidates():
+        try:
+            runtime = probe_python_module(candidate, module=module, distribution=distribution)
+        except InvalidInputError:
+            continue
+        if runtime is not None:
+            return runtime
+    return None
+
+
+def _python_candidates() -> tuple[Path, ...]:
+    candidates = [Path(sys.executable)]
+    python = find_executable("python")
+    if python is not None:
+        candidates.append(python)
+    launcher = find_executable("py")
+    if launcher is not None:
+        try:
+            listed = run_command((launcher, "-0p"), timeout=10.0)
+        except ExternalToolError:
+            pass
+        else:
+            candidates.extend(parse_python_launcher_output(listed.stdout))
+    unique: list[Path] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        identity = str(candidate.resolve()).casefold()
+        if identity not in seen:
+            seen.add(identity)
+            unique.append(candidate.resolve())
+    return tuple(unique)
+
+
+def parse_python_launcher_output(output: str) -> tuple[Path, ...]:
+    paths: list[Path] = []
+    for line in output.splitlines():
+        match = re.search(r"([A-Za-z]:\\.*?python(?:\.exe)?)\s*$", line, flags=re.IGNORECASE)
+        if match:
+            paths.append(Path(match.group(1)))
+    return tuple(paths)
 
 
 def _validate_package_name(value: str, *, label: str) -> None:
