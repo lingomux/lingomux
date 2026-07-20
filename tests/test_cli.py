@@ -658,7 +658,7 @@ def test_style_reports_invalid_presentation_settings(tmp_path: Path) -> None:
 
 
 def test_burn_help_shows_the_short_command_options() -> None:
-    result = runner.invoke(app, ["burn", "--help"], terminal_width=160)
+    result = runner.invoke(app, ["burn", "--help"], env={"COLUMNS": "160"})
 
     assert result.exit_code == 0
     assert "-q" in result.stdout
