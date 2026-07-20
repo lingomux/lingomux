@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import os
+import platform
 import tempfile
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
+from lingomux import __version__
 from lingomux.doctor import collect_tool_status
 from lingomux.errors import InvalidInputError
 from lingomux.languages import normalize_language_tag
@@ -14,6 +16,7 @@ from lingomux.manifest import (
     artifact_record,
     glossary_sha256,
     new_manifest_timestamp,
+    tool_record,
     write_manifest,
 )
 from lingomux.media import extract_subtitle, mux_subtitle, verify_muxed_media
@@ -58,6 +61,8 @@ def run_embedded_subtitle_pipeline(
     hash_media_streams: bool = True,
     hash_artifacts: bool = True,
     decode_seconds: float = 5.0,
+    default: bool = False,
+    forced: bool = False,
 ) -> PipelineResult:
     normalized_source_language = normalize_language_tag(source_language)
     normalized_target_language = normalize_language_tag(target_language)
@@ -140,6 +145,8 @@ def run_embedded_subtitle_pipeline(
                 output=media_temporary,
                 language=normalized_target_language,
                 title=normalized_title,
+                default=default,
+                forced=forced,
             )
             verification = verify_muxed_media(
                 source,
@@ -147,6 +154,8 @@ def run_embedded_subtitle_pipeline(
                 language=normalized_target_language,
                 title=normalized_title,
                 expected_subtitle=translated_temporary,
+                default=default,
+                forced=forced,
                 hash_media=hash_media_streams,
                 decode_seconds=decode_seconds,
             )
@@ -164,9 +173,21 @@ def run_embedded_subtitle_pipeline(
             source_stream_index=plan.source_stream_index,
             source_language=normalized_source_language,
             target_language=normalized_target_language,
+            subtitle_title=normalized_title,
+            subtitle_default=default,
+            subtitle_forced=forced,
             provider=provider.name,
             model=model_name,
             dialogue_register=settings.dialogue_register,
+            max_batch_cues=settings.max_batch_cues,
+            context_cues=settings.context_cues,
+            scene_gap_us=settings.scene_gap_us,
+            hash_media_streams=hash_media_streams,
+            hash_artifacts=hash_artifacts,
+            decode_seconds=decode_seconds,
+            lingomux_version=__version__,
+            python_version=platform.python_version(),
+            operating_system=f"{platform.system()} {platform.release()}",
             glossary_sha256=glossary_sha256(settings.glossary),
             lint_error_count=lint_report.error_count,
             lint_warning_count=lint_report.warning_count,
@@ -177,7 +198,7 @@ def run_embedded_subtitle_pipeline(
                 artifact_record(media_target, role="media", include_hash=hash_artifacts),
                 artifact_record(subtitle_target, role="subtitle", include_hash=hash_artifacts),
             ],
-            tools=collect_tool_status(),
+            tools=[tool_record(status) for status in collect_tool_status()],
             verification=verification,
             steps=["inspect", "extract", "translate", "lint", "mux", "verify"],
         )

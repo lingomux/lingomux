@@ -23,10 +23,19 @@ class ArtifactRecord(BaseModel):
     sha256: str | None = None
 
 
+class ToolRecord(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    required: bool
+    available: bool
+    version: str | None = None
+
+
 class PipelineManifest(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    schema_version: str = "2"
+    schema_version: str = "3"
     created_at: str
     operation: str
     status: str
@@ -34,9 +43,21 @@ class PipelineManifest(BaseModel):
     source_stream_index: int
     source_language: str
     target_language: str
+    subtitle_title: str
+    subtitle_default: bool
+    subtitle_forced: bool
     provider: str
     model: str
     dialogue_register: str
+    max_batch_cues: int
+    context_cues: int
+    scene_gap_us: int
+    hash_media_streams: bool
+    hash_artifacts: bool
+    decode_seconds: float
+    lingomux_version: str
+    python_version: str
+    operating_system: str
     glossary_sha256: str | None = None
     lint_error_count: int
     lint_warning_count: int
@@ -44,13 +65,22 @@ class PipelineManifest(BaseModel):
     translation_warning_count: int
     inputs: list[ArtifactRecord]
     outputs: list[ArtifactRecord]
-    tools: list[ToolStatus]
+    tools: list[ToolRecord]
     verification: VerificationReport
     steps: list[str]
 
 
 def new_manifest_timestamp() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def tool_record(status: ToolStatus) -> ToolRecord:
+    return ToolRecord(
+        name=status.name,
+        required=status.required,
+        available=status.available,
+        version=status.version,
+    )
 
 
 def artifact_record(path: Path, *, role: str, include_hash: bool) -> ArtifactRecord:

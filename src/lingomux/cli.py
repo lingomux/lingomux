@@ -550,6 +550,14 @@ def run_pipeline(
     ],
     title: Annotated[str, typer.Option(help="Player-visible name for the new track.")],
     model: Annotated[str, typer.Option(help="Installed Ollama model name.")],
+    default_track: Annotated[
+        bool,
+        typer.Option("--default", help="Mark the new track as default."),
+    ] = False,
+    forced: Annotated[
+        bool,
+        typer.Option(help="Mark the new track as forced."),
+    ] = False,
     allow_network: Annotated[
         bool,
         typer.Option(help="Permit the request to the configured Ollama endpoint."),
@@ -666,6 +674,8 @@ def run_pipeline(
             hash_media_streams=hash_media,
             hash_artifacts=hash_artifacts,
             decode_seconds=decode_seconds,
+            default=default_track,
+            forced=forced,
         )
     except (LingoMuxError, ValueError) as error:
         typer.echo(f"error: {error}", err=True)

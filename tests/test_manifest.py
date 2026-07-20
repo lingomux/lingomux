@@ -2,10 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from lingomux.doctor import ToolStatus
 from lingomux.errors import InvalidInputError
 from lingomux.manifest import (
     PipelineManifest,
+    ToolRecord,
     artifact_record,
     file_sha256,
     glossary_sha256,
@@ -37,16 +37,28 @@ def test_write_manifest_requires_explicit_overwrite(tmp_path: Path) -> None:
         source_stream_index=2,
         source_language="en",
         target_language="fa",
+        subtitle_title="Persian",
+        subtitle_default=False,
+        subtitle_forced=False,
         provider="test",
         model="test-model",
         dialogue_register="natural dialogue",
+        max_batch_cues=16,
+        context_cues=3,
+        scene_gap_us=8_000_000,
+        hash_media_streams=True,
+        hash_artifacts=True,
+        decode_seconds=5,
+        lingomux_version="test",
+        python_version="3.11.0",
+        operating_system="Test OS",
         lint_error_count=0,
         lint_warning_count=0,
         translation_error_count=0,
         translation_warning_count=0,
         inputs=[artifact_record(artifact, role="input", include_hash=False)],
         outputs=[],
-        tools=[ToolStatus(name="ffmpeg", required=True, available=True)],
+        tools=[ToolRecord(name="ffmpeg", required=True, available=True)],
         verification=VerificationReport(input_stream_count=1, output_stream_count=2),
         steps=["test"],
     )

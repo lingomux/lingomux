@@ -209,6 +209,7 @@ def test_run_embedded_pipeline_writes_manifest(sample_media: Path, tmp_path: Pat
             glossary={"Test": "آزمایش"},
         ),
         decode_seconds=1,
+        forced=True,
     )
 
     assert result.verification.passed
@@ -218,6 +219,11 @@ def test_run_embedded_pipeline_writes_manifest(sample_media: Path, tmp_path: Pat
     manifest_text = manifest_output.read_text(encoding="utf-8")
     assert '"status": "complete"' in manifest_text
     assert '"sha256":' in manifest_text
+    assert '"subtitle_title": "Persian"' in manifest_text
+    assert '"subtitle_forced": true' in manifest_text
+    assert '"max_batch_cues": 16' in manifest_text
+    assert '"decode_seconds": 1.0' in manifest_text
+    assert '"path"' not in manifest_text.split('"tools":', maxsplit=1)[1]
     assert "fixture-model" in manifest_text
     assert "Test" not in manifest_text
 

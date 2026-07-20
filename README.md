@@ -244,7 +244,7 @@ track's disposition would break stream-preservation guarantees.
 
 ## Job manifest
 
-`run` writes a JSON record after the output passes verification. It contains input and output SHA-256 hashes by default, tool versions, source selection, provider and model names, glossary hash, translation and lint counts, and verification results.
+`run` writes a JSON record after the output passes verification. It contains input and output SHA-256 hashes by default, tool versions, runtime details, source selection, track flags, effective translation settings, provider and model names, glossary hash, quality counts, and verification settings.
 
 It does not contain subtitle text, glossary contents, provider request bodies, secrets, or credentials. File hashing can be disabled with `--no-hash-artifacts` when the extra full-file read is not acceptable.
 
@@ -252,15 +252,24 @@ A shortened example:
 
 ```json
 {
-  "schema_version": "2",
+  "schema_version": "3",
   "operation": "embedded-subtitle-pipeline",
   "status": "complete",
   "source_kind": "embedded-text",
   "source_stream_index": 2,
   "source_language": "en",
   "target_language": "fa",
+  "subtitle_title": "Persian",
+  "subtitle_default": false,
+  "subtitle_forced": false,
   "provider": "ollama",
   "model": "MODEL_NAME",
+  "max_batch_cues": 16,
+  "context_cues": 3,
+  "scene_gap_us": 8000000,
+  "hash_media_streams": true,
+  "hash_artifacts": true,
+  "decode_seconds": 5.0,
   "translation_error_count": 0,
   "translation_warning_count": 1,
   "lint_error_count": 0,
