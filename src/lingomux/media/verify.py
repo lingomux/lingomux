@@ -111,9 +111,32 @@ def verify_muxed_media(
 
     hashes_checked = 0
     if hash_media:
-        hash_pairs: list[tuple[StreamInfo, StreamInfo]] = []
-        for source_stream, output_stream in stream_mapping:
-            if source_stream.kind not in {"video", "audio"}:
+        supported_pairs = [
+            (source_stream, output_stream)
+            for source_stream, output_stream in stream_mapping
+            if source_stream.kind in {"video", "audio", "subtitle", "data"}
+        ]
+        source_timing = packet_timing_fingerprints(
+            source,
+            tuple(source_stream.index for source_stream, _ in supported_pairs),
+        )
+        output_candidates: list[tuple[StreamInfo, StreamInfo, str]] = []
+        for (source_stream, output_stream), source_times in zip(
+            supported_pairs,
+            source_timing,
+            strict=True,
+        ):
+            if source_times is None and source_stream.kind in {"subtitle", "data"}:
+                continue
+            if source_times is None:
+                issues.append(
+                    VerificationIssue(
+                        code="stream-hash-unavailable",
+                        message=(
+                            f"Cannot find packets for input stream {source_stream.index}"
+                        ),
+                    )
+                )
                 continue
             if output_stream is None:
                 issues.append(
@@ -139,35 +162,51 @@ def verify_muxed_media(
                     )
                 )
                 continue
-            hash_pairs.append((source_stream, output_stream))
+            output_candidates.append((source_stream, output_stream, source_times))
+
+        output_timing = packet_timing_fingerprints(
+            output,
+            tuple(output_stream.index for _, output_stream, _ in output_candidates),
+        )
+        hash_pairs: list[tuple[StreamInfo, StreamInfo, str, str]] = []
+        for (source_stream, output_stream, source_times), output_times in zip(
+            output_candidates,
+            output_timing,
+            strict=True,
+        ):
+            if output_times is None:
+                issues.append(
+                    VerificationIssue(
+                        code="stream-hash-unavailable",
+                        message=(
+                            f"Cannot find output packets for input stream {source_stream.index}"
+                        ),
+                    )
+                )
+                continue
+            hash_pairs.append((source_stream, output_stream, source_times, output_times))
+
         if hash_pairs:
             source_hashes = stream_hashes(
                 source,
-                tuple(source_stream.index for source_stream, _ in hash_pairs),
+                tuple(source_stream.index for source_stream, _, _, _ in hash_pairs),
             )
             output_hashes = stream_hashes(
                 output,
-                tuple(output_stream.index for _, output_stream in hash_pairs),
-            )
-            source_timing = packet_timing_fingerprints(
-                source,
-                tuple(source_stream.index for source_stream, _ in hash_pairs),
-            )
-            output_timing = packet_timing_fingerprints(
-                output,
-                tuple(output_stream.index for _, output_stream in hash_pairs),
+                tuple(output_stream.index for _, output_stream, _, _ in hash_pairs),
             )
         else:
             source_hashes = []
             output_hashes = []
-            source_timing = []
-            output_timing = []
-        for (source_stream, _), source_hash, output_hash, source_times, output_times in zip(
+        for (
+            source_stream,
+            _,
+            source_times,
+            output_times,
+        ), source_hash, output_hash in zip(
             hash_pairs,
             source_hashes,
             output_hashes,
-            source_timing,
-            output_timing,
             strict=True,
         ):
             hashes_checked += 1
@@ -419,7 +458,10 @@ def stream_hashes(path: Path, stream_indexes: tuple[int, ...]) -> list[str]:
     return hashes
 
 
-def packet_timing_fingerprints(path: Path, stream_indexes: tuple[int, ...]) -> list[str]:
+def packet_timing_fingerprints(
+    path: Path,
+    stream_indexes: tuple[int, ...],
+) -> list[str | None]:
     if not stream_indexes:
         return []
     parser = _PacketTimingParser(stream_indexes)
@@ -466,17 +508,16 @@ class _PacketTimingParser:
             del self._pending[: newline + 1]
             self._consume_line(line)
 
-    def finish(self) -> list[str]:
+    def finish(self) -> list[str | None]:
         if self._pending:
             if len(self._pending) > MAXIMUM_PACKET_LINE_BYTES:
                 raise ExternalToolError("ffprobe returned an oversized packet timing line")
             self._consume_line(bytes(self._pending).removesuffix(b"\r"))
             self._pending.clear()
-        missing = [index for index in self._stream_indexes if self._packet_counts[index] == 0]
-        if missing:
-            rendered = ", ".join(str(index) for index in missing)
-            raise ExternalToolError(f"ffprobe returned no packet timing for streams {rendered}")
-        return [self._digests[index].hexdigest() for index in self._stream_indexes]
+        return [
+            self._digests[index].hexdigest() if self._packet_counts[index] else None
+            for index in self._stream_indexes
+        ]
 
     def _consume_line(self, line: bytes) -> None:
         if not line:

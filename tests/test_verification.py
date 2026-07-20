@@ -170,6 +170,141 @@ def test_hashing_uses_the_matching_output_position(monkeypatch: MonkeyPatch) -> 
     ]
 
 
+def test_hashing_includes_original_subtitle_and_data_streams(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(index=2, kind="subtitle", codec="subrip", language="eng", title="English"),
+        StreamInfo(index=4, kind="data", codec="bin_data"),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(index=1, kind="subtitle", codec="subrip", language="eng", title="English"),
+        StreamInfo(index=2, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+        StreamInfo(index=8, kind="data", codec="bin_data"),
+    )
+    use_reports(monkeypatch, source, output)
+    hash_calls: list[tuple[str, tuple[int, ...]]] = []
+    timing_calls: list[tuple[str, tuple[int, ...]]] = []
+
+    def fake_hashes(path: Path, indexes: tuple[int, ...]) -> list[str]:
+        hash_calls.append((path.name, indexes))
+        return [f"payload-{position}" for position, _index in enumerate(indexes)]
+
+    def fake_timing(path: Path, indexes: tuple[int, ...]) -> list[str | None]:
+        timing_calls.append((path.name, indexes))
+        return [f"timing-{position}" for position, _index in enumerate(indexes)]
+
+    monkeypatch.setattr("lingomux.media.verify.stream_hashes", fake_hashes)
+    monkeypatch.setattr("lingomux.media.verify.packet_timing_fingerprints", fake_timing)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+        hash_media=True,
+    )
+
+    assert result.passed
+    assert result.media_hashes_checked == 3
+    assert timing_calls == [
+        ("source.mkv", (0, 2, 4)),
+        ("output.mkv", (0, 1, 8)),
+    ]
+    assert hash_calls == [
+        ("source.mkv", (0, 2, 4)),
+        ("output.mkv", (0, 1, 8)),
+    ]
+
+
+def test_hashing_skips_packetless_original_data(monkeypatch: MonkeyPatch) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(index=4, kind="data", codec="bin_data"),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(index=1, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+        StreamInfo(index=8, kind="data", codec="bin_data"),
+    )
+    use_reports(monkeypatch, source, output)
+    hash_calls: list[tuple[str, tuple[int, ...]]] = []
+
+    def fake_hashes(path: Path, indexes: tuple[int, ...]) -> list[str]:
+        hash_calls.append((path.name, indexes))
+        return ["video-payload" for _index in indexes]
+
+    def fake_timing(path: Path, indexes: tuple[int, ...]) -> list[str | None]:
+        if path.name == "source.mkv":
+            assert indexes == (0, 4)
+            return ["video-timing", None]
+        assert indexes == (0,)
+        return ["video-timing"]
+
+    monkeypatch.setattr("lingomux.media.verify.stream_hashes", fake_hashes)
+    monkeypatch.setattr("lingomux.media.verify.packet_timing_fingerprints", fake_timing)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+        hash_media=True,
+    )
+
+    assert result.passed
+    assert result.media_hashes_checked == 1
+    assert hash_calls == [
+        ("source.mkv", (0,)),
+        ("output.mkv", (0,)),
+    ]
+
+
+def test_hashing_reports_original_subtitle_packets_missing_from_output(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(index=2, kind="subtitle", codec="subrip", language="eng", title="English"),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(index=1, kind="subtitle", codec="subrip", language="eng", title="English"),
+        StreamInfo(index=2, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+    )
+    use_reports(monkeypatch, source, output)
+
+    def fake_timing(path: Path, indexes: tuple[int, ...]) -> list[str | None]:
+        if path.name == "source.mkv":
+            assert indexes == (2,)
+            return ["source-timing"]
+        assert indexes == (1,)
+        return [None]
+
+    def reject_hashing(_path: Path, _indexes: tuple[int, ...]) -> list[str]:
+        raise AssertionError("Packetless output must not be hashed")
+
+    monkeypatch.setattr("lingomux.media.verify.packet_timing_fingerprints", fake_timing)
+    monkeypatch.setattr("lingomux.media.verify.stream_hashes", reject_hashing)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+        hash_media=True,
+    )
+
+    assert {issue.code for issue in result.issues} == {"stream-hash-unavailable"}
+    assert result.media_hashes_checked == 0
+
+
 def test_verification_rejects_shifted_streams_with_matching_hashes(
     monkeypatch: MonkeyPatch,
 ) -> None:
@@ -718,7 +853,7 @@ def test_packet_timing_fingerprints_include_packet_duration(
     assert original != changed
 
 
-def test_packet_timing_fingerprints_reject_missing_stream(
+def test_packet_timing_fingerprints_report_missing_stream(
     monkeypatch: MonkeyPatch,
 ) -> None:
     def fake_stream(
@@ -734,8 +869,7 @@ def test_packet_timing_fingerprints_reject_missing_stream(
         fake_stream,
     )
 
-    with pytest.raises(ExternalToolError, match="no packet timing for streams 2"):
-        packet_timing_fingerprints(Path("source.mkv"), (2,))
+    assert packet_timing_fingerprints(Path("source.mkv"), (2,)) == [None]
 
 
 def test_packet_timing_fingerprints_bound_line_buffer(monkeypatch: MonkeyPatch) -> None:

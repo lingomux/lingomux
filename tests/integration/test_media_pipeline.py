@@ -134,7 +134,7 @@ def test_inspect_extract_mux_and_verify(sample_media: Path, tmp_path: Path) -> N
         decode_seconds=1,
     )
     assert verification.passed
-    assert verification.media_hashes_checked == 2
+    assert verification.media_hashes_checked == 3
     assert verification.subtitle_stream_index == 3
     assert verification.subtitle_is_default is False
     assert verification.subtitle_is_forced is True
@@ -422,7 +422,7 @@ def test_verification_rejects_shifted_original_streams(
     codes = {issue.code for issue in report.issues}
     assert "stream-timing" in codes
     assert "stream-hash" not in codes
-    assert report.media_hashes_checked == 2
+    assert report.media_hashes_checked == 3
 
 
 def test_verification_rejects_retimed_packets(
@@ -476,7 +476,76 @@ def test_verification_rejects_retimed_packets(
     codes = {issue.code for issue in report.issues}
     assert "packet-timing" in codes
     assert "stream-hash" not in codes
-    assert report.media_hashes_checked == 2
+    assert report.media_hashes_checked == 3
+
+
+def test_verification_rejects_replaced_original_subtitle(
+    sample_media: Path,
+    tmp_path: Path,
+) -> None:
+    replacement = tmp_path / "replacement-english.srt"
+    replacement.write_text(
+        "1\n00:00:00,100 --> 00:00:01,500\nChanged subtitle.\n",
+        encoding="utf-8",
+    )
+    persian = tmp_path / "persian.srt"
+    persian.write_text(
+        "1\n00:00:00,100 --> 00:00:01,500\n\u0622\u0632\u0645\u0627\u06cc\u0634.\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "replaced-original-subtitle.mkv"
+    subprocess.run(
+        (
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-v",
+            "error",
+            "-i",
+            str(sample_media),
+            "-i",
+            str(replacement),
+            "-i",
+            str(persian),
+            "-map",
+            "0:v",
+            "-map",
+            "0:a",
+            "-map",
+            "1:0",
+            "-map",
+            "2:0",
+            "-c",
+            "copy",
+            "-metadata:s:s:0",
+            "language=eng",
+            "-metadata:s:s:0",
+            "title=English",
+            "-disposition:s:0",
+            "0",
+            "-metadata:s:s:1",
+            "language=fa",
+            "-metadata:s:s:1",
+            "title=Persian",
+            "-disposition:s:1",
+            "0",
+            str(output),
+        ),
+        check=True,
+    )
+
+    report = verify_muxed_media(
+        sample_media,
+        output,
+        language="fa",
+        title="Persian",
+        hash_media=True,
+    )
+
+    codes = {issue.code for issue in report.issues}
+    assert "stream-hash" in codes
+    assert "packet-timing" not in codes
+    assert report.media_hashes_checked == 3
 
 
 def test_plan_blocks_mp4_mov_text_packaging(sample_media: Path, tmp_path: Path) -> None:
