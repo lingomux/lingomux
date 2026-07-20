@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -81,6 +83,74 @@ def test_burn_subtitle_draws_text_and_keeps_audio_tracks(tmp_path: Path) -> None
     frame_hashes = _selected_frame_hashes(output)
     assert len(frame_hashes) == 2
     assert frame_hashes[0] != frame_hashes[1]
+
+
+def test_burn_command_runs_end_to_end_on_one_line(tmp_path: Path) -> None:
+    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+        pytest.skip("ffmpeg and ffprobe are required")
+    source = tmp_path / "short source.mkv"
+    subtitle = tmp_path / "short subtitle.srt"
+    output = tmp_path / "short burned.mkv"
+    run_command(
+        (
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=navy:s=320x180:r=24:d=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000:duration=2",
+            "-c:v",
+            "mpeg4",
+            "-c:a",
+            "aac",
+            source,
+        ),
+        timeout=30,
+    )
+    subtitle.write_text(
+        "1\n00:00:00,200 --> 00:00:01,700\nOne line command.\n",
+        encoding="utf-8",
+    )
+
+    result = subprocess.run(
+        (
+            sys.executable,
+            "-m",
+            "lingomux",
+            "burn",
+            str(source),
+            str(subtitle),
+            "-o",
+            str(output),
+            "-q",
+            "-f",
+            "Arial",
+            "-s",
+            "44",
+            "-m",
+            "32",
+            "--verify-seconds",
+            "0.5",
+        ),
+        capture_output=True,
+        check=False,
+        encoding="utf-8",
+        errors="strict",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "quality    veryfast, CRF 23" in result.stdout
+    report = probe_media(output)
+    assert report.streams_of_type("video")[0].codec == "h264"
+    assert report.streams_of_type("audio")[0].codec == "aac"
+    assert not report.streams_of_type("subtitle")
 
 
 def _selected_frame_hashes(path: Path) -> list[str]:
