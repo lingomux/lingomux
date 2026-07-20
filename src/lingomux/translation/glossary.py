@@ -16,7 +16,10 @@ def read_glossary(path: Path) -> dict[str, str]:
             raw_content = source.read(MAXIMUM_GLOSSARY_BYTES + 1)
         if len(raw_content) > MAXIMUM_GLOSSARY_BYTES:
             raise InvalidInputError("Glossary exceeds the 1 MB input limit")
-        parsed: object = json.loads(raw_content.decode("utf-8-sig"))
+        parsed: object = json.loads(
+            raw_content.decode("utf-8-sig"),
+            object_pairs_hook=_unique_object,
+        )
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise InvalidInputError(f"Cannot read glossary JSON: {path}") from error
     if not isinstance(parsed, dict):
@@ -39,3 +42,12 @@ def read_glossary(path: Path) -> dict[str, str]:
         normalized_sources.add(normalized_source)
         glossary[clean_source] = clean_target
     return glossary
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise InvalidInputError("Glossary source terms must be unique")
+        result[key] = value
+    return result

@@ -43,3 +43,11 @@ def test_reject_oversized_glossary(tmp_path: Path) -> None:
 
     with pytest.raises(InvalidInputError, match="1 MB input limit"):
         read_glossary(path)
+
+
+def test_reject_duplicate_json_keys(tmp_path: Path) -> None:
+    path = tmp_path / "glossary.json"
+    path.write_text('{"Captain":"A","Captain":"B"}', encoding="utf-8")
+
+    with pytest.raises(InvalidInputError, match="must be unique"):
+        read_glossary(path)
