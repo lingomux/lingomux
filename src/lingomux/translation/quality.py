@@ -222,8 +222,14 @@ def _decimal_digits(text: str) -> str:
 
 
 def _contains_term(text: str, term: str) -> bool:
-    candidate = _comparison_text(text)
-    expected = _comparison_text(term)
+    case_sensitive = len([character for character in term if character.isalpha()]) >= 2 and all(
+        not character.isalpha() or character.isupper() for character in term
+    )
+    candidate = " ".join(unicodedata.normalize("NFKC", text).split())
+    expected = " ".join(unicodedata.normalize("NFKC", term).split())
+    if not case_sensitive:
+        candidate = candidate.casefold()
+        expected = expected.casefold()
     if not expected:
         return False
     pattern = re.escape(expected)
@@ -231,7 +237,7 @@ def _contains_term(text: str, term: str) -> bool:
         pattern = rf"(?<!\w){pattern}"
     if expected[-1].isalnum():
         pattern = rf"{pattern}(?!\w)"
-    return re.search(pattern, candidate, flags=re.IGNORECASE) is not None
+    return re.search(pattern, candidate) is not None
 
 
 def _comparison_text(text: str) -> str:

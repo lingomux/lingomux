@@ -19,3 +19,18 @@ def test_reject_non_string_glossary_value(tmp_path: Path) -> None:
 
     with pytest.raises(InvalidInputError, match="must be a string"):
         read_glossary(path)
+
+
+def test_strip_glossary_terms(tmp_path: Path) -> None:
+    path = tmp_path / "glossary.json"
+    path.write_text('{" Captain ": " فرمانده "}', encoding="utf-8")
+
+    assert read_glossary(path) == {"Captain": "فرمانده"}
+
+
+def test_reject_casefolded_source_term_collisions(tmp_path: Path) -> None:
+    path = tmp_path / "glossary.json"
+    path.write_text('{"Captain": "فرمانده", "captain": "سروان"}', encoding="utf-8")
+
+    with pytest.raises(InvalidInputError, match="unique after Unicode case folding"):
+        read_glossary(path)

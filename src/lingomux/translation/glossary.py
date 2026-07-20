@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import unicodedata
 from pathlib import Path
 from typing import cast
 
@@ -16,10 +17,19 @@ def read_glossary(path: Path) -> dict[str, str]:
         raise InvalidInputError("Glossary must be a JSON object of source and target strings")
     raw = cast(dict[object, object], parsed)
     glossary: dict[str, str] = {}
+    normalized_sources: set[str] = set()
     for source, target in raw.items():
         if not isinstance(source, str) or not isinstance(target, str):
             raise InvalidInputError("Every glossary key and value must be a string")
         if not source.strip() or not target.strip():
             raise InvalidInputError("Glossary entries cannot be blank")
-        glossary[source] = target
+        clean_source = source.strip()
+        clean_target = target.strip()
+        normalized_source = " ".join(unicodedata.normalize("NFKC", clean_source).casefold().split())
+        if normalized_source in normalized_sources:
+            raise InvalidInputError(
+                "Glossary source terms must be unique after Unicode case folding"
+            )
+        normalized_sources.add(normalized_source)
+        glossary[clean_source] = clean_target
     return glossary

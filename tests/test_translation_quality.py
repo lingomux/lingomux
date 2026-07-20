@@ -122,3 +122,13 @@ def test_accepts_preserved_inline_markup() -> None:
     )
 
     assert report.error_count == 0
+
+
+def test_uppercase_glossary_term_does_not_match_lowercase_word() -> None:
+    report = check_translation_integrity(
+        document("en", ["Tell us when to leave."]),
+        document("fa", ["به ما بگو چه وقت برویم."]),
+        glossary={"US": "ایالات متحده"},
+    )
+
+    assert "translation-glossary-miss" not in {issue.code for issue in report.issues}
