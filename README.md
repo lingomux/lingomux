@@ -20,7 +20,7 @@ I started this project because the job still requires several disconnected tools
 | Choose the strongest source | `plan` | Available |
 | Extract embedded text | `extract` | Available |
 | Fit timing to an SRT reference | `sync` | Available |
-| Translate with scene context | `translate` | Available through Ollama |
+| Translate with nearby cue context | `translate` | Available through Ollama |
 | Check subtitle quality | `lint` | Available, including Persian rules |
 | Add a selectable MKV track | `mux` | Available with stream copy |
 | Verify a finished container | `verify` | Available |
@@ -112,6 +112,12 @@ uv run lingomux run film.mkv \
   --output film.fa.mkv
 ```
 
+On PowerShell, run the same command on one line:
+
+```powershell
+uv run lingomux run film.mkv --from en --to fa --title Persian --model MODEL_NAME --glossary glossary.json --allow-network --output film.fa.mkv
+```
+
 The command creates:
 
 ```text
@@ -188,9 +194,9 @@ uv run lingomux translate film.en.srt \
 }
 ```
 
-The translator groups cues inside scene boundaries and supplies nearby dialogue as context. Ollama must return structured JSON containing every requested cue ID exactly once. A malformed multi-cue response is retried in smaller groups. Connection failures are reported directly.
+The translator groups cues separated by no more than an eight-second subtitle gap and supplies nearby dialogue as context. This is dialogue-gap batching, not shot detection. Ollama must return structured JSON containing every requested cue ID exactly once. A malformed multi-cue response is retried in smaller groups. Connection failures are reported directly.
 
-Before writing a translated file, LingoMux checks that cue IDs and timing stayed fixed, numeric values survived across digit scripts, and requested glossary values appear where their source terms occur. Unchanged source text and repeated provider output are reported for review.
+Before writing a translated file, LingoMux checks that cue IDs and timing stayed fixed, numeric values survived across digit scripts, inline markup was preserved, and requested glossary values appear where their source terms occur. Unchanged source text and repeated provider output are reported for review.
 
 ### 5. Check the target subtitle
 
@@ -212,6 +218,7 @@ The Persian profile also reports:
 - explicit bidi controls
 - non-NFC text
 - ordinary alphabetic cues with no Persian letters
+- a document-level error when too little text uses Persian script
 
 Persian is stored in logical Unicode order. LingoMux never reverses right-to-left strings.
 
@@ -239,7 +246,7 @@ uv run lingomux verify film.mkv film.fa.mkv \
 
 Verification checks:
 
-- original stream count, order, type, and codec
+- original type-relative stream inventory and codec
 - original language, title, default flag, and forced flag
 - chapter count, timing, and titles
 - new subtitle language, title, default flag, and forced flag
@@ -302,7 +309,7 @@ src/lingomux/
   alignment/      reference-text offset and rate fitting
   media/          ffprobe, extraction, muxing, verification
   subtitles/      timed cue model, SRT, quality, Persian rules
-  translation/    provider contract, scene batching, Ollama adapter
+  translation/    provider contract, cue batching, Ollama adapter
   manifest.py     provenance record and artifact hashes
   pipeline.py     one-command embedded text path
   planning.py     read-only source selection
@@ -317,7 +324,7 @@ docs/
   roadmap.md
 ```
 
-See [Architecture](docs/architecture.md) for trust boundaries, [Examples](docs/examples.md) for automation-oriented output, and [Research](docs/research.md) for the evidence behind the translation and timing choices.
+See [Architecture](docs/architecture.md) for trust boundaries, [Examples](docs/examples.md) for automation-oriented output, [Troubleshooting](docs/troubleshooting.md) for exact failure recovery, and [Research](docs/research.md) for the evidence behind the translation and timing choices. A generated six-second workflow is in [examples/demo](examples/demo/README.md).
 
 ## Development
 
@@ -330,7 +337,7 @@ uv run pytest --cov=lingomux --cov-report=term-missing
 uv build
 ```
 
-The integration suite generates a short MKV with video, audio, and English SRT. It extracts that subtitle, creates Persian output through a test provider, muxes the new track, round-trips it, compares packet hashes, decodes the output, and checks the manifest. No copyrighted film fixture is required.
+The integration suite generates a short MKV with video, audio, English SRT, and an attachment case. It extracts subtitles, creates Persian output through a test provider, checks wrong-language rejection, muxes the new track, round-trips it, compares packet hashes, decodes the output, and checks transactional manifest creation. No copyrighted film fixture is required.
 
 ## Current limits
 

@@ -1,0 +1,60 @@
+# Troubleshooting
+
+Start with these two read-only commands:
+
+```console
+uv run lingomux doctor
+uv run lingomux inspect film.mkv
+```
+
+The first checks local executables. The second shows absolute stream indexes, codecs, language tags, titles, and flags.
+
+| Message or symptom | Likely cause | Next action |
+| --- | --- | --- |
+| `ffmpeg` or `ffprobe` is not found | The executable is missing from `PATH` | Install FFmpeg, open a new terminal, then rerun `doctor` |
+| `translation requires --allow-network` | Provider calls are opt-in | Review the Ollama endpoint, then add `--allow-network` |
+| `Cannot reach Ollama` | Ollama is stopped or the base URL is wrong | Run `ollama list`, start Ollama, and check `--base-url` |
+| `Ollama request timed out` | The model did not answer within `--timeout` | Test the model in Ollama, reduce batch size, or raise `--timeout` |
+| `Subtitle contains no cues` | The SRT is empty or extraction produced no text | Inspect the source track and choose another text stream |
+| `Source stream ... is ... not a subtitle` | `--source-track` points to audio or video | Use the absolute subtitle index from `inspect` |
+| `requires OCR` | The selected track is bitmap-based | Choose a text track; OCR is not implemented yet |
+| `Convert stream ... (mov_text)` | An MP4 subtitle cannot be stream-copied into the current Matroska path | Extract the track for review and wait for the conversion adapter |
+| `already exists` | An output path exists and overwrite was not requested | Review the file, then choose a new path or add `--overwrite` |
+| `cannot replace an input file` | An output equals media, subtitle, or glossary input | Choose a different output path |
+| `blocking lint errors` | Timing, unsafe Unicode, empty text, or target script checks failed | Run `lint --json` on the sidecar and inspect each error code |
+| `Translation integrity failed` | IDs, timing, numbers, markup, or glossary terms changed | Review the named cue and retry translation after correcting provider settings |
+| `Only ... text anchors matched` | Sync evidence is weak or repeated dialogue was excluded | Use a matching edition or a reference with more unique dialogue |
+| `A source subtitle is already default` | Adding another default would leave two defaults | Omit `--default`; changing an original track is not supported |
+| `Pipeline verification failed` | Stream inventory, metadata, round-trip text, hash, or decode checks failed | Keep the source and staged sidecar, then run the stage commands to isolate the failing check |
+
+## Check Ollama before translation
+
+List installed models:
+
+```console
+ollama list
+```
+
+Use an exact model name from that output in place of `MODEL_NAME`. The default endpoint is `http://127.0.0.1:11434`. Base URLs containing credentials, query strings, or fragments are rejected.
+
+For a smaller request while diagnosing model behavior:
+
+```console
+uv run lingomux translate film.en.srt --from en --to fa --model MODEL_NAME --batch-size 4 --context-cues 1 --timeout 180 --allow-network --output film.fa.srt
+```
+
+## Inspect a failed translation
+
+Run the quality check without `--strict` first:
+
+```console
+uv run lingomux lint film.fa.srt --language fa --json
+```
+
+Errors block muxing. Warnings identify cues that need review, but do not prove that a translation is correct. Watch the video with the source and target side by side before publication.
+
+## Recover from an interrupted run
+
+`run` stages media, sidecar, and manifest files before it replaces final outputs. A failure before artifact promotion leaves existing outputs unchanged. Hidden temporary files matching `*.lingomux.tmp.*` can be removed after confirming that no LingoMux process is running.
+
+Do not delete a `*.lingomux.backup.*` file without checking its neighboring final file. A backup means artifact recovery did not finish and may contain the prior output.

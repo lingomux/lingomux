@@ -1,12 +1,14 @@
 # Command examples
 
-This page collects automation-oriented examples. Paths and stream indexes are examples, not defaults.
+This page collects automation-oriented examples. Paths and stream indexes are examples, not defaults. Multiline commands use POSIX `\` continuation. In PowerShell, place the same arguments on one line.
 
 ## Inspect JSON
 
 ```console
 uv run lingomux inspect film.mkv --json
 ```
+
+Selected fields from the full report:
 
 ```json
 {
@@ -60,6 +62,8 @@ When language metadata is missing or wrong, inspect the file and choose an absol
 uv run lingomux plan film.mkv --from en --to fa --source-track 2
 uv run lingomux run film.mkv --from en --to fa --source-track 2 --title Persian --model MODEL_NAME --allow-network --output film.fa.mkv
 ```
+
+The second command is also a copy-ready PowerShell form because it is on one line.
 
 ## Full embedded text run
 

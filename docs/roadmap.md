@@ -13,11 +13,12 @@ Status: implemented and under test
 - text subtitle extraction
 - Matroska stream-copy muxing
 - stream inventory, metadata, packet hash, and decode verification
-- scene-batched Ollama translation with glossary input
+- gap-bounded Ollama translation with glossary input
 - reference-text alignment for offset and timing-rate correction
 - one-command embedded text pipeline
 - versioned provenance manifest with optional artifact hashes
-- source-to-target number, timing, glossary, and repetition checks
+- source-to-target number, timing, markup, glossary, and repetition checks
+- transactional media, sidecar, and manifest promotion with rollback
 
 Exit gate: generated integration media passes on Windows and GitHub Actions across supported Python versions.
 

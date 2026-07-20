@@ -6,7 +6,7 @@ These notes record the sources used for the initial LingoMux design. They separa
 
 Independent cue translation loses information carried across dialogue turns. Research on [context-aware machine translation](https://aclanthology.org/2020.wmt-1.71/) reports gains on discourse tests such as pronoun resolution that aggregate BLEU can miss. A [2024 professional subtitling study](https://aclanthology.org/2024.eamt-1.46/) found fewer context-related post-editing errors when film metadata and surrounding text were available.
 
-LingoMux therefore sends scene-sized groups with cue IDs, nearby dialogue, a register, and glossary state. Context cues are reference material and are excluded from the requested output. Scene boundaries currently use a configurable long-gap rule. Shot changes and speaker turns can improve that rule later.
+LingoMux therefore sends gap-bounded cue groups with cue IDs, nearby dialogue, a register, and glossary state. Context cues are reference material and are excluded from the requested output. Groups currently split on a configurable long subtitle gap. Shot changes and speaker turns can improve that rule later.
 
 Subtitle text also needs a meaning-preserving length pass after translation. Work on [length-controlled subtitle translation](https://aclanthology.org/2019.iwslt-1.31/) and [subtitle compression controls](https://aclanthology.org/2025.coling-main.429/) supports treating translation and cue fitting as separate operations. That fitting stage remains planned because it needs human-reviewed Persian examples.
 

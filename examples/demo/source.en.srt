@@ -1,0 +1,11 @@
+1
+00:00:00,500 --> 00:00:02,000
+Captain, wait at the north gate.
+
+2
+00:00:02,200 --> 00:00:03,800
+The train leaves in 12.5 minutes.
+
+3
+00:00:04,000 --> 00:00:05,500
+I will meet you there.

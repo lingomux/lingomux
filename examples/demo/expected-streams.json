@@ -1,0 +1,13 @@
+{
+  "source": [
+    {"kind": "video", "codec": "mpeg4"},
+    {"kind": "audio", "codec": "aac"},
+    {"kind": "subtitle", "codec": "subrip", "language": "eng", "title": "English"}
+  ],
+  "output": [
+    {"kind": "video", "codec": "mpeg4"},
+    {"kind": "audio", "codec": "aac"},
+    {"kind": "subtitle", "codec": "subrip", "language": "eng", "title": "English"},
+    {"kind": "subtitle", "codec": "subrip", "language": "fas", "title": "Persian"}
+  ]
+}

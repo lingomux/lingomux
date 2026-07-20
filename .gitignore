@@ -13,3 +13,4 @@ __pycache__/
 .vscode/
 *.lingomux.json
 *.lingomux.tmp.*
+examples/demo/generated/
