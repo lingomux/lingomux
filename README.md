@@ -9,7 +9,9 @@ LingoMux adds a missing subtitle language to a video as a selectable track, then
 I started this project because the job still requires several disconnected tools. You inspect the container, find or create source text, fix timing, translate dialogue, check subtitle rules, call FFmpeg, and reopen the result. LingoMux turns that work into one inspectable pipeline while keeping every stage available as its own command.
 
 > [!IMPORTANT]
-> LingoMux is pre-alpha software. Embedded text processing and local transcription through an installed OpenAI Whisper CLI work. The one-command audio path, audio-based synchronization, subtitle provider search, and image subtitle OCR are planned.
+> LingoMux is pre-alpha software. Embedded text and one-command audio processing through an
+> installed OpenAI Whisper CLI work. Audio-based synchronization, live subtitle provider search,
+> and image subtitle OCR are planned.
 
 ## What works today
 
@@ -28,8 +30,9 @@ I started this project because the job still requires several disconnected tools
 | Burn subtitles into video | `burn` | Available with checked H.264 or H.265 encoding |
 | Add a selectable media track | `mux` | Available for MKV, MP4, M4V, and MOV |
 | Verify a finished container | `verify` | Available |
+| Verify a job manifest and artifacts | `verify-manifest` | Available |
 | Run the embedded text path | `run` | Available |
-| Run audio through translation in one command | | Planned |
+| Run audio through translation in one command | `speech` | Available through installed Whisper |
 | Search subtitle providers | | Planned |
 | OCR image subtitles | | Later |
 
@@ -40,7 +43,7 @@ The current release target is local media with at least one embedded text subtit
 ```mermaid
 flowchart LR
     A[Inspect] --> B{Target track exists?}
-    B -->|Yes| C[Stop, validation command planned]
+    B -->|Yes| C[Validate or stop]
     B -->|No| D{Text source exists?}
     D -->|Yes| E[Extract SRT]
     D -->|No| F[Transcribe with installed Whisper]
@@ -88,8 +91,9 @@ whisper    optional not found
 
 ## Use it as a Python library
 
-The supported top-level API exposes planning and the full embedded-text pipeline. Media and
-subtitle stage services stay in their named packages:
+The supported top-level API exposes planning, both complete subtitle pipelines, manifest schema
+loading, and manifest verification. Media and subtitle stage services stay in their named
+packages:
 
 ```python
 from pathlib import Path
@@ -169,6 +173,17 @@ film.fa.lingomux.json   provenance and verification record
 
 The media and sidecar outputs use temporary sibling files. Existing outputs require `--overwrite`, and the input media path can never be used as an output.
 
+When the media has no source subtitle, run installed Whisper, translation, lint, mux, and final
+verification in one command:
+
+```powershell
+lingomux speech film.mkv -o film.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --whisper-model small --allow-network
+```
+
+The default sidecars are `film.fa.en.srt` for the source transcription and `film.fa.srt` for the
+translation. Use `--transcription-output`, `--subtitle-output`, or `--audio-track` when the defaults
+do not fit the file. Whisper model downloads still require `--allow-model-download`.
+
 ## Staged workflow
 
 Use the stage commands when you want to review or replace one part of the pipeline.
@@ -229,7 +244,8 @@ Names, invented terms, and place names can be supplied as transcription context:
 uv run lingomux transcribe episode.mkv --audio-track 1 --model medium --initial-prompt "NAMES_AND_TERMS" --output episode.en.srt
 ```
 
-This stage writes source-language SRT. Use `translate`, `lint`, and `mux` for the remaining stages. The `run` command does not yet connect this audio path automatically.
+This stage writes source-language SRT. Use `translate`, `lint`, and `mux` when you want to review
+each stage. Use `speech` to run those stages as one checked command.
 
 Library code can join those stages and publish the source transcription, translated sidecar, and
 muxed media in one artifact transaction:
@@ -446,6 +462,13 @@ A shortened example:
 
 The manifest is an audit record in this release. Resuming an interrupted job from saved stage state is planned.
 
+Verify the schema, internal records, artifact sizes, and SHA-256 hashes later with:
+
+```console
+lingomux verify-manifest film.fa.lingomux.json
+lingomux verify-manifest film.fa.lingomux.json --json
+```
+
 The default records absolute paths. Use `--manifest-path-privacy relative` to keep only file
 names, or `--manifest-path-privacy salted` to store unlinkable path hashes. The CLI creates a
 new salt for each salted manifest and never records that salt. Library callers can supply a
@@ -465,13 +488,16 @@ No hosted translation provider, subtitle search provider, telemetry service, or 
 
 ```text
 src/lingomux/
+  acquisition/    provider contracts, candidate ranking, archive quarantine
   alignment/      reference-text offset and rate fitting
   media/          ffprobe, extraction, muxing, verification
   subtitles/      timed cue model, subtitle formats, quality, Persian rules
   transcription/  audio selection and installed Whisper adapter
   translation/    provider contract, cue batching, Ollama adapter
   manifest.py     provenance record and artifact hashes
+  progress.py     typed pipeline progress events
   pipeline.py     one-command embedded text path
+  speech_pipeline.py  one-command installed Whisper path
   planning.py     read-only source selection
   cli.py          command interface
 tests/
@@ -503,8 +529,9 @@ The integration suite generates a short MKV with video, audio, English SRT, and 
 
 ## Current limits
 
-- `run` requires an embedded text source track. Library callers can use
-  `run_speech_subtitle_pipeline` for the joined Whisper, translation, and soft-subtitle mux path.
+- `run` requires an embedded text source track. Use `speech` for the installed Whisper path.
+- The speech path publishes media and both SRT sidecars together, but does not write a job manifest
+  yet.
 - Ollama is the only translation adapter.
 - Styled output uses ASS and depends on player support. MP4-family output uses `mov_text`.
 - Hard-sub output supports software `libx264` and `libx265` encoding. Hardware encoders and WebM output are not exposed yet.
@@ -513,7 +540,8 @@ The integration suite generates a short MKV with video, audio, English SRT, and 
 - Automatic quality checks cannot approve a translation for publication.
 - Persian output still needs review by a fluent speaker watching the video.
 
-The [roadmap](docs/roadmap.md) covers local speech recognition, audio-based sync, provider acquisition, OCR, subtitle fitting, and a review application.
+The [roadmap](docs/roadmap.md) covers deeper speech adapters, audio-based sync, live provider
+adapters, OCR, subtitle fitting, and a review application.
 
 ## Contributing and security
 
@@ -522,7 +550,8 @@ fixture rights, and review evidence. The [contribution backlog](docs/backlog.md)
 work IDs, priorities, dependencies, and acceptance tests. Organization policy still comes from
 the [organization contribution guide](https://github.com/lingomux/.github/blob/main/CONTRIBUTING.md).
 
-Security problems should follow the private reporting process in the organization [security policy](https://github.com/lingomux/.github/blob/main/SECURITY.md). Do not file a public issue for a suspected vulnerability.
+Security problems should follow this repository's [private reporting policy](SECURITY.md). Do not
+file a public issue for a suspected vulnerability.
 
 Users are responsible for having the rights needed to process media and subtitle text, and for following each subtitle provider's terms. LingoMux does not bypass DRM.
 
