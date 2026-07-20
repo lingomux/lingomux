@@ -85,8 +85,68 @@ def test_promote_outputs_restores_old_files_on_failure(
     monkeypatch.setattr("lingomux.paths.os.replace", fail_second_promotion)
 
     with pytest.raises(InvalidInputError, match="Cannot commit output artifacts"):
-        promote_outputs(((staged_one, target_one), (staged_two, target_two)))
+        promote_outputs(((staged_one, target_one), (staged_two, target_two)), overwrite=True)
 
     assert target_one.read_text(encoding="utf-8") == "old one"
     assert target_two.read_text(encoding="utf-8") == "old two"
     assert not list(tmp_path.glob("*.backup.*"))
+
+
+def test_promote_outputs_preserves_a_late_target(tmp_path: Path) -> None:
+    staged = tmp_path / "staged.txt"
+    target = tmp_path / "target.txt"
+    staged.write_text("job output", encoding="utf-8")
+    prepare_output(target, overwrite=False)
+    target.write_text("other process", encoding="utf-8")
+
+    with pytest.raises(InvalidInputError, match="appeared while the job was running"):
+        promote_outputs(((staged, target),), overwrite=False)
+
+    assert target.read_text(encoding="utf-8") == "other process"
+    assert staged.read_text(encoding="utf-8") == "job output"
+
+
+def test_promote_outputs_removes_partial_reservations(tmp_path: Path) -> None:
+    staged_one = tmp_path / "staged-one.txt"
+    staged_two = tmp_path / "staged-two.txt"
+    target_one = tmp_path / "one.txt"
+    target_two = tmp_path / "two.txt"
+    staged_one.write_text("new one", encoding="utf-8")
+    staged_two.write_text("new two", encoding="utf-8")
+    target_two.write_text("other process", encoding="utf-8")
+
+    with pytest.raises(InvalidInputError, match="appeared while the job was running"):
+        promote_outputs(((staged_one, target_one), (staged_two, target_two)))
+
+    assert not target_one.exists()
+    assert target_two.read_text(encoding="utf-8") == "other process"
+
+
+def test_promote_outputs_removes_promoted_files_after_failure(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    staged_one = tmp_path / "staged-one.txt"
+    staged_two = tmp_path / "staged-two.txt"
+    target_one = tmp_path / "one.txt"
+    target_two = tmp_path / "two.txt"
+    staged_one.write_text("new one", encoding="utf-8")
+    staged_two.write_text("new two", encoding="utf-8")
+    real_replace = os.replace
+    call_count = 0
+
+    def fail_second_promotion(source: Path, target: Path) -> None:
+        nonlocal call_count
+        call_count += 1
+        if call_count == 2:
+            raise OSError("simulated failure")
+        real_replace(source, target)
+
+    monkeypatch.setattr("lingomux.paths.os.replace", fail_second_promotion)
+
+    with pytest.raises(InvalidInputError, match="Cannot commit output artifacts"):
+        promote_outputs(((staged_one, target_one), (staged_two, target_two)))
+
+    assert not target_one.exists()
+    assert not target_two.exists()
+    assert staged_two.read_text(encoding="utf-8") == "new two"

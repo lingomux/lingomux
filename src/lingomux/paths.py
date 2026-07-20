@@ -1,10 +1,31 @@
 from __future__ import annotations
 
 import os
+import stat
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 
 from lingomux.errors import InvalidInputError
+
+
+@dataclass(frozen=True, slots=True)
+class FileIdentity:
+    device: int
+    inode: int
+    size: int
+    modified_ns: int
+    changed_ns: int
+
+
+def file_identity(path: Path) -> FileIdentity:
+    try:
+        details = path.stat()
+    except OSError as error:
+        raise InvalidInputError(f"Cannot inspect file: {path}") from error
+    if not stat.S_ISREG(details.st_mode):
+        raise InvalidInputError(f"Path is not a regular file: {path}")
+    return _identity_from_stat(details)
 
 
 def prepare_output(
@@ -37,7 +58,11 @@ def temporary_sibling(target: Path) -> Path:
     )
 
 
-def promote_outputs(artifacts: tuple[tuple[Path, Path], ...]) -> None:
+def promote_outputs(
+    artifacts: tuple[tuple[Path, Path], ...],
+    *,
+    overwrite: bool = False,
+) -> None:
     resolved = tuple((staged.resolve(), target.resolve()) for staged, target in artifacts)
     targets = [target for _, target in resolved]
     if len(targets) != len(set(targets)):
@@ -47,6 +72,10 @@ def promote_outputs(artifacts: tuple[tuple[Path, Path], ...]) -> None:
             raise InvalidInputError(f"Staged output does not exist: {staged}")
         if staged == target:
             raise InvalidInputError("Staged output path cannot equal its final path")
+
+    if not overwrite:
+        _promote_reserved_outputs(resolved)
+        return
 
     backups: dict[Path, Path] = {}
     promoted: list[Path] = []
@@ -80,3 +109,57 @@ def promote_outputs(artifacts: tuple[tuple[Path, Path], ...]) -> None:
             backup.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+def _promote_reserved_outputs(artifacts: tuple[tuple[Path, Path], ...]) -> None:
+    staged_identities = {target: file_identity(staged) for staged, target in artifacts}
+    reservations: dict[Path, FileIdentity] = {}
+    promoted: set[Path] = set()
+    try:
+        for _, target in artifacts:
+            try:
+                descriptor = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError as error:
+                raise InvalidInputError(
+                    f"Output appeared while the job was running: {target}"
+                ) from error
+            try:
+                reservations[target] = _identity_from_stat(os.fstat(descriptor))
+            finally:
+                os.close(descriptor)
+
+        for staged, target in artifacts:
+            if file_identity(target) != reservations[target]:
+                raise InvalidInputError(f"Output reservation changed unexpectedly: {target}")
+            os.replace(staged, target)
+            promoted.add(target)
+    except (InvalidInputError, OSError) as error:
+        recovery_failed = False
+        for target, reservation_identity in reversed(tuple(reservations.items())):
+            expected = staged_identities[target] if target in promoted else reservation_identity
+            try:
+                current = file_identity(target) if target.exists() else None
+                same_promoted_file = (
+                    target in promoted
+                    and current is not None
+                    and current.device == expected.device
+                    and current.inode == expected.inode
+                )
+                if current == expected or same_promoted_file:
+                    target.unlink()
+            except (InvalidInputError, OSError):
+                recovery_failed = True
+        if isinstance(error, InvalidInputError) and not recovery_failed:
+            raise
+        detail = " and recovery was incomplete" if recovery_failed else ""
+        raise InvalidInputError(f"Cannot commit output artifacts{detail}") from error
+
+
+def _identity_from_stat(details: os.stat_result) -> FileIdentity:
+    return FileIdentity(
+        device=details.st_dev,
+        inode=details.st_ino,
+        size=details.st_size,
+        modified_ns=details.st_mtime_ns,
+        changed_ns=details.st_ctime_ns,
+    )
