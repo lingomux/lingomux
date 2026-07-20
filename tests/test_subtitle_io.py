@@ -1,0 +1,60 @@
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+from pytest import MonkeyPatch
+
+from lingomux.errors import SubtitleParseError
+from lingomux.process import CommandResult
+from lingomux.subtitles import read_subtitle
+
+
+def test_read_subtitle_converts_ass_with_ffmpeg(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    subtitle = tmp_path / "styled.ass"
+    subtitle.write_text("[Script Info]\n", encoding="utf-8")
+
+    def fake_run(
+        args: Sequence[str | Path],
+        *,
+        timeout: float | None = None,
+    ) -> CommandResult:
+        rendered = tuple(str(item) for item in args)
+        assert rendered[0] == "ffmpeg"
+        assert rendered[-2:] == ("srt", "-")
+        assert timeout == 30
+        return CommandResult(
+            args=rendered,
+            stdout="1\n00:00:00,250 --> 00:00:01,500\nConverted text.\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr("lingomux.subtitles.io.run_command", fake_run)
+
+    document = read_subtitle(subtitle, language="eng")
+
+    assert document.language == "en"
+    assert document.cues[0].start_us == 250_000
+    assert document.cues[0].text == "Converted text."
+
+
+def test_read_subtitle_reads_srt_without_ffmpeg(tmp_path: Path) -> None:
+    subtitle = tmp_path / "source.srt"
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nDirect text.\n",
+        encoding="utf-8",
+    )
+
+    document = read_subtitle(subtitle, language="en")
+
+    assert document.cues[0].text == "Direct text."
+
+
+def test_read_subtitle_rejects_an_unknown_format(tmp_path: Path) -> None:
+    subtitle = tmp_path / "source.txt"
+    subtitle.write_text("Text", encoding="utf-8")
+
+    with pytest.raises(SubtitleParseError, match="must use"):
+        read_subtitle(subtitle)
