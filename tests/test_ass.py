@@ -2,7 +2,10 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
+from pytest import MonkeyPatch
 
+from lingomux.errors import SubtitleParseError
+from lingomux.paths import promote_outputs
 from lingomux.subtitles import AssStyle, SubtitleCue, TimedDocument, render_ass, write_ass
 
 
@@ -54,6 +57,41 @@ def test_write_ass_uses_a_utf8_byte_order_mark(tmp_path: Path) -> None:
     output = write_ass(document(), tmp_path / "persian.ass")
 
     assert output.read_bytes().startswith(b"\xef\xbb\xbf")
+
+
+def test_write_ass_preserves_a_late_output(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    output = tmp_path / "persian.ass"
+
+    def race_before_promotion(
+        artifacts: tuple[tuple[Path, Path], ...],
+        *,
+        overwrite: bool = False,
+    ) -> None:
+        output.write_text("other process", encoding="utf-8")
+        promote_outputs(artifacts, overwrite=overwrite)
+
+    monkeypatch.setattr("lingomux.subtitles.ass.promote_outputs", race_before_promotion)
+
+    with pytest.raises(SubtitleParseError, match="appeared while the job was running"):
+        write_ass(document(), output)
+
+    assert output.read_text(encoding="utf-8") == "other process"
+    assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
+
+
+def test_write_ass_overwrite_replaces_an_existing_output(tmp_path: Path) -> None:
+    output = tmp_path / "persian.ass"
+    output.write_text("old subtitle", encoding="utf-8")
+
+    write_ass(document(), output, overwrite=True)
+
+    assert output.read_bytes().startswith(b"\xef\xbb\xbf")
+    assert "old subtitle" not in output.read_text(encoding="utf-8-sig")
+    assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
+    assert not list(tmp_path.glob(".*.lingomux.backup.*"))
 
 
 def test_render_ass_preserves_a_nonzero_short_interval() -> None:

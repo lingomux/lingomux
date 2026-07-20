@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import re
 import unicodedata
 from pathlib import Path
@@ -8,7 +7,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from lingomux.errors import InvalidInputError, SubtitleParseError
-from lingomux.paths import prepare_output, temporary_sibling
+from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
 from lingomux.subtitles.models import SubtitleCue, TimedDocument
 
 SRT_STYLE_TAG = re.compile(r"</?(?P<tag>i|b|u|s)>", flags=re.IGNORECASE)
@@ -82,7 +81,10 @@ def write_ass(
             encoding="utf-8-sig",
             newline="\n",
         )
-        os.replace(temporary, target)
+        promote_outputs(((temporary, target),), overwrite=overwrite)
+    except InvalidInputError as error:
+        temporary.unlink(missing_ok=True)
+        raise SubtitleParseError(str(error)) from error
     except OSError as error:
         temporary.unlink(missing_ok=True)
         raise SubtitleParseError(f"Cannot write ASS subtitle: {target}") from error
