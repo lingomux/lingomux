@@ -50,11 +50,13 @@ uv run lingomux plan film.mkv --from en --to fa --json
 
 Useful automation fields:
 
-- `already_present` tells a caller that no new target track should be added. Existing-track validation is planned.
+- `already_present` tells a caller that no new target track should be added. Use `validate` with
+  the reported target stream when the existing text track must be checked.
 - `source_kind` identifies embedded text or the local speech-recognition path.
 - `source_stream_index` can be passed to `extract`.
 - `source_subtype` distinguishes full dialogue, forced, SDH, commentary, lyrics, and signs tracks.
-- `ready_to_run` describes the one-command `run` path. It remains false for local transcription even though the separate `transcribe` command is ready.
+- `ready_to_run` describes the embedded `run` path. Speech-recognition plans remain false because
+  they require the separate `speech` command and Whisper options.
 - each step reports `network` and `encodes_media` separately.
 
 When language metadata is missing or wrong, inspect the file and choose an absolute stream index:
@@ -103,6 +105,26 @@ uv run lingomux transcribe interview.mov --model turbo --output interview.source
 
 The standard Whisper `turbo` model is intended for transcription, not translation to a target language. LingoMux always asks Whisper for source-language transcription. Translate that SRT in the next stage so glossary, context, and target-language checks still apply.
 
+## Full speech run
+
+For media without an embedded source subtitle, one CMD line can transcribe, translate, check, mux,
+and verify the new selectable track:
+
+```console
+lingomux speech movie.mkv -o movie.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --whisper-model small --allow-network
+```
+
+The command writes `movie.fa.en.srt`, `movie.fa.srt`, and `movie.fa.mkv` by default. Select an audio
+stream when inspection shows multiple plausible dialogue tracks:
+
+```console
+lingomux speech episode.mkv -o episode.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --whisper-model medium --audio-track 3 --initial-prompt "NAMES_AND_TERMS" --allow-network
+```
+
+Use `--allow-model-download` only when Whisper may fetch a missing model. `--json` returns the plan,
+selected audio track, model names, transcription report, translation checks, lint report, and media
+verification.
+
 ## Full embedded text run
 
 ```console
@@ -141,6 +163,15 @@ lingomux run film.mkv -o film.fa.mkv --from en --to fa --title Persian --model M
 
 The manifest stores neither the original directories nor the salt. Two separate CLI runs
 therefore produce different path identities for the same file.
+
+Check a saved manifest and every unsalted artifact it names:
+
+```console
+lingomux verify-manifest film.fa.lingomux.json --json
+```
+
+The command exits with code 2 for a schema, consistency, size, or SHA-256 failure. Salted paths are
+reported as skipped because the manifest cannot reverse them into local file names.
 
 The JSON result includes separate `translation_quality` and `lint` reports. Translation integrity covers source-to-target facts such as cue identity, timing, numbers, and glossary values. Subtitle lint covers the target file's timing, layout, and language profile.
 
