@@ -20,6 +20,8 @@ class AlignmentReport(BaseModel):
     coverage: float
     median_residual_us: int
     p95_residual_us: int
+    dropped_cue_count: int = 0
+    clipped_cue_count: int = 0
 
 
 def align_to_reference(
@@ -64,10 +66,17 @@ def align_to_reference(
             f"{maximum_p95_residual_us / 1_000:.0f} ms"
         )
 
-    aligned = TimedDocument(
-        language=candidate.language,
-        cues=[_transform_cue(cue, scale, offset) for cue in candidate.cues],
-    )
+    transformed: list[SubtitleCue] = []
+    dropped_cue_count = 0
+    clipped_cue_count = 0
+    for cue in candidate.cues:
+        aligned_cue, clipped = _transform_cue(cue, scale, offset)
+        if aligned_cue is None:
+            dropped_cue_count += 1
+            continue
+        transformed.append(aligned_cue)
+        clipped_cue_count += int(clipped)
+    aligned = TimedDocument(language=candidate.language, cues=transformed)
     report = AlignmentReport(
         mode="offset" if abs(scale - 1.0) < 0.0001 else "affine",
         scale=scale,
@@ -76,6 +85,8 @@ def align_to_reference(
         coverage=coverage,
         median_residual_us=median_residual,
         p95_residual_us=p95_residual,
+        dropped_cue_count=dropped_cue_count,
+        clipped_cue_count=clipped_cue_count,
     )
     return aligned, report
 
@@ -125,7 +136,15 @@ def _median_scale(anchors: list[tuple[int, int]]) -> float:
     return statistics.median(slopes) if slopes else 1.0
 
 
-def _transform_cue(cue: SubtitleCue, scale: float, offset: float) -> SubtitleCue:
-    start = max(0, int(round(cue.start_us * scale + offset)))
-    end = max(start + 1_000, int(round(cue.end_us * scale + offset)))
-    return cue.model_copy(update={"start_us": start, "end_us": end})
+def _transform_cue(
+    cue: SubtitleCue,
+    scale: float,
+    offset: float,
+) -> tuple[SubtitleCue | None, bool]:
+    raw_start = int(round(cue.start_us * scale + offset))
+    raw_end = int(round(cue.end_us * scale + offset))
+    if raw_end <= 0:
+        return None, False
+    start = max(0, raw_start)
+    end = max(start + 1_000, raw_end)
+    return cue.model_copy(update={"start_us": start, "end_us": end}), raw_start < 0

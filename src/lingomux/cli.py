@@ -488,6 +488,8 @@ def sync_subtitle_to_reference(
         typer.echo(f"offset      {report.offset_us / 1_000:.0f} ms")
         typer.echo(f"anchors     {report.anchor_count} ({report.coverage:.1%} coverage)")
         typer.echo(f"p95 error   {report.p95_residual_us / 1_000:.0f} ms")
+        typer.echo(f"dropped     {report.dropped_cue_count} cues before media start")
+        typer.echo(f"clipped     {report.clipped_cue_count} cues at media start")
 
 
 @app.command("run")

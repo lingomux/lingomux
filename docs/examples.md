@@ -132,11 +132,13 @@ Example report:
   "coverage": 0.82,
   "median_residual_us": 74000,
   "p95_residual_us": 311000,
+  "dropped_cue_count": 0,
+  "clipped_cue_count": 0,
   "output": "/media/candidate.synced.en.srt"
 }
 ```
 
-Review anchors near the beginning, middle, and end of a real movie. A low residual does not rule out a local edit mismatch between anchors.
+Review anchors near the beginning, middle, and end of a real movie. A low residual does not rule out a local edit mismatch between anchors. Cues moved entirely before the media start are removed, and cues that cross the start are clipped to zero. Both counts appear in the report.
 
 ## Mux flags
 

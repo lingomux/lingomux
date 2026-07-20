@@ -58,3 +58,39 @@ def test_reject_weak_text_match() -> None:
 
     with pytest.raises(InvalidInputError, match="text anchors"):
         align_to_reference(reference, candidate)
+
+
+def test_drop_cues_shifted_entirely_before_media_start() -> None:
+    reference = document(
+        [10_000_000, 20_000_000, 30_000_000],
+        ["First match", "Second match", "Third match"],
+    )
+    candidate = document(
+        [1_000_000, 2_000_000, 20_000_000, 30_000_000, 40_000_000],
+        ["Extra one", "Extra two", "First match", "Second match", "Third match"],
+    )
+
+    aligned, report = align_to_reference(reference, candidate)
+
+    assert [cue.text for cue in aligned.cues] == ["First match", "Second match", "Third match"]
+    assert [cue.start_us for cue in aligned.cues] == [10_000_000, 20_000_000, 30_000_000]
+    assert report.dropped_cue_count == 2
+    assert report.clipped_cue_count == 0
+
+
+def test_clip_a_cue_that_crosses_media_start() -> None:
+    reference = document(
+        [10_000_000, 20_000_000, 30_000_000],
+        ["First match", "Second match", "Third match"],
+    )
+    candidate = document(
+        [9_500_000, 20_000_000, 30_000_000, 40_000_000],
+        ["Opening line", "First match", "Second match", "Third match"],
+    )
+
+    aligned, report = align_to_reference(reference, candidate)
+
+    assert aligned.cues[0].start_us == 0
+    assert aligned.cues[0].end_us == 500_000
+    assert report.dropped_cue_count == 0
+    assert report.clipped_cue_count == 1
