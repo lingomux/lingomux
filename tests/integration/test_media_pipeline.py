@@ -189,6 +189,83 @@ def test_mux_preserves_an_attachment(sample_media: Path, tmp_path: Path) -> None
     ]
 
 
+def test_verification_rejects_a_cleared_original_disposition(
+    sample_media: Path,
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source-hearing-impaired.mkv"
+    subprocess.run(
+        (
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-v",
+            "error",
+            "-i",
+            str(sample_media),
+            "-map",
+            "0",
+            "-c",
+            "copy",
+            "-disposition:s:0",
+            "hearing_impaired",
+            str(source),
+        ),
+        check=True,
+    )
+    persian = tmp_path / "persian.srt"
+    persian.write_text(
+        "1\n00:00:00,100 --> 00:00:01,500\nPersian subtitle.\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "cleared-disposition.mkv"
+    subprocess.run(
+        (
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-v",
+            "error",
+            "-i",
+            str(source),
+            "-i",
+            str(persian),
+            "-map",
+            "0",
+            "-map",
+            "1:0",
+            "-c",
+            "copy",
+            "-disposition:s:0",
+            "0",
+            "-metadata:s:s:1",
+            "language=fa",
+            "-metadata:s:s:1",
+            "title=Persian",
+            "-disposition:s:1",
+            "0",
+            str(output),
+        ),
+        check=True,
+    )
+
+    source_subtitle = probe_media(source).streams_of_type("subtitle")[0]
+    output_subtitle = probe_media(output).streams_of_type("subtitle")[0]
+    assert source_subtitle.disposition["hearing_impaired"] == 1
+    assert output_subtitle.disposition["hearing_impaired"] == 0
+
+    report = verify_muxed_media(
+        source,
+        output,
+        language="fa",
+        title="Persian",
+    )
+
+    assert not report.passed
+    issue = next(issue for issue in report.issues if issue.code == "stream-disposition")
+    assert "hearing_impaired" in issue.message
+
+
 def test_plan_blocks_mp4_mov_text_packaging(sample_media: Path, tmp_path: Path) -> None:
     source = tmp_path / "source.mp4"
     subprocess.run(

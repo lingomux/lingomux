@@ -330,7 +330,37 @@ def test_verification_checks_every_original_disposition(monkeypatch: MonkeyPatch
         title="Persian",
     )
 
-    assert "stream-disposition" in {issue.code for issue in result.issues}
+    issue = next(issue for issue in result.issues if issue.code == "stream-disposition")
+    assert "hearing_impaired" in issue.message
+
+
+def test_verification_treats_an_omitted_zero_disposition_as_unchanged(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(
+            index=0,
+            kind="video",
+            codec="h264",
+            disposition={"default": 0, "commentary": 0},
+        ),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="video", codec="h264", disposition={"default": 0}),
+        StreamInfo(index=1, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    assert result.passed
 
 
 def test_stream_hashes_parses_one_hash_per_mapped_stream(monkeypatch: MonkeyPatch) -> None:

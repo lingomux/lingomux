@@ -223,11 +223,16 @@ def _inventory_issues(
                     message=f"Language or title changed for input stream {source_stream.index}",
                 )
             )
-        if source_stream.disposition != output_stream.disposition:
+        changed_dispositions = _changed_disposition_fields(source_stream, output_stream)
+        if changed_dispositions:
+            rendered_dispositions = ", ".join(changed_dispositions)
             issues.append(
                 VerificationIssue(
                     code="stream-disposition",
-                    message=f"Disposition flags changed for input stream {source_stream.index}",
+                    message=(
+                        f"Disposition flags changed for input stream {source_stream.index}: "
+                        f"{rendered_dispositions}"
+                    ),
                 )
             )
     if len(source.chapters) != len(output.chapters):
@@ -251,6 +256,20 @@ def _inventory_issues(
                     )
                 )
     return issues
+
+
+def _changed_disposition_fields(
+    source: StreamInfo,
+    output: StreamInfo,
+) -> tuple[str, ...]:
+    fields = source.disposition.keys() | output.disposition.keys()
+    return tuple(
+        sorted(
+            field
+            for field in fields
+            if source.disposition.get(field, 0) != output.disposition.get(field, 0)
+        )
+    )
 
 
 def _map_streams_by_kind(

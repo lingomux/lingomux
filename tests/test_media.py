@@ -175,6 +175,35 @@ def test_mux_rejects_a_second_default_subtitle(
         )
 
 
+def test_probe_keeps_every_reported_disposition() -> None:
+    report = parse_probe_document(
+        Path("sample.mkv"),
+        {
+            "format": {"format_name": "matroska"},
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "subtitle",
+                    "codec_name": "subrip",
+                    "disposition": {
+                        "default": 0,
+                        "forced": 0,
+                        "hearing_impaired": 1,
+                        "commentary": 1,
+                    },
+                }
+            ],
+        },
+    )
+
+    assert report.streams[0].disposition == {
+        "default": 0,
+        "forced": 0,
+        "hearing_impaired": 1,
+        "commentary": 1,
+    }
+
+
 @pytest.mark.parametrize("title", ["Line one\nLine two", "Persian\0track"])
 def test_subtitle_title_rejects_control_characters(title: str) -> None:
     with pytest.raises(InvalidInputError, match="control characters"):
