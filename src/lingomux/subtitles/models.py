@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import unicodedata
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from lingomux.languages import normalize_language_tag
@@ -17,12 +19,19 @@ class SubtitleCue(BaseModel):
     def validate_interval(self) -> SubtitleCue:
         if self.end_us <= self.start_us:
             raise ValueError("cue end must be after cue start")
-        if self.id != self.id.strip() or "\n" in self.id or "\r" in self.id:
+        if self.id != self.id.strip() or any(
+            unicodedata.category(character) in {"Cc", "Zl", "Zp"} for character in self.id
+        ):
             raise ValueError("cue ID must be a single trimmed line")
         if not self.text.strip():
             raise ValueError("cue text cannot be blank")
-        if "\r" in self.text or any(not line.strip() for line in self.text.split("\n")):
-            raise ValueError("cue text cannot contain blank lines or carriage returns")
+        has_unsafe_control = any(
+            (unicodedata.category(character) == "Cc" and character not in {"\t", "\n"})
+            or unicodedata.category(character) in {"Zl", "Zp"}
+            for character in self.text
+        )
+        if has_unsafe_control or any(not line.strip() for line in self.text.split("\n")):
+            raise ValueError("cue text contains an unsafe control, separator, or blank line")
         return self
 
     @property

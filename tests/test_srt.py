@@ -86,7 +86,7 @@ def test_reject_srt_unsafe_cue_ids(cue_id: str) -> None:
 
 @pytest.mark.parametrize("text", ["First\n\nSecond", "First\n \nSecond", "First\rSecond"])
 def test_reject_srt_unsafe_cue_text(text: str) -> None:
-    with pytest.raises(ValidationError, match="blank lines or carriage returns"):
+    with pytest.raises(ValidationError, match="unsafe control"):
         SubtitleCue(id="1", start_us=0, end_us=1_000_000, text=text)
 
 
@@ -130,3 +130,15 @@ def test_parse_srt_accepts_spaces_on_blank_separator_lines() -> None:
     )
 
     assert [cue.text for cue in document.cues] == ["First", "Second"]
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\v", "\f", "\x85", "\0"])
+def test_cue_ids_reject_unsafe_separators(separator: str) -> None:
+    with pytest.raises(ValidationError, match="single trimmed line"):
+        SubtitleCue(id=f"one{separator}two", start_us=0, end_us=1_000, text="Text")
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\v", "\f", "\x85", "\0"])
+def test_cue_text_rejects_unsafe_separators(separator: str) -> None:
+    with pytest.raises(ValidationError, match="unsafe control"):
+        SubtitleCue(id="1", start_us=0, end_us=1_000, text=f"one{separator}two")
