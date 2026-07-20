@@ -152,6 +152,56 @@ def test_inspect_extract_mux_and_verify(sample_media: Path, tmp_path: Path) -> N
     assert Path(replacement.output) == output.resolve()
 
 
+def test_verification_lints_target_track_without_a_sidecar(
+    sample_media: Path,
+    tmp_path: Path,
+) -> None:
+    persian = tmp_path / "short-persian.srt"
+    persian.write_text(
+        "1\n00:00:00,100 --> 00:00:00,200\n\u0622\u0632\u0645\u0627\u06cc\u0634.\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "short-target.mkv"
+    subprocess.run(
+        (
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-v",
+            "error",
+            "-i",
+            str(sample_media),
+            "-i",
+            str(persian),
+            "-map",
+            "0",
+            "-map",
+            "1:0",
+            "-c",
+            "copy",
+            "-metadata:s:s:1",
+            "language=fas",
+            "-metadata:s:s:1",
+            "title=Persian",
+            "-disposition:s:1",
+            "0",
+            str(output),
+        ),
+        check=True,
+    )
+
+    report = verify_muxed_media(
+        sample_media,
+        output,
+        language="fa",
+        title="Persian",
+    )
+
+    codes = {issue.code for issue in report.issues}
+    assert "subtitle-content-short-duration" in codes
+    assert "subtitle-content-reading-speed" in codes
+
+
 def test_verification_rejects_changed_video_dimensions(
     sample_media: Path,
     tmp_path: Path,

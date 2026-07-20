@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 from pytest import MonkeyPatch
 
-from lingomux.errors import ExternalToolError, InvalidInputError
+from lingomux.errors import ExternalToolError, InvalidInputError, SubtitleParseError
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.media.verify import (
     PACKET_FINGERPRINT_TIMEOUT_SECONDS,
@@ -20,6 +20,7 @@ from lingomux.media.verify import (
     verify_muxed_media,
 )
 from lingomux.process import CommandResult
+from lingomux.subtitles import SubtitleCue, TimedDocument
 
 
 def report(path: str, *streams: StreamInfo) -> MediaReport:
@@ -69,6 +70,21 @@ def stable_packet_timing_fingerprints(monkeypatch: MonkeyPatch) -> None:
         "lingomux.media.verify.packet_timing_fingerprints",
         fake_fingerprints,
     )
+
+    def fake_extract(_path: Path, _index: int, *, language: str) -> TimedDocument:
+        return TimedDocument(
+            language=language,
+            cues=[
+                SubtitleCue(
+                    id="1",
+                    start_us=100_000,
+                    end_us=1_500_000,
+                    text="\u0622\u0632\u0645\u0627\u06cc\u0634.",
+                )
+            ],
+        )
+
+    monkeypatch.setattr("lingomux.media.verify.extract_subtitle_document", fake_extract)
 
 
 @pytest.mark.parametrize("decode_seconds", [float("nan"), float("inf"), float("-inf"), -1.0])
@@ -160,6 +176,177 @@ def test_verification_requires_the_appended_track_to_match(monkeypatch: MonkeyPa
 
     assert result.subtitle_stream_index is None
     assert "subtitle-metadata" in {issue.code for issue in result.issues}
+
+
+def test_verification_checks_target_text_without_a_sidecar(monkeypatch: MonkeyPatch) -> None:
+    source = report("source.mkv", StreamInfo(index=0, kind="video", codec="h264"))
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(index=3, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+    )
+    use_reports(monkeypatch, source, output)
+    calls: list[tuple[str, int, str]] = []
+
+    def fake_extract(path: Path, index: int, *, language: str) -> TimedDocument:
+        calls.append((path.name, index, language))
+        return TimedDocument(
+            language=language,
+            cues=[
+                SubtitleCue(
+                    id="1",
+                    start_us=100_000,
+                    end_us=1_500_000,
+                    text="\u0622\u0632\u0645\u0627\u06cc\u0634.",
+                )
+            ],
+        )
+
+    monkeypatch.setattr("lingomux.media.verify.extract_subtitle_document", fake_extract)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    assert result.passed
+    assert calls == [("output.mkv", 3, "fa")]
+
+
+def test_verification_rejects_an_empty_target_text_track(monkeypatch: MonkeyPatch) -> None:
+    source = report("source.mkv")
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+    )
+    use_reports(monkeypatch, source, output)
+
+    def empty_document(_path: Path, _index: int, *, language: str) -> TimedDocument:
+        return TimedDocument(language=language)
+
+    monkeypatch.setattr("lingomux.media.verify.extract_subtitle_document", empty_document)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    assert {issue.code for issue in result.issues} == {"subtitle-content-empty"}
+
+
+def test_verification_reports_target_text_lint_issues(monkeypatch: MonkeyPatch) -> None:
+    source = report("source.mkv")
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="subtitle", codec="subrip", language="eng", title="English"),
+    )
+    use_reports(monkeypatch, source, output)
+    document = TimedDocument(
+        language="en",
+        cues=[
+            SubtitleCue(
+                id="1",
+                start_us=100_000,
+                end_us=200_000,
+                text="This subtitle is much too fast to read.",
+            )
+        ],
+    )
+
+    def lint_document_fixture(
+        _path: Path,
+        _index: int,
+        *,
+        language: str,
+    ) -> TimedDocument:
+        del language
+        return document
+
+    monkeypatch.setattr(
+        "lingomux.media.verify.extract_subtitle_document",
+        lint_document_fixture,
+    )
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="en",
+        title="English",
+    )
+
+    codes = {issue.code for issue in result.issues}
+    assert "subtitle-content-short-duration" in codes
+    assert "subtitle-content-reading-speed" in codes
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        ExternalToolError("fixture extraction failure"),
+        SubtitleParseError("fixture parse failure"),
+    ],
+)
+def test_verification_reports_an_unreadable_target_text_track(
+    monkeypatch: MonkeyPatch,
+    failure: Exception,
+) -> None:
+    source = report("source.mkv")
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+    )
+    use_reports(monkeypatch, source, output)
+
+    def fail_extract(_path: Path, _index: int, *, language: str) -> TimedDocument:
+        del language
+        raise failure
+
+    monkeypatch.setattr("lingomux.media.verify.extract_subtitle_document", fail_extract)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    assert {issue.code for issue in result.issues} == {"subtitle-content-unreadable"}
+
+
+def test_verification_marks_bitmap_target_content_check_unsupported(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = report("source.mkv")
+    output = report(
+        "output.mkv",
+        StreamInfo(
+            index=0,
+            kind="subtitle",
+            codec="hdmv_pgs_subtitle",
+            language="fas",
+            title="Persian",
+        ),
+    )
+    use_reports(monkeypatch, source, output)
+
+    def reject_extract(_path: Path, _index: int, *, language: str) -> TimedDocument:
+        del language
+        raise AssertionError("Bitmap target must not use text extraction")
+
+    monkeypatch.setattr("lingomux.media.verify.extract_subtitle_document", reject_extract)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    assert {issue.code for issue in result.issues} == {"subtitle-content-unsupported"}
 
 
 def test_hashing_uses_the_matching_output_position(monkeypatch: MonkeyPatch) -> None:

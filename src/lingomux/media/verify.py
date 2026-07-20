@@ -11,12 +11,12 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_serializer
 
-from lingomux.errors import ExternalToolError, InvalidInputError
+from lingomux.errors import ExternalToolError, InvalidInputError, SubtitleParseError
 from lingomux.languages import media_language_code
 from lingomux.media.ffprobe import probe_media
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.process import run_command, run_command_streaming_stdout
-from lingomux.subtitles import TimedDocument, parse_srt, read_subtitle
+from lingomux.subtitles import TimedDocument, lint_document, parse_srt, read_subtitle
 
 STREAM_HASH_LINE = re.compile(r"^\d+,[^,\r\n]+,SHA256=([0-9a-fA-F]{64})$")
 STREAM_START_TOLERANCE_SECONDS = 0.050
@@ -24,6 +24,7 @@ STREAM_DURATION_TOLERANCE_SECONDS = 0.050
 PACKET_FINGERPRINT_TIMEOUT_SECONDS = 120.0
 MAXIMUM_PACKET_LINE_BYTES = 4_096
 MICROSECONDS_PER_SECOND = Decimal(1_000_000)
+TEXT_SUBTITLE_CODECS = frozenset({"ass", "mov_text", "ssa", "srt", "subrip", "text", "webvtt"})
 
 
 class VerificationIssue(BaseModel):
@@ -125,6 +126,14 @@ def verify_muxed_media(
                         message="Extracted subtitle text or timing differs from the sidecar",
                     )
                 )
+        else:
+            issues.extend(
+                _target_subtitle_content_issues(
+                    output,
+                    new_subtitle,
+                    language=language,
+                )
+            )
 
     hashes_checked = 0
     if hash_media:
@@ -378,6 +387,46 @@ def _inventory_issues(
                     )
                 )
     return issues
+
+
+def _target_subtitle_content_issues(
+    output: Path,
+    stream: StreamInfo,
+    *,
+    language: str,
+) -> list[VerificationIssue]:
+    if stream.codec.casefold() not in TEXT_SUBTITLE_CODECS:
+        return [
+            VerificationIssue(
+                code="subtitle-content-unsupported",
+                message=(f"Content checking is not supported for subtitle codec {stream.codec!r}"),
+            )
+        ]
+    try:
+        document = extract_subtitle_document(output, stream.index, language=language)
+    except (ExternalToolError, InvalidInputError, SubtitleParseError):
+        return [
+            VerificationIssue(
+                code="subtitle-content-unreadable",
+                message=f"Cannot read text from subtitle stream {stream.index}",
+            )
+        ]
+    if not document.cues:
+        return [
+            VerificationIssue(
+                code="subtitle-content-empty",
+                message=f"Subtitle stream {stream.index} contains no cues",
+            )
+        ]
+
+    report = lint_document(document)
+    return [
+        VerificationIssue(
+            code=f"subtitle-content-{issue.code}",
+            message=(f"Subtitle stream {stream.index} {issue.severity.value}: {issue.message}"),
+        )
+        for issue in report.issues
+    ]
 
 
 def _changed_disposition_fields(
