@@ -38,6 +38,13 @@ def align_to_reference(
 ) -> tuple[TimedDocument, AlignmentReport]:
     if not math.isfinite(minimum_coverage) or not 0.0 <= minimum_coverage <= 1.0:
         raise InvalidInputError("Minimum coverage must be a finite number from 0 to 1")
+    if (
+        not math.isfinite(minimum_scale)
+        or not math.isfinite(maximum_scale)
+        or minimum_scale <= 0
+        or maximum_scale < minimum_scale
+    ):
+        raise InvalidInputError("Alignment scale bounds must be finite, positive, and ordered")
     anchors = _text_anchors(reference, candidate)
     coverage = len(anchors) / max(len(reference.cues), len(candidate.cues), 1)
     if len(anchors) < minimum_anchors:
