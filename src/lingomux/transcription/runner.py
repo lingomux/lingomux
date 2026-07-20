@@ -11,9 +11,9 @@ from pydantic import BaseModel, ConfigDict
 from lingomux.errors import InvalidInputError, TranscriptionError
 from lingomux.languages import normalize_language_tag
 from lingomux.media import probe_media
-from lingomux.paths import prepare_output
+from lingomux.paths import prepare_output, promote_outputs
 from lingomux.process import find_executable, run_command
-from lingomux.subtitles import lint_document, write_srt
+from lingomux.subtitles import lint_document, read_srt, write_srt
 from lingomux.transcription.audio import AudioTrackSelection, select_audio_track
 from lingomux.transcription.whisper import read_whisper_json
 
@@ -119,12 +119,16 @@ def transcribe_media_with_whisper(
             work / "audio.json",
             language=normalized_language,
         )
-        lint = lint_document(document)
+        staged_subtitle = write_srt(document, work / "transcription.srt")
+        validated_document = read_srt(staged_subtitle, language=document.language)
+        lint = lint_document(validated_document)
         if lint.error_count:
             raise TranscriptionError(
                 f"Whisper subtitle has {lint.error_count} blocking timing or text errors"
             )
-        result = write_srt(document, target, overwrite=overwrite, inputs=(source,))
+        promote_outputs(((staged_subtitle, target),), overwrite=overwrite)
+        result = target
+        document = validated_document
 
     return WhisperTranscriptionReport(
         output=str(result),

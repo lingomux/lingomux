@@ -1,12 +1,15 @@
 from collections.abc import Sequence
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 from pytest import MonkeyPatch
 
-from lingomux.errors import InvalidInputError
+from lingomux.errors import InvalidInputError, TranscriptionError
 from lingomux.media.models import MediaReport, StreamInfo
+from lingomux.paths import promote_outputs
 from lingomux.process import CommandResult
+from lingomux.subtitles import TimedDocument
 from lingomux.transcription import transcribe_media_with_whisper
 
 
@@ -39,15 +42,116 @@ def test_transcribe_media_runs_installed_whisper(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
 ) -> None:
+    media, model_directory, calls = successful_whisper_environment(tmp_path, monkeypatch)
+    output = tmp_path / "movie.en.srt"
+    output.write_text("old subtitle", encoding="utf-8")
+
+    result = transcribe_media_with_whisper(
+        media,
+        output=output,
+        language="en-US",
+        model="small",
+        model_directory=model_directory,
+        device="cpu",
+        threads=4,
+        initial_prompt="Captain Acme",
+        overwrite=True,
+    )
+
+    assert result.language == "en-US"
+    assert result.audio_stream_index == 1
+    assert result.cue_count == 1
+    assert Path(result.output).read_text(encoding="utf-8").endswith("Hello from Whisper.\n")
+    assert calls[0][0][0] == "ffmpeg"
+    whisper_arguments = calls[1][0]
+    assert whisper_arguments[0] == "whisper"
+    assert whisper_arguments[whisper_arguments.index("--language") + 1] == "en"
+    assert whisper_arguments[whisper_arguments.index("--device") + 1] == "cpu"
+    assert whisper_arguments[whisper_arguments.index("--threads") + 1] == "4"
+    assert whisper_arguments[whisper_arguments.index("--initial_prompt") + 1] == "Captain Acme"
+    assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
+    assert not list(tmp_path.glob(".*.lingomux.backup.*"))
+
+
+def test_transcribe_media_preserves_a_late_output(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media, model_directory, _calls = successful_whisper_environment(tmp_path, monkeypatch)
+    output = tmp_path / "movie.en.srt"
+
+    def local_temporary_directory(*, prefix: str) -> TemporaryDirectory[str]:
+        return TemporaryDirectory(prefix=prefix, dir=tmp_path)
+
+    def race_before_promotion(
+        artifacts: tuple[tuple[Path, Path], ...],
+        *,
+        overwrite: bool = False,
+    ) -> None:
+        output.write_text("other process", encoding="utf-8")
+        promote_outputs(artifacts, overwrite=overwrite)
+
+    monkeypatch.setattr(
+        "lingomux.transcription.runner.tempfile.TemporaryDirectory",
+        local_temporary_directory,
+    )
+    monkeypatch.setattr("lingomux.transcription.runner.promote_outputs", race_before_promotion)
+
+    with pytest.raises(InvalidInputError, match="appeared while the job was running"):
+        transcribe_media_with_whisper(
+            media,
+            output=output,
+            language="en",
+            model="small",
+            model_directory=model_directory,
+        )
+
+    assert output.read_text(encoding="utf-8") == "other process"
+    assert not list(tmp_path.glob("lingomux-whisper-*"))
+
+
+def test_transcribe_media_validates_the_staged_subtitle(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media, model_directory, _calls = successful_whisper_environment(tmp_path, monkeypatch)
+    output = tmp_path / "movie.en.srt"
+
+    def local_temporary_directory(*, prefix: str) -> TemporaryDirectory[str]:
+        return TemporaryDirectory(prefix=prefix, dir=tmp_path)
+
+    def empty_staged_subtitle(_path: Path, *, language: str) -> TimedDocument:
+        return TimedDocument(language=language)
+
+    monkeypatch.setattr(
+        "lingomux.transcription.runner.tempfile.TemporaryDirectory",
+        local_temporary_directory,
+    )
+    monkeypatch.setattr("lingomux.transcription.runner.read_srt", empty_staged_subtitle)
+
+    with pytest.raises(TranscriptionError, match="blocking timing or text errors"):
+        transcribe_media_with_whisper(
+            media,
+            output=output,
+            language="en",
+            model="small",
+            model_directory=model_directory,
+        )
+
+    assert not output.exists()
+    assert not list(tmp_path.glob("lingomux-whisper-*"))
+
+
+def successful_whisper_environment(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> tuple[Path, Path, list[tuple[tuple[str, ...], float | None]]]:
     media = tmp_path / "movie.mkv"
     media.write_bytes(b"media")
     model_directory = tmp_path / "models"
     model_directory.mkdir()
     (model_directory / "small.pt").write_bytes(b"model")
     calls: list[tuple[tuple[str, ...], float | None]] = []
-
-    monkeypatch.setattr("lingomux.transcription.runner.probe_media", media_report)
-    monkeypatch.setattr("lingomux.transcription.runner.find_executable", found_whisper)
 
     def fake_run(
         args: Sequence[str | Path],
@@ -65,30 +169,10 @@ def test_transcribe_media_runs_installed_whisper(
             )
         return CommandResult(args=rendered, stdout="", stderr="")
 
+    monkeypatch.setattr("lingomux.transcription.runner.probe_media", media_report)
+    monkeypatch.setattr("lingomux.transcription.runner.find_executable", found_whisper)
     monkeypatch.setattr("lingomux.transcription.runner.run_command", fake_run)
-
-    result = transcribe_media_with_whisper(
-        media,
-        output=tmp_path / "movie.en.srt",
-        language="en-US",
-        model="small",
-        model_directory=model_directory,
-        device="cpu",
-        threads=4,
-        initial_prompt="Captain Acme",
-    )
-
-    assert result.language == "en-US"
-    assert result.audio_stream_index == 1
-    assert result.cue_count == 1
-    assert Path(result.output).read_text(encoding="utf-8").endswith("Hello from Whisper.\n")
-    assert calls[0][0][0] == "ffmpeg"
-    whisper_arguments = calls[1][0]
-    assert whisper_arguments[0] == "whisper"
-    assert whisper_arguments[whisper_arguments.index("--language") + 1] == "en"
-    assert whisper_arguments[whisper_arguments.index("--device") + 1] == "cpu"
-    assert whisper_arguments[whisper_arguments.index("--threads") + 1] == "4"
-    assert whisper_arguments[whisper_arguments.index("--initial_prompt") + 1] == "Captain Acme"
+    return media, model_directory, calls
 
 
 def test_transcribe_media_requires_a_cached_model(
