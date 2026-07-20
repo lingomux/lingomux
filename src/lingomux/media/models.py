@@ -15,6 +15,7 @@ class StreamInfo(FrozenModel):
     profile: str | None = None
     language: str = "und"
     title: str | None = None
+    start_seconds: float | None = None
     duration_seconds: float | None = None
     bit_rate: int | None = None
     width: int | None = None

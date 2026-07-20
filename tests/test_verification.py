@@ -6,7 +6,12 @@ from pytest import MonkeyPatch
 
 from lingomux.errors import ExternalToolError, InvalidInputError
 from lingomux.media.models import MediaReport, StreamInfo
-from lingomux.media.verify import stream_hashes, verify_muxed_media
+from lingomux.media.verify import (
+    STREAM_DURATION_TOLERANCE_SECONDS,
+    STREAM_START_TOLERANCE_SECONDS,
+    stream_hashes,
+    verify_muxed_media,
+)
 from lingomux.process import CommandResult
 
 
@@ -150,6 +155,127 @@ def test_hashing_uses_the_matching_output_position(monkeypatch: MonkeyPatch) -> 
         ("source.mkv", (0, 3)),
         ("output.mkv", (0, 4)),
     ]
+
+
+def test_verification_rejects_shifted_streams_with_matching_hashes(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(
+            index=0,
+            kind="video",
+            codec="h264",
+            start_seconds=0.0,
+            duration_seconds=10.0,
+        ),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(
+            index=0,
+            kind="video",
+            codec="h264",
+            start_seconds=5.0,
+            duration_seconds=11.0,
+        ),
+        StreamInfo(index=1, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+    )
+    use_reports(monkeypatch, source, output)
+
+    def matching_hashes(_path: Path, indexes: tuple[int, ...]) -> list[str]:
+        return ["same-payload" for _ in indexes]
+
+    monkeypatch.setattr(
+        "lingomux.media.verify.stream_hashes",
+        matching_hashes,
+    )
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+        hash_media=True,
+    )
+
+    timing_issue = next(issue for issue in result.issues if issue.code == "stream-timing")
+    assert "start time" in timing_issue.message
+    assert "duration" in timing_issue.message
+    assert "stream-hash" not in {issue.code for issue in result.issues}
+    assert result.media_hashes_checked == 1
+
+
+def test_verification_accepts_stream_timing_within_tolerance(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(
+            index=0,
+            kind="video",
+            codec="h264",
+            start_seconds=0.0,
+            duration_seconds=10.0,
+        ),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(
+            index=0,
+            kind="video",
+            codec="h264",
+            start_seconds=STREAM_START_TOLERANCE_SECONDS * 0.9,
+            duration_seconds=10.0 + STREAM_DURATION_TOLERANCE_SECONDS * 0.9,
+        ),
+        StreamInfo(index=1, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    assert result.passed
+
+
+def test_verification_accepts_exact_timing_tolerance(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(
+            index=0,
+            kind="video",
+            codec="h264",
+            start_seconds=0.1,
+            duration_seconds=10.1,
+        ),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(
+            index=0,
+            kind="video",
+            codec="h264",
+            start_seconds=0.15,
+            duration_seconds=10.15,
+        ),
+        StreamInfo(index=1, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    assert result.passed
 
 
 def test_verification_maps_streams_around_an_attachment(monkeypatch: MonkeyPatch) -> None:

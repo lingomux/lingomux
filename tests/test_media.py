@@ -79,6 +79,26 @@ def test_parse_probe_document_reads_attachment_hash() -> None:
     assert report.streams[0].extradata_hash == "SHA256:0123456789abcdef"
 
 
+def test_parse_probe_document_reads_stream_timing() -> None:
+    report = parse_probe_document(
+        Path("sample.mkv"),
+        {
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "video",
+                    "codec_name": "h264",
+                    "start_time": "1.250000",
+                    "duration": "8.750000",
+                }
+            ]
+        },
+    )
+
+    assert report.streams[0].start_seconds == 1.25
+    assert report.streams[0].duration_seconds == 8.75
+
+
 def test_parse_probe_document_ignores_non_finite_numbers() -> None:
     report = parse_probe_document(
         Path("sample.mkv"),

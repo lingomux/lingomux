@@ -15,6 +15,8 @@ from lingomux.process import run_command
 from lingomux.subtitles import TimedDocument, parse_srt, read_subtitle
 
 STREAM_HASH_LINE = re.compile(r"^\d+,[^,\r\n]+,SHA256=([0-9a-fA-F]{64})$")
+STREAM_START_TOLERANCE_SECONDS = 0.050
+STREAM_DURATION_TOLERANCE_SECONDS = 0.050
 
 
 class VerificationIssue(BaseModel):
@@ -235,6 +237,17 @@ def _inventory_issues(
                     ),
                 )
             )
+        timing_changes = _stream_timing_changes(source_stream, output_stream)
+        if timing_changes:
+            issues.append(
+                VerificationIssue(
+                    code="stream-timing",
+                    message=(
+                        f"Timing changed for input stream {source_stream.index}: "
+                        f"{'; '.join(timing_changes)}"
+                    ),
+                )
+            )
         if source_stream.kind == "attachment":
             if source_stream.extradata_hash is None or output_stream.extradata_hash is None:
                 issues.append(
@@ -289,6 +302,28 @@ def _changed_disposition_fields(
             for field in fields
             if source.disposition.get(field, 0) != output.disposition.get(field, 0)
         )
+    )
+
+
+def _stream_timing_changes(source: StreamInfo, output: StreamInfo) -> tuple[str, ...]:
+    changes: list[str] = []
+    if source.start_seconds is not None and output.start_seconds is not None:
+        start_difference = abs(source.start_seconds - output.start_seconds)
+        if _exceeds_tolerance(start_difference, STREAM_START_TOLERANCE_SECONDS):
+            changes.append(f"start time differs by {start_difference:.6f} seconds")
+    if source.duration_seconds is not None and output.duration_seconds is not None:
+        duration_difference = abs(source.duration_seconds - output.duration_seconds)
+        if _exceeds_tolerance(duration_difference, STREAM_DURATION_TOLERANCE_SECONDS):
+            changes.append(f"duration differs by {duration_difference:.6f} seconds")
+    return tuple(changes)
+
+
+def _exceeds_tolerance(difference: float, tolerance: float) -> bool:
+    return difference > tolerance and not math.isclose(
+        difference,
+        tolerance,
+        rel_tol=0.0,
+        abs_tol=1e-9,
     )
 
 

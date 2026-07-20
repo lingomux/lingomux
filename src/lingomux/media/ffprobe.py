@@ -92,6 +92,7 @@ def _parse_stream(raw: Mapping[str, object]) -> StreamInfo:
         profile=_string(raw.get("profile")),
         language=language,
         title=title,
+        start_seconds=_float(raw.get("start_time")),
         duration_seconds=_float(raw.get("duration")),
         bit_rate=_int(raw.get("bit_rate")),
         width=_int(raw.get("width")),
