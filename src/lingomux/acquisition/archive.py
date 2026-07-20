@@ -154,13 +154,13 @@ def _unsafe_windows_name(value: str) -> bool:
 
 
 def _validate_member_size(member: zipfile.ZipInfo, policy: ArchivePolicy) -> None:
+    if member.file_size == 0:
+        raise InvalidInputError(f"Subtitle archive contains an empty file: {member.filename}")
     if member.file_size > policy.maximum_entry_bytes:
         raise InvalidInputError(
             f"Subtitle archive entry exceeds the {policy.maximum_entry_bytes} byte limit: "
             f"{member.filename}"
         )
-    if member.file_size == 0:
-        return
     if member.compress_size == 0:
         raise InvalidInputError(f"Subtitle archive entry has an unsafe ratio: {member.filename}")
     ratio = member.file_size / member.compress_size

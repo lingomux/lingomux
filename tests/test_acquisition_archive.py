@@ -111,6 +111,13 @@ def test_archive_inspection_rejects_empty_archives(tmp_path: Path) -> None:
         inspect_subtitle_archive(path)
 
 
+def test_archive_inspection_rejects_empty_subtitle_files(tmp_path: Path) -> None:
+    path = write_zip(tmp_path / "subtitles.zip", {"empty.srt": ""})
+
+    with pytest.raises(InvalidInputError, match="empty file"):
+        inspect_subtitle_archive(path)
+
+
 def test_archive_inspection_requires_zip_extension(tmp_path: Path) -> None:
     path = tmp_path / "subtitles.bin"
     path.write_bytes(b"not a zip")
