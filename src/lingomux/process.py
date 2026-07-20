@@ -8,6 +8,8 @@ from pathlib import Path
 
 from lingomux.errors import ExternalToolError
 
+MAXIMUM_ERROR_OUTPUT = 2_000
+
 
 @dataclass(frozen=True, slots=True)
 class CommandResult:
@@ -46,6 +48,8 @@ def run_command(
 
     if result.returncode != 0:
         detail = result.stderr.strip() or result.stdout.strip() or "no error output"
+        if len(detail) > MAXIMUM_ERROR_OUTPUT:
+            detail = f"{detail[:MAXIMUM_ERROR_OUTPUT]}... [truncated]"
         raise ExternalToolError(f"{command[0]} exited with code {result.returncode}: {detail}")
 
     return CommandResult(args=command, stdout=result.stdout, stderr=result.stderr)
