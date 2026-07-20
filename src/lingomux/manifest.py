@@ -3,7 +3,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 from datetime import UTC, datetime
+from enum import StrEnum
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -12,6 +14,12 @@ from lingomux.doctor import ToolStatus
 from lingomux.errors import InvalidInputError
 from lingomux.media.verify import VerificationReport
 from lingomux.paths import prepare_output, temporary_sibling
+
+
+class ManifestPathMode(StrEnum):
+    ABSOLUTE = "absolute"
+    RELATIVE = "relative"
+    SALTED = "salted"
 
 
 class ArtifactRecord(BaseModel):
@@ -54,6 +62,7 @@ class PipelineManifest(BaseModel):
     scene_gap_us: int
     hash_media_streams: bool
     hash_artifacts: bool
+    path_privacy_mode: ManifestPathMode = ManifestPathMode.ABSOLUTE
     decode_seconds: float
     lingomux_version: str
     python_version: str
@@ -89,15 +98,36 @@ def artifact_record(
     role: str,
     include_hash: bool,
     recorded_path: Path | None = None,
+    path_mode: ManifestPathMode = ManifestPathMode.ABSOLUTE,
+    path_salt: bytes | None = None,
 ) -> ArtifactRecord:
     resolved = path.resolve()
     stat = resolved.stat()
+    identity_path = (recorded_path or resolved).resolve()
     return ArtifactRecord(
         role=role,
-        path=str((recorded_path or resolved).resolve()),
+        path=_recorded_path(identity_path, mode=path_mode, salt=path_salt),
         size_bytes=stat.st_size,
         sha256=file_sha256(resolved) if include_hash else None,
     )
+
+
+def _recorded_path(path: Path, *, mode: ManifestPathMode, salt: bytes | None) -> str:
+    try:
+        normalized_mode = ManifestPathMode(mode)
+    except ValueError as error:
+        raise InvalidInputError(f"Unknown manifest path privacy mode: {mode}") from error
+    if normalized_mode is not ManifestPathMode.SALTED and salt is not None:
+        raise InvalidInputError("Manifest path salt requires salted privacy mode")
+    if normalized_mode is ManifestPathMode.ABSOLUTE:
+        return str(path)
+    if normalized_mode is ManifestPathMode.RELATIVE:
+        return path.name
+    effective_salt = salt if salt is not None else secrets.token_bytes(32)
+    if not effective_salt:
+        raise InvalidInputError("Manifest path salt cannot be empty")
+    digest = hashlib.sha256(effective_salt + b"\0" + os.fsencode(path)).hexdigest()
+    return f"sha256:{digest}"
 
 
 def file_sha256(path: Path) -> str:

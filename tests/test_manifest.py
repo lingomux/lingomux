@@ -1,9 +1,11 @@
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 from lingomux.errors import InvalidInputError
 from lingomux.manifest import (
+    ManifestPathMode,
     PipelineManifest,
     ToolRecord,
     artifact_record,
@@ -41,6 +43,121 @@ def test_artifact_can_record_a_final_path_for_staged_content(tmp_path: Path) -> 
     assert record.path == str(final.resolve())
     assert record.size_bytes == len(b"new content")
     assert record.sha256 == file_sha256(staged)
+
+
+def test_artifact_can_record_only_a_relative_name(tmp_path: Path) -> None:
+    staged = tmp_path / "staged.txt"
+    final = tmp_path / "private" / "final.txt"
+    staged.write_text("new content", encoding="utf-8")
+
+    record = artifact_record(
+        staged,
+        role="output",
+        include_hash=False,
+        recorded_path=final,
+        path_mode=ManifestPathMode.RELATIVE,
+    )
+
+    assert record.path == "final.txt"
+    assert str(tmp_path) not in record.path
+
+
+def test_artifact_can_record_a_salted_path_identity(tmp_path: Path) -> None:
+    artifact = tmp_path / "private-film-name.mkv"
+    artifact.write_bytes(b"media")
+
+    first = artifact_record(
+        artifact,
+        role="media",
+        include_hash=False,
+        path_mode=ManifestPathMode.SALTED,
+        path_salt=b"first test salt",
+    )
+    repeated = artifact_record(
+        artifact,
+        role="media",
+        include_hash=False,
+        path_mode=ManifestPathMode.SALTED,
+        path_salt=b"first test salt",
+    )
+    changed = artifact_record(
+        artifact,
+        role="media",
+        include_hash=False,
+        path_mode=ManifestPathMode.SALTED,
+        path_salt=b"second test salt",
+    )
+
+    assert first.path == repeated.path
+    assert first.path.startswith("sha256:")
+    assert first.path != changed.path
+    assert artifact.name not in first.path
+    assert str(tmp_path) not in first.path
+
+
+def test_artifact_generates_a_salt_when_none_is_supplied(tmp_path: Path) -> None:
+    artifact = tmp_path / "private-film-name.mkv"
+    artifact.write_bytes(b"media")
+
+    first = artifact_record(
+        artifact,
+        role="media",
+        include_hash=False,
+        path_mode=ManifestPathMode.SALTED,
+    )
+    second = artifact_record(
+        artifact,
+        role="media",
+        include_hash=False,
+        path_mode=ManifestPathMode.SALTED,
+    )
+
+    assert first.path != second.path
+
+
+def test_artifact_rejects_an_empty_path_salt(tmp_path: Path) -> None:
+    artifact = tmp_path / "input.mkv"
+    artifact.write_bytes(b"media")
+
+    with pytest.raises(InvalidInputError, match="salt cannot be empty"):
+        artifact_record(
+            artifact,
+            role="media",
+            include_hash=False,
+            path_mode=ManifestPathMode.SALTED,
+            path_salt=b"",
+        )
+
+
+def test_artifact_rejects_an_unknown_path_mode(tmp_path: Path) -> None:
+    artifact = tmp_path / "input.mkv"
+    artifact.write_bytes(b"media")
+
+    with pytest.raises(InvalidInputError, match="Unknown manifest path privacy mode"):
+        artifact_record(
+            artifact,
+            role="media",
+            include_hash=False,
+            path_mode=cast(ManifestPathMode, "unknown"),
+        )
+
+
+@pytest.mark.parametrize("path_mode", [ManifestPathMode.ABSOLUTE, ManifestPathMode.RELATIVE])
+def test_artifact_rejects_a_salt_for_a_nonsalted_mode(
+    path_mode: ManifestPathMode,
+    tmp_path: Path,
+) -> None:
+    artifact = tmp_path / "input.mkv"
+    artifact.write_bytes(b"media")
+
+    with pytest.raises(InvalidInputError, match="requires salted privacy mode"):
+        artifact_record(
+            artifact,
+            role="media",
+            include_hash=False,
+            path_mode=path_mode,
+            path_salt=b"unused salt",
+        )
 
 
 def test_write_manifest_requires_explicit_overwrite(tmp_path: Path) -> None:
@@ -82,6 +199,8 @@ def test_write_manifest_requires_explicit_overwrite(tmp_path: Path) -> None:
     output = tmp_path / "job.json"
 
     write_manifest(manifest, output)
+
+    assert manifest.path_privacy_mode is ManifestPathMode.ABSOLUTE
 
     with pytest.raises(InvalidInputError, match="already exists"):
         write_manifest(manifest, output)
