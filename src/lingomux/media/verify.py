@@ -8,7 +8,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from lingomux.errors import ExternalToolError, InvalidInputError
-from lingomux.languages import matroska_language_code
+from lingomux.languages import media_language_code
 from lingomux.media.ffprobe import probe_media
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.process import run_command
@@ -59,7 +59,7 @@ def verify_muxed_media(
     output_report = probe_media(output)
     stream_mapping = _map_streams_by_kind(source_report, output_report)
     issues = _inventory_issues(source_report, output_report, stream_mapping)
-    expected_language = matroska_language_code(language)
+    expected_language = media_language_code(language, output_report.format_name)
     new_subtitle = _new_subtitle(source_report, output_report)
     if new_subtitle is not None and (
         new_subtitle.language.casefold() != expected_language.casefold()

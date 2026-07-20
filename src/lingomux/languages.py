@@ -201,3 +201,14 @@ def matroska_language_code(language: str) -> str:
     if "-" in tag:
         return tag
     return MATROSKA_LANGUAGE_CODES.get(tag.split("-", maxsplit=1)[0], tag)
+
+
+def media_language_code(language: str, format_name: str) -> str:
+    normalized = normalize_language_tag(language)
+    container_names = {name.strip().lower() for name in format_name.split(",")}
+    if container_names.intersection({"matroska", "webm"}):
+        return matroska_language_code(normalized)
+    if container_names.intersection({"mov", "mp4", "m4a", "3gp", "3g2", "mj2"}):
+        base_language = normalized.split("-", maxsplit=1)[0]
+        return MATROSKA_LANGUAGE_CODES.get(base_language, base_language)
+    return normalized

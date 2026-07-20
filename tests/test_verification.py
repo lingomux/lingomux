@@ -244,6 +244,34 @@ def test_verification_matches_qualified_language_case(monkeypatch: MonkeyPatch) 
     assert result.passed
 
 
+def test_verification_uses_mp4_language_metadata(monkeypatch: MonkeyPatch) -> None:
+    source = report("source.mkv", StreamInfo(index=0, kind="video", codec="h264"))
+    output = MediaReport(
+        path="output.mp4",
+        format_name="mov,mp4,m4a,3gp,3g2,mj2",
+        streams=[
+            StreamInfo(index=0, kind="video", codec="h264"),
+            StreamInfo(
+                index=1,
+                kind="subtitle",
+                codec="mov_text",
+                language="fas",
+                title="Persian Iran",
+            ),
+        ],
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mp4"),
+        language="fa-IR",
+        title="Persian Iran",
+    )
+
+    assert result.passed
+
+
 def test_verification_rejects_wrong_new_subtitle_disposition(
     monkeypatch: MonkeyPatch,
 ) -> None:

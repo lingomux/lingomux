@@ -4,6 +4,7 @@ from lingomux.errors import InvalidInputError
 from lingomux.languages import (
     languages_match,
     matroska_language_code,
+    media_language_code,
     normalize_language_tag,
     normalize_translation_target,
 )
@@ -88,3 +89,9 @@ def test_matroska_language_code() -> None:
 )
 def test_languages_match(left: str, right: str, expected: bool) -> None:
     assert languages_match(left, right) is expected
+
+
+def test_media_language_code_uses_container_capabilities() -> None:
+    assert media_language_code("fa-IR", "matroska,webm") == "fa-IR"
+    assert media_language_code("fa-IR", "mov,mp4,m4a,3gp,3g2,mj2") == "fas"
+    assert media_language_code("en-US", "mov,mp4,m4a,3gp,3g2,mj2") == "eng"
