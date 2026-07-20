@@ -2,6 +2,7 @@ from importlib.resources import files
 
 import lingomux
 from lingomux.errors import LingoMuxError
+from lingomux.media import TrackValidationReport, validate_subtitle_track
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
 
@@ -22,3 +23,12 @@ def test_top_level_exports_supported_workflows() -> None:
         "plan_pipeline",
         "run_embedded_subtitle_pipeline",
     }
+
+
+def test_media_package_exports_track_validation() -> None:
+    from lingomux import media
+
+    assert media.TrackValidationReport is TrackValidationReport
+    assert media.validate_subtitle_track is validate_subtitle_track
+    assert "TrackValidationReport" in media.__all__
+    assert "validate_subtitle_track" in media.__all__
