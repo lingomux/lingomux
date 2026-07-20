@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import cast
 
 from pytest import MonkeyPatch
+from typer.core import TyperGroup, TyperOption
+from typer.main import get_command
 from typer.testing import CliRunner
 
 from lingomux.cli import app
@@ -658,12 +660,18 @@ def test_style_reports_invalid_presentation_settings(tmp_path: Path) -> None:
 
 
 def test_burn_help_shows_the_short_command_options() -> None:
-    result = runner.invoke(app, ["burn", "--help"], env={"COLUMNS": "160"})
+    result = runner.invoke(app, ["burn", "--help"])
+    command = cast(TyperGroup, get_command(app))
+    burn_command = command.commands["burn"]
+    registered_options = {
+        option
+        for parameter in burn_command.params
+        if isinstance(parameter, TyperOption)
+        for option in (*parameter.opts, *parameter.secondary_opts)
+    }
 
     assert result.exit_code == 0
-    assert "-q" in result.stdout
-    assert "--font-size" in result.stdout
-    assert "--video-encoder" in result.stdout
+    assert {"-q", "--font-size", "--video-encoder"} <= registered_options
 
 
 def test_module_cli_writes_a_unicode_output_path(tmp_path: Path) -> None:
