@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import stat
 import zipfile
 from collections.abc import Sequence
@@ -9,6 +10,13 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_serializer
 
 from lingomux.errors import InvalidInputError
+from lingomux.paths import (
+    FileIdentity,
+    file_identity,
+    prepare_output,
+    promote_outputs,
+    temporary_sibling,
+)
 
 
 def _freeze_entries(value: Sequence[ArchiveEntry]) -> Sequence[ArchiveEntry]:
@@ -44,12 +52,49 @@ class ArchiveInspection(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     archive_path: str
+    archive_identity: FileIdentity
+    archive_sha256: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
     archive_size_bytes: int = Field(ge=0)
     total_uncompressed_bytes: int = Field(ge=0)
     entries: ImmutableArchiveEntries
 
     @field_serializer("entries")
     def serialize_entries(self, value: Sequence[ArchiveEntry]) -> list[ArchiveEntry]:
+        return list(value)
+
+
+class ExtractedArchiveEntry(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    archive_path: str
+    output_path: str
+    size_bytes: int = Field(ge=0)
+
+
+def _freeze_extracted_entries(
+    value: Sequence[ExtractedArchiveEntry],
+) -> Sequence[ExtractedArchiveEntry]:
+    return tuple(value)
+
+
+ImmutableExtractedArchiveEntries = Annotated[
+    Sequence[ExtractedArchiveEntry], AfterValidator(_freeze_extracted_entries)
+]
+
+
+class ArchiveExtractionResult(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    archive_path: str
+    output_directory: str
+    total_bytes: int = Field(ge=0)
+    entries: ImmutableExtractedArchiveEntries
+
+    @field_serializer("entries")
+    def serialize_entries(
+        self,
+        value: Sequence[ExtractedArchiveEntry],
+    ) -> list[ExtractedArchiveEntry]:
         return list(value)
 
 
@@ -63,13 +108,15 @@ def inspect_subtitle_archive(
     if source.suffix.lower() != ".zip":
         raise InvalidInputError("Subtitle archive must use the .zip extension")
     try:
-        archive_size = source.stat().st_size
-    except OSError as error:
+        archive_identity = file_identity(source)
+    except InvalidInputError as error:
         raise InvalidInputError(f"Cannot inspect subtitle archive: {source}") from error
+    archive_size = archive_identity.size
     if archive_size > rules.maximum_archive_bytes:
         raise InvalidInputError(
             f"Subtitle archive exceeds the {rules.maximum_archive_bytes} byte limit"
         )
+    initial_sha256 = _archive_sha256(source)
 
     try:
         with zipfile.ZipFile(source) as archive:
@@ -107,12 +154,181 @@ def inspect_subtitle_archive(
         )
     if not entries:
         raise InvalidInputError("Subtitle archive contains no supported subtitle files")
+    final_sha256 = _archive_sha256(source)
+    if file_identity(source) != archive_identity or final_sha256 != initial_sha256:
+        raise InvalidInputError("Subtitle archive changed during inspection")
     return ArchiveInspection(
         archive_path=str(source),
+        archive_identity=archive_identity,
+        archive_sha256=initial_sha256,
         archive_size_bytes=archive_size,
         total_uncompressed_bytes=total_bytes,
         entries=entries,
     )
+
+
+def extract_inspected_subtitle_archive(
+    inspection: ArchiveInspection,
+    *,
+    output_directory: Path,
+    overwrite: bool = False,
+) -> ArchiveExtractionResult:
+    source = Path(inspection.archive_path).resolve()
+    _require_archive_identity(
+        source,
+        inspection.archive_identity,
+        inspection.archive_sha256,
+    )
+    root = output_directory.resolve()
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise InvalidInputError(f"Cannot create subtitle extraction directory: {root}") from error
+    if not root.is_dir():
+        raise InvalidInputError(f"Subtitle extraction path is not a directory: {root}")
+
+    prepared: list[tuple[ArchiveEntry, Path, Path]] = []
+    for entry in inspection.entries:
+        target = _safe_extraction_target(root, entry)
+        target = prepare_output(
+            target,
+            inputs=(source,),
+            overwrite=overwrite,
+            suffix=entry.suffix,
+        )
+        prepared.append((entry, target, temporary_sibling(target)))
+
+    streamed_total = 0
+    try:
+        try:
+            with zipfile.ZipFile(source) as archive:
+                for entry, _target, temporary in prepared:
+                    member = _matching_member(archive, entry)
+                    streamed_total += _stream_member(
+                        archive,
+                        member,
+                        temporary,
+                        maximum_bytes=entry.size_bytes,
+                        remaining_total_bytes=(
+                            inspection.total_uncompressed_bytes - streamed_total
+                        ),
+                    )
+        except InvalidInputError:
+            raise
+        except (OSError, KeyError, RuntimeError, zipfile.BadZipFile, zipfile.LargeZipFile) as error:
+            raise InvalidInputError(f"Cannot extract subtitle ZIP archive: {source}") from error
+
+        if streamed_total != inspection.total_uncompressed_bytes:
+            raise InvalidInputError("Subtitle archive expanded size changed after inspection")
+        _require_archive_identity(
+            source,
+            inspection.archive_identity,
+            inspection.archive_sha256,
+        )
+        promote_outputs(
+            tuple((temporary, target) for _entry, target, temporary in prepared),
+            overwrite=overwrite,
+        )
+    finally:
+        for _entry, _target, temporary in prepared:
+            temporary.unlink(missing_ok=True)
+
+    return ArchiveExtractionResult(
+        archive_path=str(source),
+        output_directory=str(root),
+        total_bytes=streamed_total,
+        entries=[
+            ExtractedArchiveEntry(
+                archive_path=entry.path,
+                output_path=str(target),
+                size_bytes=entry.size_bytes,
+            )
+            for entry, target, _temporary in prepared
+        ],
+    )
+
+
+def _safe_extraction_target(root: Path, entry: ArchiveEntry) -> Path:
+    relative = PurePosixPath(entry.path)
+    candidate = root.joinpath(*relative.parts).resolve()
+    if not candidate.is_relative_to(root):
+        raise InvalidInputError(
+            f"Subtitle archive target escapes extraction directory: {entry.path}"
+        )
+    return candidate
+
+
+def _matching_member(archive: zipfile.ZipFile, entry: ArchiveEntry) -> zipfile.ZipInfo:
+    member = archive.getinfo(entry.path)
+    if member.is_dir() or (
+        member.file_size,
+        member.compress_size,
+        PurePosixPath(member.filename).suffix.lower(),
+    ) != (entry.size_bytes, entry.compressed_bytes, entry.suffix):
+        raise InvalidInputError(f"Subtitle archive entry changed after inspection: {entry.path}")
+    return member
+
+
+def _stream_member(
+    archive: zipfile.ZipFile,
+    member: zipfile.ZipInfo,
+    temporary: Path,
+    *,
+    maximum_bytes: int,
+    remaining_total_bytes: int,
+) -> int:
+    written = 0
+    try:
+        with archive.open(member, "r") as source, temporary.open("xb") as target:
+            while True:
+                allowed = min(65_536, maximum_bytes - written + 1)
+                chunk = source.read(max(1, allowed))
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > maximum_bytes or written > remaining_total_bytes:
+                    raise InvalidInputError(
+                        f"Subtitle archive entry exceeds its inspected size: {member.filename}"
+                    )
+                target.write(chunk)
+    except FileExistsError as error:
+        raise InvalidInputError(
+            f"Subtitle extraction staging path already exists: {temporary}"
+        ) from error
+    if written != maximum_bytes:
+        raise InvalidInputError(f"Subtitle archive entry size changed: {member.filename}")
+    return written
+
+
+def _archive_sha256(source: Path) -> str:
+    digest = hashlib.sha256()
+    try:
+        with source.open("rb") as archive:
+            for chunk in iter(lambda: archive.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as error:
+        raise InvalidInputError("Subtitle archive changed after inspection") from error
+    return digest.hexdigest()
+
+
+def _require_archive_identity(
+    source: Path,
+    expected: FileIdentity,
+    expected_sha256: str,
+) -> None:
+    try:
+        before = file_identity(source)
+    except InvalidInputError as error:
+        raise InvalidInputError("Subtitle archive changed after inspection") from error
+    if before != expected:
+        raise InvalidInputError("Subtitle archive changed after inspection")
+    current_sha256 = _archive_sha256(source)
+    try:
+        after = file_identity(source)
+    except InvalidInputError as error:
+        raise InvalidInputError("Subtitle archive changed after inspection") from error
+    if after != expected or current_sha256 != expected_sha256:
+        raise InvalidInputError("Subtitle archive changed after inspection")
 
 
 def _validated_member_path(member: zipfile.ZipInfo, policy: ArchivePolicy) -> str:
