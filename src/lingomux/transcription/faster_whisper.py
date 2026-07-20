@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import math
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -68,6 +70,18 @@ class FasterWhisperResult(BaseModel):
 
     document: TimedDocument
     evidence: TranscriptionEvidence
+
+
+def read_faster_whisper_json(path: Path) -> FasterWhisperResult:
+    try:
+        with path.open("rb") as source:
+            raw_content = source.read(MAXIMUM_FASTER_WHISPER_JSON_BYTES + 1)
+        if len(raw_content) > MAXIMUM_FASTER_WHISPER_JSON_BYTES:
+            raise TranscriptionError("faster-whisper JSON exceeds the 100 MB input limit")
+        payload: object = json.loads(raw_content.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise TranscriptionError(f"Cannot read faster-whisper JSON: {path}") from error
+    return parse_faster_whisper_payload(payload)
 
 
 def parse_faster_whisper_payload(payload: object) -> FasterWhisperResult:

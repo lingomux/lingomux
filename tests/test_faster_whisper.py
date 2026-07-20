@@ -1,7 +1,12 @@
+from pathlib import Path
+
 import pytest
 
 from lingomux.errors import TranscriptionError
-from lingomux.transcription.faster_whisper import parse_faster_whisper_payload
+from lingomux.transcription.faster_whisper import (
+    parse_faster_whisper_payload,
+    read_faster_whisper_json,
+)
 
 
 def test_parse_faster_whisper_builds_cues_and_words() -> None:
@@ -53,3 +58,25 @@ def test_parse_faster_whisper_builds_cues_and_words() -> None:
 def test_parse_faster_whisper_rejects_invalid_payload(payload: object) -> None:
     with pytest.raises(TranscriptionError):
         parse_faster_whisper_payload(payload)
+
+
+def test_read_faster_whisper_json_rejects_invalid_json(tmp_path: Path) -> None:
+    output = tmp_path / "result.json"
+    output.write_text("not json", encoding="utf-8")
+
+    with pytest.raises(TranscriptionError, match="Cannot read faster-whisper JSON"):
+        read_faster_whisper_json(output)
+
+
+def test_read_faster_whisper_json_enforces_size_limit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    output = tmp_path / "result.json"
+    output.write_bytes(b"x" * 11)
+    monkeypatch.setattr(
+        "lingomux.transcription.faster_whisper.MAXIMUM_FASTER_WHISPER_JSON_BYTES", 10
+    )
+
+    with pytest.raises(TranscriptionError, match="100 MB"):
+        read_faster_whisper_json(output)
