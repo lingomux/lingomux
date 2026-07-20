@@ -57,14 +57,15 @@ def test_inspect_displays_zero_duration(
 ) -> None:
     media = tmp_path / "empty.mkv"
     media.write_bytes(b"media")
-    monkeypatch.setattr(
-        "lingomux.cli.probe_media",
-        lambda _path: MediaReport(
+
+    def fake_probe(_path: Path) -> MediaReport:
+        return MediaReport(
             path=str(media),
             format_name="matroska",
             duration_seconds=0.0,
-        ),
-    )
+        )
+
+    monkeypatch.setattr("lingomux.cli.probe_media", fake_probe)
 
     result = runner.invoke(app, ["inspect", str(media)])
 
