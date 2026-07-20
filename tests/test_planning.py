@@ -70,3 +70,48 @@ def test_plan_reports_missing_transcription_stage(monkeypatch: MonkeyPatch) -> N
     assert not plan.ready_to_run
     assert plan.source_kind == "speech-recognition"
     assert plan.steps[1].status == "planned"
+
+
+def test_plan_does_not_treat_conflicting_scripts_as_the_target(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(index=2, kind="subtitle", codec="subrip", language="zh-Hans"),
+            StreamInfo(index=3, kind="subtitle", codec="subrip", language="eng"),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="zh-Hant", source_language="en")
+
+    assert not plan.already_present
+    assert plan.source_stream_index == 3
+
+
+def test_plan_does_not_match_conflicting_source_regions(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(index=2, kind="subtitle", codec="subrip", language="pt-BR"),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="fa", source_language="pt-PT")
+
+    assert plan.source_kind == "speech-recognition"
+    assert plan.source_stream_index is None
+
+
+def test_plan_accepts_an_unspecified_base_language_track(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(index=2, kind="subtitle", codec="subrip", language="zh"),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="zh-Hant")
+
+    assert plan.already_present
+    assert plan.source_stream_index == 2

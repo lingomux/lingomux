@@ -184,9 +184,13 @@ def _same_language(raw: str, expected: str) -> bool:
         actual = normalize_language_tag(raw)
     except InvalidInputError:
         return False
-    return (
-        actual == expected or actual.split("-", maxsplit=1)[0] == expected.split("-", maxsplit=1)[0]
-    )
+    if actual == expected:
+        return True
+    actual_parts = actual.split("-")
+    expected_parts = expected.split("-")
+    if actual_parts[0] != expected_parts[0]:
+        return False
+    return len(actual_parts) == 1 or len(expected_parts) == 1
 
 
 def _normalized_stream_language(stream: StreamInfo) -> str:
