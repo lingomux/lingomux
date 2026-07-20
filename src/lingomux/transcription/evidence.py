@@ -53,3 +53,25 @@ class WordTiming(BaseModel):
         if self.status is WordTimingStatus.UNKNOWN and self.start_us is not None:
             raise ValueError("unknown words cannot claim timing")
         return self
+
+
+class SegmentEvidence(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    cue_id: str = Field(min_length=1, max_length=100)
+    start_us: int = Field(ge=0)
+    end_us: int = Field(gt=0)
+    text: str = Field(min_length=1, max_length=20_000)
+    confidence: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    words: tuple[WordTiming, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_segment(self) -> SegmentEvidence:
+        if self.end_us <= self.start_us:
+            raise ValueError("segment end must be after its start")
+        for word in self.words:
+            if word.start_us is None or word.end_us is None:
+                continue
+            if word.start_us < self.start_us or word.end_us > self.end_us:
+                raise ValueError("timed words must stay inside their segment")
+        return self

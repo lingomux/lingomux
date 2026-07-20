@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from lingomux.transcription.evidence import WordTiming, WordTimingStatus
+from lingomux.transcription.evidence import SegmentEvidence, WordTiming, WordTimingStatus
 
 
 def test_word_timing_accepts_aligned_evidence() -> None:
@@ -43,3 +43,40 @@ def test_transcription_package_exports_word_evidence() -> None:
 def test_word_timing_rejects_false_evidence(values: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         WordTiming.model_validate(values)
+
+
+def test_segment_evidence_contains_timed_words() -> None:
+    segment = SegmentEvidence(
+        cue_id="cue-1",
+        start_us=1_000_000,
+        end_us=2_000_000,
+        text="Hello there",
+        words=(
+            WordTiming(
+                text="Hello",
+                start_us=1_000_000,
+                end_us=1_400_000,
+                status="aligned",
+            ),
+        ),
+    )
+
+    assert segment.words[0].text == "Hello"
+
+
+def test_segment_evidence_rejects_words_outside_interval() -> None:
+    with pytest.raises(ValidationError, match="inside their segment"):
+        SegmentEvidence(
+            cue_id="cue-1",
+            start_us=1_000_000,
+            end_us=2_000_000,
+            text="Hello",
+            words=(
+                WordTiming(
+                    text="Hello",
+                    start_us=900_000,
+                    end_us=1_400_000,
+                    status="aligned",
+                ),
+            ),
+        )
