@@ -97,3 +97,13 @@ def test_transcribe_media_runs_faster_whisper_worker(
     assert calls[0][0] == "ffmpeg"
     assert calls[1][0] == str(python)
     assert "--language" in calls[1]
+
+
+def test_transcription_package_exports_faster_whisper() -> None:
+    from lingomux import transcription
+
+    assert (
+        transcription.transcribe_media_with_faster_whisper is transcribe_media_with_faster_whisper
+    )
+    assert "FasterWhisperTranscriptionReport" in transcription.__all__
+    assert "FasterWhisperResult" in transcription.__all__

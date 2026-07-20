@@ -11,6 +11,15 @@ from lingomux.transcription.evidence import (
     WordTiming,
     WordTimingStatus,
 )
+from lingomux.transcription.faster_runner import (
+    FasterWhisperTranscriptionReport,
+    transcribe_media_with_faster_whisper,
+)
+from lingomux.transcription.faster_whisper import (
+    FasterWhisperResult,
+    parse_faster_whisper_payload,
+    read_faster_whisper_json,
+)
 from lingomux.transcription.runner import (
     WhisperTranscriptionReport,
     transcribe_media_with_whisper,
@@ -20,6 +29,8 @@ from lingomux.transcription.whisper import parse_whisper_payload, read_whisper_j
 __all__ = [
     "AudioExtractionPlan",
     "AudioTrackSelection",
+    "FasterWhisperResult",
+    "FasterWhisperTranscriptionReport",
     "SegmentEvidence",
     "SpeechBackend",
     "TranscriptionEvidence",
@@ -27,8 +38,11 @@ __all__ = [
     "WordTiming",
     "WordTimingStatus",
     "build_audio_extraction_plan",
+    "parse_faster_whisper_payload",
     "parse_whisper_payload",
+    "read_faster_whisper_json",
     "read_whisper_json",
     "select_audio_track",
+    "transcribe_media_with_faster_whisper",
     "transcribe_media_with_whisper",
 ]
