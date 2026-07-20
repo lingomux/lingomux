@@ -53,15 +53,12 @@ def plan_pipeline(
     report = probe_media(media)
     target = normalize_translation_target(target_language)
     requested_source = normalize_language_tag(source_language) if source_language else None
-    text_streams = [
-        stream
-        for stream in report.streams_of_type("subtitle")
-        if stream.codec in TEXT_SUBTITLE_CODECS
-    ]
+    subtitle_streams = report.streams_of_type("subtitle")
+    text_streams = [stream for stream in subtitle_streams if stream.codec in TEXT_SUBTITLE_CODECS]
     target_stream = next(
         (
             stream
-            for stream in text_streams
+            for stream in subtitle_streams
             if languages_match(stream.language, target)
             and infer_subtitle_subtype(stream) is target_subtype
         ),
@@ -73,6 +70,15 @@ def plan_pipeline(
         status="ready",
     )
     if target_stream is not None:
+        text_target = target_stream.codec in TEXT_SUBTITLE_CODECS
+        validate_detail = (
+            f"Check existing target subtitle stream {target_stream.index}"
+            if text_target
+            else (
+                f"Existing target subtitle stream {target_stream.index} uses "
+                f"{target_stream.codec} bitmap images"
+            )
+        )
         return PipelinePlan(
             media=report.path,
             target_language=target,
@@ -87,7 +93,7 @@ def plan_pipeline(
                 inspect_step,
                 PlanStep(
                     name="validate",
-                    detail=f"Check existing target subtitle stream {target_stream.index}",
+                    detail=validate_detail,
                     status="planned",
                 ),
                 PlanStep(

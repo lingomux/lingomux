@@ -41,6 +41,28 @@ def test_plan_stops_when_target_track_exists(monkeypatch: MonkeyPatch) -> None:
     assert plan.steps[-1].status == "skipped"
 
 
+@pytest.mark.parametrize("codec", ["hdmv_pgs_subtitle", "dvd_subtitle"])
+def test_plan_stops_when_a_bitmap_target_exists(
+    codec: str,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(index=2, kind="subtitle", codec=codec, language="fas")
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="fa")
+
+    assert plan.already_present
+    assert plan.source_kind == "embedded-target"
+    assert plan.source_stream_index == 2
+    assert codec in plan.steps[1].detail
+    assert "bitmap images" in plan.steps[1].detail
+    assert plan.steps[-1].status == "skipped"
+
+
 def test_plan_selects_requested_source_language(monkeypatch: MonkeyPatch) -> None:
     def fake_probe(_path: Path) -> MediaReport:
         return report_with_subtitles(
