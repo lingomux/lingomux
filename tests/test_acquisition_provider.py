@@ -111,6 +111,15 @@ def test_provider_identity_requires_matching_capability_id() -> None:
         )
 
 
+def test_provider_capabilities_require_an_operation() -> None:
+    with pytest.raises(ValidationError, match="support search or download"):
+        AcquisitionProviderCapabilities(
+            provider_id="fixture-api",
+            search=False,
+            download=False,
+        )
+
+
 @pytest.mark.parametrize("candidate_id", ["", " release:1", "release/1", "release 1", "x" * 257])
 def test_candidate_ids_use_a_stable_format(candidate_id: str) -> None:
     with pytest.raises(ValidationError):

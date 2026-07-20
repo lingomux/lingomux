@@ -131,6 +131,8 @@ class AcquisitionProviderCapabilities(BaseModel):
 
     @model_validator(mode="after")
     def reject_duplicate_capabilities(self) -> AcquisitionProviderCapabilities:
+        if not self.search and not self.download:
+            raise ValueError("acquisition provider must support search or download")
         if len(self.supported_languages) != len(set(self.supported_languages)):
             raise ValueError("supported provider languages must be unique")
         if len(self.supported_subtypes) != len(set(self.supported_subtypes)):
