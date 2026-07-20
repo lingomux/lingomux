@@ -1,7 +1,10 @@
+import json
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import assert_type, cast
 
 import pytest
+from pydantic import ValidationError
 from pytest import MonkeyPatch
 
 from lingomux.errors import ExternalToolError, InvalidInputError
@@ -10,6 +13,8 @@ from lingomux.media.verify import (
     PACKET_FINGERPRINT_TIMEOUT_SECONDS,
     STREAM_DURATION_TOLERANCE_SECONDS,
     STREAM_START_TOLERANCE_SECONDS,
+    VerificationIssue,
+    VerificationReport,
     packet_timing_fingerprints,
     stream_hashes,
     verify_muxed_media,
@@ -19,6 +24,29 @@ from lingomux.process import CommandResult
 
 def report(path: str, *streams: StreamInfo) -> MediaReport:
     return MediaReport(path=path, format_name="matroska", streams=list(streams))
+
+
+def test_verification_report_copies_and_freezes_issues() -> None:
+    issue_values = [VerificationIssue(code="fixture", message="Fixture issue")]
+    result = VerificationReport(
+        input_stream_count=1,
+        output_stream_count=2,
+        issues=issue_values,
+    )
+    issue_values.clear()
+
+    assert_type(result.issues, Sequence[VerificationIssue])
+    assert len(result.issues) == 1
+    with pytest.raises(AttributeError):
+        cast(list[VerificationIssue], result.issues).clear()
+    assert isinstance(json.loads(result.model_dump_json())["issues"], list)
+
+
+def test_verification_models_reject_unknown_fields() -> None:
+    with pytest.raises(ValidationError, match="unexpected"):
+        VerificationIssue.model_validate(
+            {"code": "fixture", "message": "Fixture issue", "unexpected": True}
+        )
 
 
 def use_reports(
@@ -522,9 +550,7 @@ def test_verification_reports_video_and_audio_codec_parameter_changes(
         title="Persian",
     )
 
-    parameter_issues = [
-        issue for issue in result.issues if issue.code == "stream-codec-parameters"
-    ]
+    parameter_issues = [issue for issue in result.issues if issue.code == "stream-codec-parameters"]
     assert len(parameter_issues) == 2
     assert "width" in parameter_issues[0].message
     assert "pixel format" in parameter_issues[0].message
@@ -601,9 +627,7 @@ def test_verification_reports_subtitle_and_data_profile_changes(
         title="Persian",
     )
 
-    parameter_issues = [
-        issue for issue in result.issues if issue.code == "stream-codec-parameters"
-    ]
+    parameter_issues = [issue for issue in result.issues if issue.code == "stream-codec-parameters"]
     assert [issue.message.split(":", maxsplit=1)[0] for issue in parameter_issues] == [
         "Codec parameters changed for input stream 2",
         "Codec parameters changed for input stream 4",

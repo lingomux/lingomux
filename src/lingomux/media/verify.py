@@ -4,10 +4,12 @@ import hashlib
 import math
 import re
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from pathlib import Path
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_serializer
 
 from lingomux.errors import ExternalToolError, InvalidInputError
 from lingomux.languages import media_language_code
@@ -25,23 +27,38 @@ MICROSECONDS_PER_SECOND = Decimal(1_000_000)
 
 
 class VerificationIssue(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     code: str
     message: str
 
 
+def _freeze_verification_issues(
+    value: Sequence[VerificationIssue],
+) -> Sequence[VerificationIssue]:
+    return tuple(value)
+
+
+ImmutableVerificationIssues = Annotated[
+    Sequence[VerificationIssue], AfterValidator(_freeze_verification_issues)
+]
+
+
 class VerificationReport(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     input_stream_count: int
     output_stream_count: int
     subtitle_stream_index: int | None = None
     subtitle_is_default: bool | None = None
     subtitle_is_forced: bool | None = None
-    issues: list[VerificationIssue] = []
+    issues: ImmutableVerificationIssues = Field(default_factory=tuple, validate_default=True)
     media_hashes_checked: int = 0
     decoded_seconds: float = 0.0
+
+    @field_serializer("issues")
+    def serialize_issues(self, value: Sequence[VerificationIssue]) -> list[VerificationIssue]:
+        return list(value)
 
     @property
     def passed(self) -> bool:
@@ -132,9 +149,7 @@ def verify_muxed_media(
                 issues.append(
                     VerificationIssue(
                         code="stream-hash-unavailable",
-                        message=(
-                            f"Cannot find packets for input stream {source_stream.index}"
-                        ),
+                        message=(f"Cannot find packets for input stream {source_stream.index}"),
                     )
                 )
                 continue
