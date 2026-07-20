@@ -20,7 +20,9 @@ flowchart LR
     K --> L[Verify output]
 ```
 
-The transcription, audio-alignment, and existing-track validation nodes are planned work. `run` executes an embedded text path only when every source stream can be copied into Matroska.
+The transcription, audio-alignment, cue-fitting, and existing-track validation nodes are
+planned work. `run` executes an embedded text path only when every source stream can be copied
+into Matroska. The current embedded-text path moves directly from translation to quality checks.
 
 ## Core contracts
 
@@ -36,7 +38,8 @@ Subtitle stages exchange `TimedDocument`, not SRT strings. A cue contains:
 - integer microsecond start and end times
 - logical-order Unicode text
 
-Document language tags use BCP 47. Container adapters map common tags to the codes expected by Matroska tools. Persian is `fa` inside the application and `fas` in current Matroska metadata.
+Document language tags use BCP 47. Bare language tags map to compatible three-letter Matroska
+codes. Qualified tags retain their script or region, so `fa-IR` and `zh-Hant` are not collapsed.
 
 ### Translation provider
 
@@ -54,9 +57,12 @@ The integrity gate compares the translated document with its source before linti
 
 ### Media output
 
-Muxing writes a temporary Matroska file next to the requested output. FFmpeg maps every input stream, maps the new subtitle, and uses stream copy. Before the file is moved into place, LingoMux checks:
+Standalone muxing writes a temporary Matroska file next to the requested output. The pipeline
+stages its media, sidecar, and manifest separately, then promotes all three with rollback.
+FFmpeg maps every input stream, maps the new subtitle, and uses stream copy. Before promotion,
+LingoMux checks:
 
-- every original stream position and codec
+- every original stream by its position within the same media kind, plus its codec and dispositions
 - the new subtitle language and title
 - the expected stream count
 
