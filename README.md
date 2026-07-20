@@ -24,6 +24,7 @@ I started this project because the job still requires several disconnected tools
 | Translate with nearby cue context | `translate` | Available through Ollama |
 | Check subtitle quality | `lint` | Available, including Persian rules |
 | Set font and layout preferences | `style` | Available through ASS |
+| Burn subtitles into video | `burn` | Available with checked H.264 or H.265 encoding |
 | Add a selectable media track | `mux` | Available for MKV, MP4, M4V, and MOV |
 | Verify a finished container | `verify` | Available |
 | Run the embedded text path | `run` | Available |
@@ -60,6 +61,8 @@ Translation providers receive stable cue IDs, source text, nearby dialogue, a re
 - [Ollama](https://ollama.com/download) with a model you have chosen and tested, for translation
 
 [OpenAI Whisper](https://github.com/openai/whisper) is optional. Install its `whisper` command and cache a model when you need local transcription. `mkvmerge` is also optional. `lingomux doctor` reports both tools.
+
+The `burn` command requires an FFmpeg build with the libass `ass` filter. Common FFmpeg packages include it. FFmpeg reports a direct filter error when a local build does not.
 
 ## Install from the repository
 
@@ -272,7 +275,33 @@ uv run lingomux style film.fa.srt \
 
 The command also supports bold, italic, underline, shadow, script resolution, and left or right margins. ASS settings are playback preferences. A media player can override soft-subtitle font and size. LingoMux stores Persian and other right-to-left text in logical Unicode order.
 
-### 7. Add a selectable track
+### 7. Burn subtitles into video with one line
+
+The short form uses H.264 at CRF 20 with the medium preset. MP4-family output encodes audio as AAC, while MKV output copies audio by default:
+
+```console
+uv run lingomux burn film.mkv film.fa.srt -o film.fa.mp4
+```
+
+Use `-q` when encoding speed matters more than file size. It selects the `veryfast` preset and CRF 23 unless you supply those settings yourself:
+
+```console
+uv run lingomux burn film.mkv film.fa.srt -o film.fa.mp4 -q
+```
+
+Appearance can stay on the same line. Short aliases cover frequent settings:
+
+```console
+uv run lingomux burn film.mkv film.fa.srt -o film.fa.mp4 -l fa -f Vazirmatn -s 56 -a 2 -m 72 -q --opaque-box
+```
+
+The command accepts the full `style` settings: text, outline, and background colors; bold, italic, underline, or strikeout; horizontal and vertical scale; character spacing; rotation; outline and shadow depth; alignment; margins; wrapping mode; and script resolution. `--fonts-dir PATH` adds local font files for libass.
+
+Encoding controls include `--video-encoder libx264|libx265`, `--preset`, `--crf`, `--pixel-format`, `--threads`, `--audio-encoder auto|copy|aac`, and `--audio-bit-rate`. Use `--video-track INDEX` for media with several video streams.
+
+`burn` selects one real video stream, preserves all audio tracks, copies global metadata and chapters, and omits every soft-subtitle stream. It writes a temporary sibling, checks video and audio counts, checks duration and codec, decodes an output sample, then replaces the requested destination. MKV, MP4, M4V, and MOV outputs are accepted. Hard subtitles always require video re-encoding.
+
+### 8. Add a selectable track
 
 ```console
 uv run lingomux mux film.mkv film.fa.srt \
@@ -285,7 +314,7 @@ MKV output accepts SRT, ASS, SSA, and WebVTT inputs. ASS and SSA keep their styl
 
 Video and audio streams are copied, not re-encoded. Chapters and compatible original streams are retained. The new track receives a normalized language code, player-visible title, and requested default or forced flag.
 
-### 8. Run the deeper verification pass
+### 9. Run the deeper verification pass
 
 ```console
 uv run lingomux verify film.mkv film.fa.mkv \
@@ -390,6 +419,8 @@ uv run pytest --cov=lingomux --cov-report=term-missing
 uv build
 ```
 
+Coverage must remain at or above 88 percent.
+
 The integration suite generates a short MKV with video, audio, English SRT, and an attachment case. It extracts subtitles, creates Persian output through a test provider, checks wrong-language rejection, muxes the new track, round-trips it, compares packet hashes, decodes the output, and checks transactional manifest creation. No copyrighted film fixture is required.
 
 ## Current limits
@@ -397,6 +428,7 @@ The integration suite generates a short MKV with video, audio, English SRT, and 
 - `run` requires an embedded text source track; `transcribe` is a separate stage.
 - Ollama is the only translation adapter.
 - Styled output uses ASS and depends on player support. MP4-family output uses `mov_text`.
+- Hard-sub output supports software `libx264` and `libx265` encoding. Hardware encoders and WebM output are not exposed yet.
 - Source media can use any format that the installed FFmpeg and ffprobe can read, but output compatibility checks may reject streams that the requested container cannot preserve.
 - Reference-text sync handles a global offset and small rate difference, not internal cuts.
 - Automatic quality checks cannot approve a translation for publication.

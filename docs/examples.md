@@ -243,7 +243,52 @@ Container behavior:
 | `.m4v` | SRT, WebVTT | `mov_text` | Same checks as MP4 |
 | `.mov` | SRT, WebVTT | `mov_text` | Same checks as MP4 |
 
-An MKV can keep an ASS track with its settings, but a player can still override soft-subtitle preferences. For a fixed appearance on every player, subtitles must be burned into video. LingoMux does not provide video burn-in yet because that operation re-encodes video and needs separate quality controls.
+An MKV can keep an ASS track with its settings, but a player can still override soft-subtitle preferences. Use `burn` when the subtitle must become part of every video frame.
+
+Minimal one-line hard subtitle:
+
+```console
+uv run lingomux burn film.mkv film.fa.srt -o film.fa.mp4
+```
+
+Fast one-line hard subtitle with appearance settings:
+
+```console
+uv run lingomux burn film.mkv film.fa.srt -o film.fa.mp4 -l fa -f Vazirmatn -s 56 -a 2 -m 72 -q --opaque-box
+```
+
+Detailed H.265 example:
+
+```console
+uv run lingomux burn film.mkv film.fa.srt \
+  --output film.fa.mkv \
+  --language fa \
+  --font-name Vazirmatn \
+  --font-size 58 \
+  --primary-color "#F7F7F7" \
+  --outline-color "#101010" \
+  --background-color "#000000A0" \
+  --opaque-box \
+  --alignment 2 \
+  --margin-vertical 76 \
+  --video-encoder libx265 \
+  --preset slow \
+  --crf 19 \
+  --audio-encoder copy \
+  --verify-seconds 5
+```
+
+For `.mkv`, `--audio-encoder auto` resolves to `copy`. For `.mp4`, `.m4v`, and `.mov`, it resolves to `aac`. Every source audio stream is mapped. Source soft subtitles, attachments, extra video streams, and data streams are left out because the result is a hard-sub viewing file rather than an archival remux.
+
+The selected video defaults to the default non-picture stream, then the largest usable stream. Use `--video-track INDEX` when a file contains alternate angles or unreliable dispositions. `--fonts-dir PATH` makes font files in one directory available to libass without installing them system-wide.
+
+The result JSON includes effective encoders, preset, CRF, pixel format, selected video index, effective style, cue and warning counts, output codec, audio count, chapter count, duration difference, and decoded verification length:
+
+```console
+uv run lingomux burn film.mkv film.fa.srt -o film.fa.mp4 -q --json
+```
+
+Hard-sub encoding re-encodes video and can introduce generation loss. It is much slower than `mux`. Keep the source media. Use `mux` when selectable text and later style changes are more important than fixed appearance.
 
 ## Deep verification JSON
 
