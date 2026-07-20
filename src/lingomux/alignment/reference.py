@@ -141,10 +141,12 @@ def _transform_cue(
     scale: float,
     offset: float,
 ) -> tuple[SubtitleCue | None, bool]:
-    raw_start = int(round(cue.start_us * scale + offset))
-    raw_end = int(round(cue.end_us * scale + offset))
-    if raw_end <= 0:
+    exact_start = cue.start_us * scale + offset
+    exact_end = cue.end_us * scale + offset
+    raw_start = int(round(exact_start / 1_000)) * 1_000
+    raw_end = int(round(exact_end / 1_000)) * 1_000
+    if exact_end <= 0:
         return None, False
     start = max(0, raw_start)
     end = max(start + 1_000, raw_end)
-    return cue.model_copy(update={"start_us": start, "end_us": end}), raw_start < 0
+    return cue.model_copy(update={"start_us": start, "end_us": end}), exact_start < 0

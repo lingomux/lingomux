@@ -1,9 +1,17 @@
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from lingomux.errors import SubtitleParseError
-from lingomux.subtitles import parse_srt, read_srt, render_srt, write_srt
+from lingomux.subtitles import (
+    SubtitleCue,
+    TimedDocument,
+    parse_srt,
+    read_srt,
+    render_srt,
+    write_srt,
+)
 
 SAMPLE = """1
 00:00:01,000 --> 00:00:02,500
@@ -67,3 +75,40 @@ def test_write_srt_does_not_replace_an_input(tmp_path: Path) -> None:
         write_srt(document, source, overwrite=True, inputs=(source,))
 
     assert source.read_text(encoding="utf-8") == SAMPLE
+
+
+@pytest.mark.parametrize("cue_id", [" first", "first\nsecond", "first\rsecond"])
+def test_reject_srt_unsafe_cue_ids(cue_id: str) -> None:
+    with pytest.raises(ValidationError, match="single trimmed line"):
+        SubtitleCue(id=cue_id, start_us=0, end_us=1_000_000, text="Hello")
+
+
+@pytest.mark.parametrize("text", ["First\n\nSecond", "First\n \nSecond", "First\rSecond"])
+def test_reject_srt_unsafe_cue_text(text: str) -> None:
+    with pytest.raises(ValidationError, match="blank lines or carriage returns"):
+        SubtitleCue(id="1", start_us=0, end_us=1_000_000, text=text)
+
+
+def test_render_rejects_submillisecond_timestamps() -> None:
+    document = TimedDocument(
+        cues=[SubtitleCue(id="1", start_us=500, end_us=1_000_000, text="Hello")]
+    )
+
+    with pytest.raises(SubtitleParseError, match="millisecond precision"):
+        render_srt(document)
+
+
+def test_render_rejects_timestamps_at_1000_hours() -> None:
+    document = TimedDocument(
+        cues=[
+            SubtitleCue(
+                id="1",
+                start_us=3_599_999_000_000,
+                end_us=3_600_000_000_000,
+                text="Hello",
+            )
+        ]
+    )
+
+    with pytest.raises(SubtitleParseError, match="1000 hours"):
+        render_srt(document)

@@ -116,6 +116,10 @@ def _parse_timestamp(value: str) -> int:
 
 
 def _format_timestamp(value_us: int) -> str:
+    if value_us % 1_000:
+        raise SubtitleParseError("SRT timestamps require millisecond precision")
+    if value_us >= 1_000 * 3_600_000_000:
+        raise SubtitleParseError("SRT timestamps cannot reach 1000 hours")
     total_millis = value_us // 1_000
     hours, remainder = divmod(total_millis, 3_600_000)
     minutes, remainder = divmod(remainder, 60_000)

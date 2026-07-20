@@ -94,3 +94,15 @@ def test_clip_a_cue_that_crosses_media_start() -> None:
     assert aligned.cues[0].end_us == 500_000
     assert report.dropped_cue_count == 0
     assert report.clipped_cue_count == 1
+
+
+def test_affine_alignment_returns_millisecond_timestamps() -> None:
+    texts = ["First", "Second", "Third", "Fourth"]
+    reference = document([10_000_000, 20_002_000, 30_004_000, 40_006_000], texts)
+    candidate = document([10_000_000, 20_000_000, 30_000_000, 40_000_000], texts)
+
+    aligned, report = align_to_reference(reference, candidate)
+
+    assert report.mode == "affine"
+    assert all(cue.start_us % 1_000 == 0 for cue in aligned.cues)
+    assert all(cue.end_us % 1_000 == 0 for cue in aligned.cues)

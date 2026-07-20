@@ -17,8 +17,12 @@ class SubtitleCue(BaseModel):
     def validate_interval(self) -> SubtitleCue:
         if self.end_us <= self.start_us:
             raise ValueError("cue end must be after cue start")
+        if self.id != self.id.strip() or "\n" in self.id or "\r" in self.id:
+            raise ValueError("cue ID must be a single trimmed line")
         if not self.text.strip():
             raise ValueError("cue text cannot be blank")
+        if "\r" in self.text or any(not line.strip() for line in self.text.split("\n")):
+            raise ValueError("cue text cannot contain blank lines or carriage returns")
         return self
 
     @property
