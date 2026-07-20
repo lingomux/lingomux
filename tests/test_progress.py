@@ -154,8 +154,10 @@ def test_embedded_pipeline_emits_ordered_progress_events(
         (PipelineStage.INSPECT, ProgressState.STARTED),
         (PipelineStage.INSPECT, ProgressState.COMPLETED),
         (PipelineStage.EXTRACT, ProgressState.STARTED),
+        (PipelineStage.EXTRACT, ProgressState.PROGRESS),
         (PipelineStage.EXTRACT, ProgressState.COMPLETED),
         (PipelineStage.TRANSLATE, ProgressState.STARTED),
+        (PipelineStage.TRANSLATE, ProgressState.PROGRESS),
         (PipelineStage.TRANSLATE, ProgressState.COMPLETED),
         (PipelineStage.LINT, ProgressState.STARTED),
         (PipelineStage.LINT, ProgressState.COMPLETED),
@@ -167,6 +169,8 @@ def test_embedded_pipeline_emits_ordered_progress_events(
         (PipelineStage.PUBLISH, ProgressState.COMPLETED),
     ]
     assert all(0 < len(event.message) <= 240 for event in events)
+    unit_events = [event for event in events if event.state is ProgressState.PROGRESS]
+    assert [(event.current, event.total) for event in unit_events] == [(1, 1), (1, 1)]
 
 
 def test_embedded_pipeline_emits_failure_for_active_stage(
