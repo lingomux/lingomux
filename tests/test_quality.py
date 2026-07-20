@@ -1,4 +1,4 @@
-from lingomux.subtitles import SubtitleCue, TimedDocument, lint_document
+from lingomux.subtitles import LintProfile, SubtitleCue, TimedDocument, lint_document
 
 
 def test_empty_subtitle_is_a_blocking_error() -> None:
@@ -6,6 +6,25 @@ def test_empty_subtitle_is_a_blocking_error() -> None:
 
     assert report.error_count == 1
     assert report.issues[0].code == "empty-document"
+
+
+def test_duration_messages_use_the_active_profile() -> None:
+    document = TimedDocument(
+        language="en",
+        cues=[
+            SubtitleCue(id="short", start_us=0, end_us=600_000, text="Short"),
+            SubtitleCue(id="long", start_us=1_000_000, end_us=4_000_000, text="Long"),
+        ],
+    )
+
+    report = lint_document(
+        document,
+        profile=LintProfile(min_duration_us=750_000, max_duration_us=2_500_000),
+    )
+
+    messages = {issue.code: issue.message for issue in report.issues}
+    assert messages["short-duration"] == "Cue is shorter than 750 ms"
+    assert messages["long-duration"] == "Cue is longer than 2.5 seconds"
 
 
 def test_report_overlap_and_reading_speed() -> None:

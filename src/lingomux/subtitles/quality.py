@@ -106,10 +106,24 @@ def lint_document(
 def _cue_issues(cue: SubtitleCue, profile: LintProfile, language: str) -> list[SubtitleIssue]:
     issues: list[SubtitleIssue] = []
     if cue.duration_us < profile.min_duration_us:
-        issues.append(_issue(Severity.WARNING, "short-duration", "Cue is shorter than 500 ms", cue))
-    if cue.duration_us > profile.max_duration_us:
+        minimum_ms = profile.min_duration_us / 1_000
         issues.append(
-            _issue(Severity.WARNING, "long-duration", "Cue is longer than 10 seconds", cue)
+            _issue(
+                Severity.WARNING,
+                "short-duration",
+                f"Cue is shorter than {minimum_ms:g} ms",
+                cue,
+            )
+        )
+    if cue.duration_us > profile.max_duration_us:
+        maximum_seconds = profile.max_duration_us / 1_000_000
+        issues.append(
+            _issue(
+                Severity.WARNING,
+                "long-duration",
+                f"Cue is longer than {maximum_seconds:g} seconds",
+                cue,
+            )
         )
 
     lines = cue.text.splitlines()
