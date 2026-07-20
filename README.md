@@ -352,7 +352,10 @@ The [roadmap](docs/roadmap.md) covers local speech recognition, audio-based sync
 
 ## Contributing and security
 
-The organization-wide [contribution guide](https://github.com/lingomux/.github/blob/main/CONTRIBUTING.md) covers issue scope, test expectations, and pull request structure.
+Start with the [local contribution guide](docs/contributing.md) for setup, test boundaries,
+fixture rights, and review evidence. The [contribution backlog](docs/backlog.md) lists stable
+work IDs, priorities, dependencies, and acceptance tests. Organization policy still comes from
+the [organization contribution guide](https://github.com/lingomux/.github/blob/main/CONTRIBUTING.md).
 
 Security problems should follow the private reporting process in the organization [security policy](https://github.com/lingomux/.github/blob/main/SECURITY.md). Do not file a public issue for a suspected vulnerability.
 
