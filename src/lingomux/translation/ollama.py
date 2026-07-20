@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import http.client
 import json
 import math
 import urllib.error
@@ -124,6 +125,10 @@ def post_json(url: str, payload: JsonObject, timeout: float) -> JsonObject:
         ) from error
     except TimeoutError as error:
         raise ExternalToolError(f"Ollama request timed out after {timeout:g} seconds") from error
+    except (OSError, http.client.HTTPException) as error:
+        raise ExternalToolError(
+            f"Ollama connection failed at {_display_url(url)}: {error}"
+        ) from error
     if len(raw_body) > 5_000_000:
         raise ProviderResponseError("Ollama response exceeds the 5 MB limit")
     try:

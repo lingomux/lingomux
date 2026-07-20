@@ -1,3 +1,4 @@
+import http.client
 import json
 from typing import cast
 
@@ -74,4 +75,21 @@ def test_post_json_wraps_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("urllib.request.urlopen", time_out)
 
     with pytest.raises(ExternalToolError, match="timed out after 2 seconds"):
+        post_json("http://localhost:11434/api/chat", {}, 2.0)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [ConnectionResetError("reset"), http.client.RemoteDisconnected("closed")],
+)
+def test_post_json_wraps_interrupted_connections(
+    error: OSError | http.client.HTTPException,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def interrupt(*_args: object, **_kwargs: object) -> None:
+        raise error
+
+    monkeypatch.setattr("urllib.request.urlopen", interrupt)
+
+    with pytest.raises(ExternalToolError, match="connection failed at http://localhost:11434"):
         post_json("http://localhost:11434/api/chat", {}, 2.0)
