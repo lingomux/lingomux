@@ -1,0 +1,83 @@
+# Architecture
+
+LingoMux separates media handling from language providers. Models can propose subtitle text, but they do not control timestamps, file paths, stream maps, or subprocess arguments.
+
+## Pipeline
+
+```mermaid
+flowchart LR
+    A[Inspect media] --> B{Suitable text exists?}
+    B -->|Target track| C[Validate existing track]
+    B -->|Source track| D[Extract text]
+    B -->|No text| E[Transcribe audio]
+    D --> F[Translate scene batches]
+    E --> G[Align source words]
+    G --> F
+    F --> H[Fit target cues]
+    H --> I[Run quality checks]
+    I --> J[Write sidecar]
+    J --> K[Mux new container]
+    K --> L[Verify output]
+```
+
+The transcription and source-alignment nodes are planned work. The other nodes have staged CLI commands.
+
+## Core contracts
+
+### Media report
+
+ffprobe JSON is parsed into a typed report containing format metadata, chapters, and ordered streams. Each stream records the absolute index printed by ffprobe. Extraction requires this index so an ambiguous language label cannot select the wrong track.
+
+### Timed document
+
+Subtitle stages exchange `TimedDocument`, not SRT strings. A cue contains:
+
+- a stable string ID
+- integer microsecond start and end times
+- logical-order Unicode text
+
+Document language tags use BCP 47. Container adapters map common tags to the codes expected by Matroska tools. Persian is `fa` inside the application and `fas` in current Matroska metadata.
+
+### Translation provider
+
+A provider receives:
+
+- source and target language tags
+- requested cue IDs and text
+- nearby dialogue that must not be translated in the response
+- dialogue register
+- preferred glossary entries
+
+The response is validated against a JSON schema and must contain the exact requested ID set. The Ollama adapter uses structured output with temperature zero. The service splits a malformed batch and retries smaller groups. Connection failures are not retried recursively.
+
+### Media output
+
+Muxing writes a temporary Matroska file next to the requested output. FFmpeg maps every input stream, maps the new subtitle, and uses stream copy. Before the file is moved into place, LingoMux checks:
+
+- every original stream position and codec
+- the new subtitle language and title
+- the expected stream count
+
+The `verify` command can also compare SHA-256 packet hashes for original video and audio streams and decode a requested sample duration.
+
+## Trust boundaries
+
+### External media tools
+
+FFmpeg and ffprobe run through argument arrays with `shell=False`. Their stderr is shown as an application error. Input paths are never inserted into a shell command.
+
+### Subtitle text
+
+SRT is read as UTF-8 with an optional byte-order mark. The parser rejects invalid timestamps, duplicate cue IDs, empty cue text, and non-positive time intervals. Preview rendering is outside the current CLI and must escape subtitle markup when added.
+
+### Translation providers
+
+Provider output is untrusted text. It cannot set a destination path or edit timing. Persian lint rejects explicit bidi controls before muxing. Hosted providers will require the same explicit network flag used by the Ollama adapter.
+
+### File replacement
+
+Input media and subtitle paths cannot be output paths. Existing outputs require an explicit flag. Temporary output uses a random sibling name, which keeps the final move on the same filesystem.
+
+## Planned boundaries
+
+Speech recognition, forced alignment, subtitle search, OCR, and a review interface will remain adapters around the same timed document. Each provider must report its model version and license when job manifests are added.

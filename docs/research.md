@@ -1,0 +1,83 @@
+# Research notes
+
+These notes record the sources used for the initial LingoMux design. They separate findings that are ready to implement from work that still needs a benchmark or product experiment.
+
+## Context-aware subtitle translation
+
+Independent cue translation loses information carried across dialogue turns. Research on [context-aware machine translation](https://aclanthology.org/2020.wmt-1.71/) reports gains on discourse tests such as pronoun resolution that aggregate BLEU can miss. A [2024 professional subtitling study](https://aclanthology.org/2024.eamt-1.46/) found fewer context-related post-editing errors when film metadata and surrounding text were available.
+
+LingoMux therefore sends scene-sized groups with cue IDs, nearby dialogue, a register, and glossary state. Context cues are reference material and are excluded from the requested output. Scene boundaries currently use a configurable long-gap rule. Shot changes and speaker turns can improve that rule later.
+
+Subtitle text also needs a meaning-preserving length pass after translation. Work on [length-controlled subtitle translation](https://aclanthology.org/2019.iwslt-1.31/) and [subtitle compression controls](https://aclanthology.org/2025.coling-main.429/) supports treating translation and cue fitting as separate operations. That fitting stage remains planned because it needs human-reviewed Persian examples.
+
+## Speech recognition and alignment
+
+[Whisper](https://arxiv.org/abs/2212.04356) is a useful multilingual source transcript baseline. [faster-whisper](https://github.com/SYSTRAN/faster-whisper) exposes local inference, VAD, confidence fields, and word timestamps with lower resource use. Whisper's speech translation task targets English, so Persian output still belongs in a separate text translation stage.
+
+[WhisperX](https://arxiv.org/abs/2303.00747) combines batched transcription, VAD, and phoneme alignment. Its source-word timing can support cue boundaries, but alignment coverage drops when the transcript is wrong, speakers overlap, or a language model is missing. Future word records should distinguish aligned, interpolated, and unknown timing.
+
+Translated Persian words must not be aligned directly to foreign-language audio. The safer sequence is source-word alignment, phrase mapping, then target cue fitting.
+
+## Existing subtitle synchronization
+
+[ffsubsync](https://github.com/smacke/ffsubsync) correlates subtitle speech activity with audio and handles global offsets and frame-rate differences. [alass](https://github.com/kaegi/alass) is a reference for local timing changes caused by alternate cuts.
+
+The proposed sync order is:
+
+1. Reuse an embedded track known to match the media.
+2. Try offset and rate correction.
+3. Match downloaded source text against an ASR transcript with word times.
+4. Fit local anchors only when coverage supports them.
+5. Reject edition mismatches instead of forcing a large time warp.
+
+A sync score is evidence, not proof. A job record should retain anchor coverage and residual timing error.
+
+## Subtitle constraints
+
+Line length and reading speed vary by language, audience, and distributor. Public [Netflix timing guidance](https://partnerhelp.netflixstudios.com/hc/en-us/articles/360051554394-Timed-Text-Style-Guide-Subtitle-Timing-Guidelines) is a useful profile, not a universal rule.
+
+LingoMux currently checks overlap, cue gaps, duration, graphemes per line, line count, and characters per second. Later profiles can set different thresholds without changing the document model.
+
+[SubER](https://aclanthology.org/2022.iwslt-1.1/) evaluates subtitle text, segmentation, and timing together and correlates with post-editing effort better than text-only measures in its reported tests. It is the leading candidate for end-product regression tests. chrF and COMET can support translation experiments, while human review remains the release gate.
+
+## Persian text
+
+Persian subtitle handling needs explicit rules for Arabic versus Persian Yeh and Kaf, ZWNJ, Unicode normalization, and mixed right-to-left and left-to-right text. Research on [Persian word segmentation and ZWNJ](https://aclanthology.org/2020.coling-main.406/) shows that half-space errors are a language-processing issue, not only display cleanup. The [Unicode Bidirectional Algorithm](https://www.unicode.org/reports/tr9/) defines logical storage and visual ordering.
+
+The current language profile:
+
+- reports Arabic Yeh, Alef Maksura, and Arabic Kaf variants
+- reports suspicious ZWNJ placement and zero-width joiners
+- rejects explicit bidi override and isolate controls
+- reports non-NFC text
+- checks that ordinary alphabetic cues contain Persian script
+
+LingoMux never reverses Persian strings. Rendering tests in VLC, mpv, Jellyfin, and browser WebVTT remain release work.
+
+## Media packaging
+
+[FFmpeg stream copy](https://ffmpeg.org/ffmpeg-all.html#Streamcopy) avoids decoding and encoding selected streams. Matroska is the first integrated output because it accepts common text subtitle formats and retains a broad stream inventory. [mkvmerge language options](https://mkvtoolnix.download/doc/mkvmerge.html) are the reference for later IETF language tags and track flags.
+
+MP4 requires narrower subtitle and codec choices, often including `mov_text`. It remains a separate packaging adapter rather than a flag on the Matroska path.
+
+## Product landscape
+
+| Project | Main lesson for LingoMux |
+| --- | --- |
+| [Subtitle Edit](https://github.com/SubtitleEdit/subtitleedit) | Editing, waveform review, OCR, ASR, and manual quality control |
+| [Bazarr](https://github.com/morpheus65535/bazarr) | Provider adapters, language profiles, candidate scoring, and library automation |
+| [Subliminal](https://github.com/Diaoul/subliminal) | Embeddable Python provider interfaces and subtitle matching |
+| [Lingarr](https://github.com/lingarr-translate/lingarr) | Translation provider separation for local and hosted services |
+| [ffsubsync](https://github.com/smacke/ffsubsync) | Fast speech-activity synchronization |
+| [Subaligner](https://github.com/baxtree/subaligner) | Alignment workflows, containers, and test fixtures |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | Local ASR with word timing and VAD |
+| [WhisperX](https://github.com/m-bain/whisperX) | Forced alignment and optional diarization |
+| [MKVToolNix](https://mkvtoolnix.download/) | Matroska track metadata and attachment handling |
+
+No reviewed project owns the full decision chain from source selection through contextual translation, sync evidence, non-destructive muxing, and output verification. That chain is the product boundary for LingoMux.
+
+## Model and service licensing
+
+Code licenses and model licenses must be tracked separately. NLLB and some multilingual ASR weights carry noncommercial terms. They should not become silent defaults. Every future model adapter needs a recorded revision, download source, checksum, and license before it can be selected by an automated run.
+
+Subtitle provider terms also matter. Network acquisition must use documented APIs with user credentials and explicit consent. The project will not scrape provider sites or support DRM bypass.
