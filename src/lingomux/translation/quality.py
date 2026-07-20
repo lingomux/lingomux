@@ -13,6 +13,8 @@ NUMBER_TOKEN = regex.compile(
     r"(?<!\p{N})[+\-−]?\p{Nd}(?:[\p{Nd}.,٫٬'\u00a0\u202f]*\p{Nd})?(?:\s*[%٪])?"
 )
 MARKUP_TOKEN = re.compile(r"<[^>\n]+>|\{[^}\n]+\}")
+MINIMUM_SOURCE_CONTENT_FOR_COLLAPSE_CHECK = 30
+MINIMUM_TRANSLATION_CONTENT_RATIO = 0.1
 
 
 class TranslationIssue(BaseModel):
@@ -126,6 +128,15 @@ def check_translation_integrity(
                     Severity.ERROR,
                     "translation-empty-content",
                     "Translation contains no letters or numbers",
+                    cue.id,
+                )
+            )
+        elif _translation_is_extremely_short(cue.text, translated.text):
+            issues.append(
+                _issue(
+                    Severity.ERROR,
+                    "translation-content-collapse",
+                    "Translation retains too little lexical content",
                     cue.id,
                 )
             )
@@ -267,6 +278,20 @@ def _has_letters_or_numbers(text: str) -> bool:
 
 def _visible_text(text: str) -> str:
     return MARKUP_TOKEN.sub("", text)
+
+
+def _translation_is_extremely_short(source: str, target: str) -> bool:
+    source_count = _lexical_character_count(_visible_text(source))
+    target_count = _lexical_character_count(_visible_text(target))
+    return (
+        source_count >= MINIMUM_SOURCE_CONTENT_FOR_COLLAPSE_CHECK
+        and target_count > 0
+        and target_count / source_count < MINIMUM_TRANSLATION_CONTENT_RATIO
+    )
+
+
+def _lexical_character_count(text: str) -> int:
+    return sum(character.isalpha() or character.isdecimal() for character in text)
 
 
 def _repeated_output_issues(

@@ -125,6 +125,28 @@ def test_blocks_punctuation_only_translation() -> None:
     assert report.error_count == 1
 
 
+def test_blocks_extreme_translation_collapse() -> None:
+    report = check_translation_integrity(
+        document(
+            "en",
+            ["Leave the station immediately and wait beside the northern emergency exit."],
+        ),
+        document("de", ["X"]),
+    )
+
+    assert "translation-content-collapse" in {issue.code for issue in report.issues}
+    assert report.error_count == 1
+
+
+def test_accepts_concise_translation_with_meaningful_content() -> None:
+    report = check_translation_integrity(
+        document("en", ["Please leave immediately because this area is no longer safe."]),
+        document("de", ["Verlassen Sie sofort diesen Bereich."]),
+    )
+
+    assert "translation-content-collapse" not in {issue.code for issue in report.issues}
+
+
 def test_accepts_preserved_inline_markup() -> None:
     report = check_translation_integrity(
         document("en", ["<i>Do not move.</i> {\\an8}Now."]),
