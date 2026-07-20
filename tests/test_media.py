@@ -10,6 +10,7 @@ from lingomux.media.extract import extract_subtitle
 from lingomux.media.ffprobe import FFPROBE_TIMEOUT_SECONDS, parse_probe_document, probe_media
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.media.mux import mux_subtitle, validate_subtitle_title
+from lingomux.media.verify import VerificationReport
 from lingomux.paths import promote_outputs
 from lingomux.process import CommandResult
 from lingomux.subtitles import SubtitleCue, TimedDocument
@@ -390,3 +391,89 @@ def test_extract_overwrite_replaces_an_existing_output(
     extract_subtitle(media, stream_index=2, output=output, overwrite=True)
 
     assert "New subtitle." in output.read_text(encoding="utf-8")
+
+
+def test_mux_preserves_a_late_output(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media, subtitle, output = _fake_mux_environment(tmp_path, monkeypatch)
+
+    def race_before_promotion(
+        artifacts: tuple[tuple[Path, Path], ...],
+        *,
+        overwrite: bool = False,
+    ) -> None:
+        output.write_bytes(b"other process")
+        promote_outputs(artifacts, overwrite=overwrite)
+
+    monkeypatch.setattr("lingomux.media.mux.promote_outputs", race_before_promotion)
+
+    with pytest.raises(InvalidInputError, match="appeared while the job was running"):
+        mux_subtitle(
+            media,
+            subtitle,
+            output=output,
+            language="en",
+            title="English",
+        )
+
+    assert output.read_bytes() == b"other process"
+    assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
+
+
+def test_mux_overwrite_replaces_an_existing_output(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media, subtitle, output = _fake_mux_environment(tmp_path, monkeypatch)
+    output.write_bytes(b"old media")
+
+    result = mux_subtitle(
+        media,
+        subtitle,
+        output=output,
+        language="en",
+        title="English",
+        overwrite=True,
+    )
+
+    assert result.verification.passed
+    assert output.read_bytes() == b"muxed media"
+    assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
+    assert not list(tmp_path.glob(".*.lingomux.backup.*"))
+
+
+def _fake_mux_environment(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> tuple[Path, Path, Path]:
+    media = tmp_path / "source.mkv"
+    subtitle = tmp_path / "english.srt"
+    output = tmp_path / "output.mkv"
+    media.write_bytes(b"media")
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nSubtitle text.\n",
+        encoding="utf-8",
+    )
+    report = MediaReport(
+        path=str(media),
+        format_name="matroska",
+        streams=[StreamInfo(index=0, kind="video", codec="h264")],
+    )
+
+    def fake_run(args: tuple[object, ...], *, timeout: float | None = None) -> CommandResult:
+        del timeout
+        Path(str(args[-1])).write_bytes(b"muxed media")
+        return CommandResult(args=("ffmpeg",), stdout="", stderr="")
+
+    def fake_probe(_path: Path) -> MediaReport:
+        return report
+
+    def fake_verify(*_args: object, **_kwargs: object) -> VerificationReport:
+        return VerificationReport(input_stream_count=1, output_stream_count=2)
+
+    monkeypatch.setattr("lingomux.media.mux.probe_media", fake_probe)
+    monkeypatch.setattr("lingomux.media.mux.run_command", fake_run)
+    monkeypatch.setattr("lingomux.media.mux.verify_muxed_media", fake_verify)
+    return media, subtitle, output

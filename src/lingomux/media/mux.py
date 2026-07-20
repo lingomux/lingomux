@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,7 +11,7 @@ from lingomux.languages import media_language_code, normalize_language_tag
 from lingomux.media.ffprobe import probe_media
 from lingomux.media.models import MediaReport
 from lingomux.media.verify import VerificationReport, verify_muxed_media
-from lingomux.paths import prepare_output, temporary_sibling
+from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
 from lingomux.process import run_command
 from lingomux.subtitles import lint_document, read_subtitle
 
@@ -151,7 +150,7 @@ def mux_subtitle(
         if not verification.passed:
             detail = "; ".join(issue.message for issue in verification.issues)
             raise InvalidInputError(f"Mux verification failed: {detail}")
-        os.replace(temporary, target)
+        promote_outputs(((temporary, target),), overwrite=overwrite)
     except (LingoMuxError, OSError):
         if temporary.exists():
             temporary.unlink()
