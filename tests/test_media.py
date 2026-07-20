@@ -6,9 +6,10 @@ import pytest
 from pytest import MonkeyPatch
 
 from lingomux.errors import InvalidInputError
-from lingomux.media.ffprobe import parse_probe_document
+from lingomux.media.ffprobe import FFPROBE_TIMEOUT_SECONDS, parse_probe_document, probe_media
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.media.mux import mux_subtitle
+from lingomux.process import CommandResult
 
 
 def test_parse_probe_document() -> None:
@@ -34,6 +35,27 @@ def test_streams_of_type() -> None:
     report = parse_probe_document(Path("sample.mkv"), payload)
 
     assert [stream.index for stream in report.streams_of_type("subtitle")] == [2]
+
+
+def test_probe_media_sets_a_command_timeout(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "source.mkv"
+    media.write_bytes(b"media")
+
+    def fake_run_command(
+        args: tuple[object, ...],
+        *,
+        timeout: float | None = None,
+    ) -> CommandResult:
+        assert args[0] == "ffprobe"
+        assert timeout == FFPROBE_TIMEOUT_SECONDS
+        return CommandResult(args=("ffprobe",), stdout="{}", stderr="")
+
+    monkeypatch.setattr("lingomux.media.ffprobe.run_command", fake_run_command)
+
+    assert probe_media(media).format_name == "unknown"
 
 
 def test_mux_rejects_a_second_default_subtitle(

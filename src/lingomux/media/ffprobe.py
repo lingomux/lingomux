@@ -9,6 +9,8 @@ from lingomux.errors import ExternalToolError, InvalidInputError
 from lingomux.media.models import ChapterInfo, MediaReport, StreamInfo
 from lingomux.process import run_command
 
+FFPROBE_TIMEOUT_SECONDS = 30.0
+
 
 def probe_media(path: Path) -> MediaReport:
     source = path.resolve()
@@ -26,7 +28,8 @@ def probe_media(path: Path) -> MediaReport:
             "-of",
             "json",
             source,
-        )
+        ),
+        timeout=FFPROBE_TIMEOUT_SECONDS,
     )
     try:
         payload: object = json.loads(result.stdout)
