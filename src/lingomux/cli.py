@@ -334,7 +334,7 @@ def mux_subtitle_track(
     overwrite: Annotated[bool, typer.Option(help="Replace an existing output file.")] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
 ) -> None:
-    """Add an SRT track to a new MKV, MP4, M4V, or MOV file."""
+    """Add an SRT, ASS, SSA, or WebVTT track to a new media file."""
     try:
         result = mux_subtitle(
             media,

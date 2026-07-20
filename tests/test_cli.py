@@ -23,6 +23,13 @@ def test_version() -> None:
     assert result.stdout.startswith("lingomux ")
 
 
+def test_mux_help_lists_supported_subtitle_inputs() -> None:
+    result = runner.invoke(app, ["mux", "--help"])
+
+    assert result.exit_code == 0
+    assert "SRT, ASS, SSA, or WebVTT" in result.stdout
+
+
 def test_doctor_json(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr(
         "lingomux.cli.collect_tool_status",
