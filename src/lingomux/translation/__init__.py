@@ -6,15 +6,23 @@ from lingomux.translation.contracts import (
 )
 from lingomux.translation.glossary import read_glossary
 from lingomux.translation.ollama import OllamaProvider
+from lingomux.translation.quality import (
+    TranslationIssue,
+    TranslationQualityReport,
+    check_translation_integrity,
+)
 from lingomux.translation.service import TranslationSettings, translate_document
 
 __all__ = [
     "OllamaProvider",
     "TranslationBatch",
     "TranslationProvider",
+    "TranslationIssue",
+    "TranslationQualityReport",
     "TranslationResult",
     "TranslationSettings",
     "TranslationText",
+    "check_translation_integrity",
     "read_glossary",
     "translate_document",
 ]

@@ -181,6 +181,8 @@ uv run lingomux translate film.en.srt \
 
 The translator groups cues inside scene boundaries and supplies nearby dialogue as context. Ollama must return structured JSON containing every requested cue ID exactly once. A malformed multi-cue response is retried in smaller groups. Connection failures are reported directly.
 
+Before writing a translated file, LingoMux checks that cue IDs and timing stayed fixed, numeric values survived across digit scripts, and requested glossary values appear where their source terms occur. Unchanged source text and repeated provider output are reported for review.
+
 ### 5. Check the target subtitle
 
 ```console
@@ -238,7 +240,7 @@ Verification checks:
 
 ## Job manifest
 
-`run` writes a JSON record after the output passes verification. It contains input and output SHA-256 hashes by default, tool versions, source selection, provider and model names, glossary hash, lint counts, and verification results.
+`run` writes a JSON record after the output passes verification. It contains input and output SHA-256 hashes by default, tool versions, source selection, provider and model names, glossary hash, translation and lint counts, and verification results.
 
 It does not contain subtitle text, glossary contents, provider request bodies, secrets, or credentials. File hashing can be disabled with `--no-hash-artifacts` when the extra full-file read is not acceptable.
 
@@ -246,7 +248,7 @@ A shortened example:
 
 ```json
 {
-  "schema_version": "1",
+  "schema_version": "2",
   "operation": "embedded-subtitle-pipeline",
   "status": "complete",
   "source_kind": "embedded-text",
@@ -255,6 +257,8 @@ A shortened example:
   "target_language": "fa",
   "provider": "ollama",
   "model": "MODEL_NAME",
+  "translation_error_count": 0,
+  "translation_warning_count": 1,
   "lint_error_count": 0,
   "lint_warning_count": 2,
   "steps": ["inspect", "extract", "translate", "lint", "mux", "verify"]

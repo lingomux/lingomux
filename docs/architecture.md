@@ -50,6 +50,8 @@ A provider receives:
 
 The response is validated against a JSON schema and must contain the exact requested ID set. The Ollama adapter uses structured output with temperature zero. The service splits a malformed batch and retries smaller groups. Connection failures are not retried recursively.
 
+The integrity gate compares the translated document with its source before linting. Changed cue order or timing, lost numbers, and missed glossary values are blocking errors. Unchanged source text and repeated output are warnings for review.
+
 ### Media output
 
 Muxing writes a temporary Matroska file next to the requested output. FFmpeg maps every input stream, maps the new subtitle, and uses stream copy. Before the file is moved into place, LingoMux checks:
@@ -62,7 +64,7 @@ The `verify` command can also compare SHA-256 packet hashes for original video a
 
 ### Job manifest
 
-The embedded text pipeline writes a versioned JSON record after verification. It stores artifact paths, sizes, optional SHA-256 hashes, selected source stream, language tags, provider and model names, tool versions, lint counts, and verification results.
+The embedded text pipeline writes a versioned JSON record after verification. It stores artifact paths, sizes, optional SHA-256 hashes, selected source stream, language tags, provider and model names, tool versions, translation and lint counts, and verification results.
 
 The manifest excludes subtitle text, glossary contents, provider request bodies, endpoint URLs, and credentials. The glossary is represented by a canonical content hash. Saved stage state and interrupted-job resumption are planned separately.
 
@@ -86,4 +88,4 @@ Input media and subtitle paths cannot be output paths. Existing outputs require 
 
 ## Planned boundaries
 
-Speech recognition, forced alignment, subtitle search, OCR, and a review interface will remain adapters around the same timed document. Each provider must report its model version and license when job manifests are added.
+Speech recognition, forced alignment, subtitle search, OCR, and a review interface will remain adapters around the same timed document. Each provider must report its model version and license in job manifests.

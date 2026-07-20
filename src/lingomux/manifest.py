@@ -26,7 +26,7 @@ class ArtifactRecord(BaseModel):
 class PipelineManifest(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    schema_version: str = "1"
+    schema_version: str = "2"
     created_at: str
     operation: str
     status: str
@@ -40,6 +40,8 @@ class PipelineManifest(BaseModel):
     glossary_sha256: str | None = None
     lint_error_count: int
     lint_warning_count: int
+    translation_error_count: int
+    translation_warning_count: int
     inputs: list[ArtifactRecord]
     outputs: list[ArtifactRecord]
     tools: list[ToolStatus]

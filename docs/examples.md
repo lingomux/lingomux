@@ -84,6 +84,8 @@ uv run lingomux run film.mkv \
 
 This reduces verification work. It should not be used as the release check for an important output.
 
+The JSON result includes separate `translation_quality` and `lint` reports. Translation integrity covers source-to-target facts such as cue identity, timing, numbers, and glossary values. Subtitle lint covers the target file's timing, layout, and language profile.
+
 ## Strict subtitle lint in scripts
 
 ```console

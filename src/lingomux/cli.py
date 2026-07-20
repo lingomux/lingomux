@@ -23,6 +23,7 @@ from lingomux.subtitles import Severity, lint_document, read_srt, write_srt
 from lingomux.translation import (
     OllamaProvider,
     TranslationSettings,
+    check_translation_integrity,
     read_glossary,
     translate_document,
 )
@@ -367,6 +368,15 @@ def translate_subtitle(
                 context_cues=context_cues,
             ),
         )
+        translation_report = check_translation_integrity(
+            document,
+            translated,
+            glossary=glossary,
+        )
+        if translation_report.error_count:
+            raise LingoMuxError(
+                f"Translation integrity failed: {translation_report.error_summary()}"
+            )
         lint_report = lint_document(translated)
         if lint_report.error_count:
             raise LingoMuxError(
@@ -377,8 +387,12 @@ def translate_subtitle(
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
     typer.echo(result)
+    for issue in translation_report.issues:
+        cue = f" cue {issue.cue_id}" if issue.cue_id else ""
+        typer.echo(f"{issue.severity.value} {issue.code}{cue}: {issue.message}")
     typer.echo(
         f"translated {len(translated.cues)} cues with {provider.name}; "
+        f"integrity found {translation_report.warning_count} warnings; "
         f"lint found {lint_report.warning_count} warnings"
     )
 
@@ -603,6 +617,7 @@ def run_pipeline(
     typer.echo(f"media       {result.media_output}")
     typer.echo(f"subtitle    {result.subtitle_output}")
     typer.echo(f"manifest    {result.manifest_output}")
+    typer.echo(f"integrity   {result.translation_quality.warning_count} warnings")
     typer.echo(f"lint        {result.lint.warning_count} warnings")
     typer.echo(f"hashes      {result.verification.media_hashes_checked} media streams")
     typer.echo("result      passed")

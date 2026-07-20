@@ -42,6 +42,8 @@ def test_write_manifest_requires_explicit_overwrite(tmp_path: Path) -> None:
         dialogue_register="natural dialogue",
         lint_error_count=0,
         lint_warning_count=0,
+        translation_error_count=0,
+        translation_warning_count=0,
         inputs=[artifact_record(artifact, role="input", include_hash=False)],
         outputs=[],
         tools=[ToolStatus(name="ffmpeg", required=True, available=True)],

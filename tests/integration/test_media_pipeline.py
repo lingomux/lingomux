@@ -23,9 +23,7 @@ class PersianProvider:
 
     def translate(self, batch: TranslationBatch) -> TranslationResult:
         return TranslationResult(
-            translations=[
-                TranslationText(cue_id=cue.cue_id, text="ترجمه آزمایشی.") for cue in batch.cues
-            ]
+            translations=[TranslationText(cue_id=cue.cue_id, text="آزمایش.") for cue in batch.cues]
         )
 
 
@@ -146,6 +144,7 @@ def test_run_embedded_pipeline_writes_manifest(sample_media: Path, tmp_path: Pat
     )
 
     assert result.verification.passed
+    assert result.translation_quality.error_count == 0
     assert media_output.is_file()
     assert subtitle_output.is_file()
     manifest_text = manifest_output.read_text(encoding="utf-8")

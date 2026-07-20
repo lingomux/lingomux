@@ -17,6 +17,7 @@ Status: implemented and under test
 - reference-text alignment for offset and timing-rate correction
 - one-command embedded text pipeline
 - versioned provenance manifest with optional artifact hashes
+- source-to-target number, timing, glossary, and repetition checks
 
 Exit gate: generated integration media passes on Windows and GitHub Actions across supported Python versions.
 

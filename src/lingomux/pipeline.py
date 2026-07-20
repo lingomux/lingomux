@@ -20,7 +20,13 @@ from lingomux.media.verify import VerificationReport
 from lingomux.paths import prepare_output, temporary_sibling
 from lingomux.planning import PipelinePlan, plan_pipeline
 from lingomux.subtitles import LintReport, lint_document, read_srt, write_srt
-from lingomux.translation import TranslationProvider, TranslationSettings, translate_document
+from lingomux.translation import (
+    TranslationProvider,
+    TranslationQualityReport,
+    TranslationSettings,
+    check_translation_integrity,
+    translate_document,
+)
 
 
 class PipelineResult(BaseModel):
@@ -30,6 +36,7 @@ class PipelineResult(BaseModel):
     subtitle_output: str
     manifest_output: str
     plan: PipelinePlan
+    translation_quality: TranslationQualityReport
     lint: LintReport
     verification: VerificationReport
 
@@ -83,6 +90,7 @@ def run_embedded_subtitle_pipeline(
     media_temporary = temporary_sibling(media_target)
     verification: VerificationReport
     lint_report: LintReport
+    translation_report: TranslationQualityReport
 
     try:
         with tempfile.TemporaryDirectory(prefix="lingomux-") as work_directory:
@@ -94,6 +102,15 @@ def run_embedded_subtitle_pipeline(
             )
             source_document = read_srt(extracted, language=source_language)
             translated = translate_document(source_document, provider, settings)
+            translation_report = check_translation_integrity(
+                source_document,
+                translated,
+                glossary=settings.glossary,
+            )
+            if translation_report.error_count:
+                raise InvalidInputError(
+                    f"Translation integrity failed: {translation_report.error_summary()}"
+                )
             lint_report = lint_document(translated)
             if lint_report.error_count:
                 raise InvalidInputError(
@@ -136,6 +153,8 @@ def run_embedded_subtitle_pipeline(
             glossary_sha256=glossary_sha256(settings.glossary),
             lint_error_count=lint_report.error_count,
             lint_warning_count=lint_report.warning_count,
+            translation_error_count=translation_report.error_count,
+            translation_warning_count=translation_report.warning_count,
             inputs=[artifact_record(source, role="media", include_hash=hash_artifacts)],
             outputs=[
                 artifact_record(media_target, role="media", include_hash=hash_artifacts),
@@ -155,6 +174,7 @@ def run_embedded_subtitle_pipeline(
         subtitle_output=str(subtitle_target),
         manifest_output=str(manifest_path),
         plan=plan,
+        translation_quality=translation_report,
         lint=lint_report,
         verification=verification,
     )
