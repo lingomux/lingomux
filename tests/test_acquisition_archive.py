@@ -39,6 +39,8 @@ def test_archive_inspection_accepts_supported_subtitles(tmp_path: Path) -> None:
         "../escape.srt",
         "/absolute.srt",
         "a/b/c.srt",
+        "folder/./file.srt",
+        "folder//file.srt",
         "C:/escape.srt",
         "CON.srt",
         "trailing./file.srt",

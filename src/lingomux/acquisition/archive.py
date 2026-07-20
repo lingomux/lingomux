@@ -128,6 +128,8 @@ def _validated_member_path(member: zipfile.ZipInfo, policy: ArchivePolicy) -> st
     path = PurePosixPath(name)
     if path.is_absolute() or ".." in path.parts or len(path.parts) > policy.maximum_path_depth:
         raise InvalidInputError(f"Subtitle archive contains an unsafe path: {name}")
+    if path.as_posix() != name:
+        raise InvalidInputError(f"Subtitle archive contains an unsafe path: {name}")
     if len(path.parts) == 0 or any(part in {"", "."} for part in path.parts):
         raise InvalidInputError(f"Subtitle archive contains an unsafe path: {name}")
     if any(_unsafe_windows_name(part) for part in path.parts):
