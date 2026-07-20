@@ -12,6 +12,7 @@ from lingomux.alignment import align_to_reference
 from lingomux.doctor import collect_tool_status
 from lingomux.errors import LingoMuxError
 from lingomux.manifest import ManifestPathMode
+from lingomux.manifest_validation import verify_manifest
 from lingomux.media import (
     MediaReport,
     burn_subtitle,
@@ -662,6 +663,40 @@ def verify_media(
         for issue in report.issues:
             typer.echo(f"error {issue.code}: {issue.message}")
         typer.echo("result           passed" if report.passed else "result           failed")
+    if not report.passed:
+        raise typer.Exit(code=2)
+
+
+@app.command("verify-manifest")
+def verify_manifest_command(
+    manifest: InputFile,
+    verify_artifacts: Annotated[
+        bool,
+        typer.Option(
+            "--verify-artifacts/--no-verify-artifacts",
+            help="Check recorded artifact files and hashes.",
+        ),
+    ] = True,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Check a pipeline manifest and its recorded artifacts."""
+    report = verify_manifest(manifest, verify_artifacts=verify_artifacts)
+    if as_json:
+        payload = report.model_dump(mode="json")
+        payload["passed"] = report.passed
+        typer.echo(json.dumps(payload, indent=2, ensure_ascii=False))
+    else:
+        typer.echo(f"manifest   {report.manifest_path}")
+        typer.echo(f"schema     {report.schema_version or 'unknown'}")
+        typer.echo(
+            f"artifacts  {report.artifact_files_checked} checked, "
+            f"{report.artifact_hashes_checked} hashes, "
+            f"{report.artifact_files_skipped} skipped"
+        )
+        typer.echo(f"tools      {report.tool_records_checked} checked")
+        for issue in report.issues:
+            typer.echo(f"error {issue.code}: {issue.message}")
+        typer.echo("result     passed" if report.passed else "result     failed")
     if not report.passed:
         raise typer.Exit(code=2)
 

@@ -1,6 +1,10 @@
 import json
 from pathlib import Path
 
+import pytest
+from typer.testing import CliRunner
+
+from lingomux.cli import app
 from lingomux.manifest import (
     ManifestPathMode,
     PipelineManifest,
@@ -10,6 +14,8 @@ from lingomux.manifest import (
 )
 from lingomux.manifest_validation import verify_manifest
 from lingomux.media.verify import VerificationIssue, VerificationReport
+
+runner = CliRunner()
 
 
 def manifest_fixture(
@@ -172,3 +178,81 @@ def test_verify_manifest_reports_inconsistent_completion(tmp_path: Path) -> None
 
     assert {issue.code for issue in report.issues} == {"manifest-tools", "manifest-status"}
     assert report.artifact_files_checked == 0
+
+
+def test_verify_manifest_command_passes_with_human_output(tmp_path: Path) -> None:
+    source, output = artifact_files(tmp_path)
+    path = write_manifest(manifest_fixture(source, output), tmp_path / "job.json")
+
+    result = runner.invoke(app, ["verify-manifest", str(path)])
+
+    assert result.exit_code == 0
+    assert "schema     3" in result.stdout
+    assert "artifacts  2 checked, 2 hashes, 0 skipped" in result.stdout
+    assert "tools      1 checked" in result.stdout
+    assert "result     passed" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("document", "issue_code"),
+    [
+        ("{", "manifest-json"),
+        (json.dumps({"schema_version": "4"}), "manifest-schema"),
+    ],
+)
+def test_verify_manifest_command_rejects_invalid_documents(
+    tmp_path: Path,
+    document: str,
+    issue_code: str,
+) -> None:
+    path = tmp_path / "job.json"
+    path.write_text(document, encoding="utf-8")
+
+    result = runner.invoke(app, ["verify-manifest", str(path)])
+
+    assert result.exit_code == 2
+    assert f"error {issue_code}:" in result.stdout
+    assert "result     failed" in result.stdout
+
+
+def test_verify_manifest_command_reports_a_missing_artifact(tmp_path: Path) -> None:
+    source, output = artifact_files(tmp_path)
+    path = write_manifest(manifest_fixture(source, output), tmp_path / "job.json")
+    output.unlink()
+
+    result = runner.invoke(app, ["verify-manifest", str(path)])
+
+    assert result.exit_code == 2
+    assert "error artifact-missing: Artifact output-media is missing" in result.stdout
+    assert "result     failed" in result.stdout
+
+
+def test_verify_manifest_command_can_skip_artifacts(tmp_path: Path) -> None:
+    source, output = artifact_files(tmp_path)
+    path = write_manifest(manifest_fixture(source, output), tmp_path / "job.json")
+    source.unlink()
+    output.unlink()
+
+    result = runner.invoke(
+        app,
+        ["verify-manifest", str(path), "--no-verify-artifacts"],
+    )
+
+    assert result.exit_code == 0
+    assert "artifacts  0 checked, 0 hashes, 0 skipped" in result.stdout
+    assert "result     passed" in result.stdout
+
+
+def test_verify_manifest_command_writes_json(tmp_path: Path) -> None:
+    source, output = artifact_files(tmp_path)
+    path = write_manifest(manifest_fixture(source, output), tmp_path / "job.json")
+
+    result = runner.invoke(app, ["verify-manifest", str(path), "--json"])
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["passed"] is True
+    assert payload["schema_version"] == "3"
+    assert payload["artifact_files_checked"] == 2
+    assert payload["artifact_hashes_checked"] == 2
+    assert payload["issues"] == []
