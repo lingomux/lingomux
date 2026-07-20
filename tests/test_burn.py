@@ -271,7 +271,9 @@ def test_burn_subtitle_removes_temporary_output_after_encoder_failure(
 ) -> None:
     media = tmp_path / "source.mkv"
     subtitle = tmp_path / "source.srt"
+    output = tmp_path / "output.mkv"
     media.write_bytes(b"media")
+    output.write_bytes(b"old output")
     subtitle.write_text(
         "1\n00:00:00,000 --> 00:00:01,000\nText.\n",
         encoding="utf-8",
@@ -293,8 +295,9 @@ def test_burn_subtitle_removes_temporary_output_after_encoder_failure(
     monkeypatch.setattr("lingomux.media.burn.run_command", fail_encoder)
 
     with pytest.raises(ExternalToolError, match="encoder failed"):
-        burn_subtitle(media, subtitle, output=tmp_path / "output.mkv")
+        burn_subtitle(media, subtitle, output=output, overwrite=True)
 
+    assert output.read_bytes() == b"old output"
     assert not list(tmp_path.glob("*.lingomux.tmp.*"))
 
 

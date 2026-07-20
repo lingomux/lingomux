@@ -20,6 +20,11 @@ def test_burn_subtitle_draws_text_and_keeps_audio_tracks(tmp_path: Path) -> None
     source = tmp_path / "source with spaces.mkv"
     subtitle = tmp_path / "persian source.srt"
     output = tmp_path / "burned output.mp4"
+    metadata = tmp_path / "chapters.ffmetadata"
+    metadata.write_text(
+        ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1500\ntitle=Opening\n",
+        encoding="utf-8",
+    )
     run_command(
         (
             "ffmpeg",
@@ -39,6 +44,10 @@ def test_burn_subtitle_draws_text_and_keeps_audio_tracks(tmp_path: Path) -> None
             "lavfi",
             "-i",
             "sine=frequency=660:sample_rate=48000:duration=3",
+            "-f",
+            "ffmetadata",
+            "-i",
+            metadata,
             "-map",
             "0:v:0",
             "-map",
@@ -57,6 +66,10 @@ def test_burn_subtitle_draws_text_and_keeps_audio_tracks(tmp_path: Path) -> None
             "title=English Main",
             "-metadata:s:a:1",
             "title=French Dub",
+            "-map_metadata",
+            "3",
+            "-map_chapters",
+            "3",
             source,
         ),
         timeout=30,
@@ -80,6 +93,7 @@ def test_burn_subtitle_draws_text_and_keeps_audio_tracks(tmp_path: Path) -> None
     report = probe_media(output)
     assert result.verification.video_codec == "h264"
     assert result.verification.audio_stream_count == 2
+    assert result.verification.chapter_count == 1
     assert len(report.streams_of_type("video")) == 1
     assert len(report.streams_of_type("audio")) == 2
     assert not report.streams_of_type("subtitle")
@@ -88,6 +102,7 @@ def test_burn_subtitle_draws_text_and_keeps_audio_tracks(tmp_path: Path) -> None
         "English Main",
         "French Dub",
     ]
+    assert report.chapters[0].title == "Opening"
     frame_hashes = _selected_frame_hashes(output)
     assert len(frame_hashes) == 2
     assert frame_hashes[0] != frame_hashes[1]
