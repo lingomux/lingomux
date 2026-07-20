@@ -1,3 +1,9 @@
+from lingomux.acquisition.archive import (
+    ArchiveEntry,
+    ArchiveInspection,
+    ArchivePolicy,
+    inspect_subtitle_archive,
+)
 from lingomux.acquisition.models import (
     FrameRate,
     MediaHash,
@@ -18,6 +24,9 @@ from lingomux.acquisition.provider import (
 )
 
 __all__ = [
+    "ArchiveEntry",
+    "ArchiveInspection",
+    "ArchivePolicy",
     "FrameRate",
     "MediaHash",
     "MediaIdentity",
@@ -32,4 +41,5 @@ __all__ = [
     "SubtitleDownloadResult",
     "SubtitleSearchRequest",
     "SubtitleSearchResult",
+    "inspect_subtitle_archive",
 ]
