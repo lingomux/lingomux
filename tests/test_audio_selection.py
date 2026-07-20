@@ -97,3 +97,10 @@ def test_audio_extraction_plan_is_deterministic() -> None:
         "pcm_s16le",
         Path("audio.wav"),
     )
+
+
+def test_transcription_package_exports_audio_plan() -> None:
+    from lingomux import transcription
+
+    assert transcription.build_audio_extraction_plan is build_audio_extraction_plan
+    assert "AudioExtractionPlan" in transcription.__all__

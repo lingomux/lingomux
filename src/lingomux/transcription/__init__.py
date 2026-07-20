@@ -1,4 +1,9 @@
-from lingomux.transcription.audio import AudioTrackSelection, select_audio_track
+from lingomux.transcription.audio import (
+    AudioExtractionPlan,
+    AudioTrackSelection,
+    build_audio_extraction_plan,
+    select_audio_track,
+)
 from lingomux.transcription.evidence import (
     SegmentEvidence,
     SpeechBackend,
@@ -13,6 +18,7 @@ from lingomux.transcription.runner import (
 from lingomux.transcription.whisper import parse_whisper_payload, read_whisper_json
 
 __all__ = [
+    "AudioExtractionPlan",
     "AudioTrackSelection",
     "SegmentEvidence",
     "SpeechBackend",
@@ -20,6 +26,7 @@ __all__ = [
     "WhisperTranscriptionReport",
     "WordTiming",
     "WordTimingStatus",
+    "build_audio_extraction_plan",
     "parse_whisper_payload",
     "read_whisper_json",
     "select_audio_track",
