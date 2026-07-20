@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -13,9 +14,13 @@ from lingomux.media.verify import VerificationReport
 from lingomux.pipeline import PipelineResult, run_embedded_subtitle_pipeline
 from lingomux.planning import PipelinePlan
 from lingomux.progress import PipelineStage, ProgressCallback, ProgressEvent, ProgressState
+from lingomux.subtitles import LintReport, Severity, TimedDocument
+from lingomux.subtitles.quality import SubtitleIssue
 from lingomux.translation import (
     TranslationBatch,
+    TranslationIssue,
     TranslationProvider,
+    TranslationQualityReport,
     TranslationResult,
     TranslationSettings,
     TranslationText,
@@ -197,6 +202,81 @@ def test_embedded_pipeline_emits_failure_for_active_stage(
     assert not (tmp_path / "result.mkv").exists()
     assert not (tmp_path / "result.fa.srt").exists()
     assert not (tmp_path / "result.json").exists()
+
+
+def test_embedded_pipeline_emits_aggregated_warning_events(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = tmp_path / "source.mkv"
+    source.write_bytes(b"source media")
+    install_embedded_boundaries(monkeypatch, source)
+    events: list[ProgressEvent] = []
+    lint_reports = iter(
+        (
+            LintReport(
+                cue_count=1,
+                issues=[
+                    SubtitleIssue(
+                        severity=Severity.WARNING,
+                        code="source-review",
+                        message="Review source cue",
+                    )
+                ],
+            ),
+            LintReport(
+                cue_count=1,
+                issues=[
+                    SubtitleIssue(
+                        severity=Severity.WARNING,
+                        code="target-review",
+                        message="Review target cue",
+                    )
+                ],
+            ),
+        )
+    )
+
+    def next_lint(_document: TimedDocument) -> LintReport:
+        return next(lint_reports)
+
+    def warning_integrity(
+        _source: TimedDocument,
+        _target: TimedDocument,
+        *,
+        glossary: Mapping[str, str] | None = None,
+    ) -> TranslationQualityReport:
+        del glossary
+        return TranslationQualityReport(
+            cue_count=1,
+            issues=[
+                TranslationIssue(
+                    severity=Severity.WARNING,
+                    code="translation-review",
+                    message="Review translation",
+                )
+            ],
+        )
+
+    monkeypatch.setattr("lingomux.pipeline.lint_document", next_lint)
+    monkeypatch.setattr(
+        "lingomux.pipeline.check_translation_integrity",
+        warning_integrity,
+    )
+
+    run_fixture_pipeline(
+        tmp_path,
+        source,
+        provider=PersianProvider(),
+        progress_callback=events.append,
+    )
+
+    warnings = [event for event in events if event.state is ProgressState.WARNING]
+    assert [(event.stage, event.message) for event in warnings] == [
+        (PipelineStage.EXTRACT, "Source subtitle checks reported 1 warning"),
+        (PipelineStage.TRANSLATE, "Translation checks reported 1 warning"),
+        (PipelineStage.LINT, "Translated subtitle checks reported 1 warning"),
+    ]
 
 
 def test_progress_event_is_frozen_and_bounds_its_message() -> None:

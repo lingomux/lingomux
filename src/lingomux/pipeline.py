@@ -172,6 +172,12 @@ def run_embedded_subtitle_pipeline(
                 raise InvalidInputError(
                     f"Source subtitle has {source_lint.error_count} blocking lint errors"
                 )
+            _emit_warning_count(
+                progress_callback,
+                active_stage,
+                source_lint.warning_count,
+                label="Source subtitle checks",
+            )
             _emit_stage(
                 progress_callback,
                 active_stage,
@@ -200,6 +206,12 @@ def run_embedded_subtitle_pipeline(
                 current=len(translated.cues),
                 total=len(source_document.cues),
             )
+            _emit_warning_count(
+                progress_callback,
+                active_stage,
+                translation_report.warning_count,
+                label="Translation checks",
+            )
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
             active_stage = PipelineStage.LINT
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
@@ -208,6 +220,12 @@ def run_embedded_subtitle_pipeline(
                 raise InvalidInputError(
                     f"Translated subtitle has {lint_report.error_count} blocking lint errors"
                 )
+            _emit_warning_count(
+                progress_callback,
+                active_stage,
+                lint_report.warning_count,
+                label="Translated subtitle checks",
+            )
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
             active_stage = PipelineStage.MUX
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
@@ -382,4 +400,22 @@ def _emit_stage(
         message=messages[stage],
         current=current,
         total=total,
+    )
+
+
+def _emit_warning_count(
+    callback: ProgressCallback | None,
+    stage: PipelineStage,
+    count: int,
+    *,
+    label: str,
+) -> None:
+    if count < 1:
+        return
+    noun = "warning" if count == 1 else "warnings"
+    emit_progress(
+        callback,
+        stage=stage,
+        state=ProgressState.WARNING,
+        message=f"{label} reported {count} {noun}",
     )
