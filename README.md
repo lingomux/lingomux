@@ -17,6 +17,7 @@ I started this project because the job still requires several disconnected tools
 | --- | --- | --- |
 | Check required tools | `doctor` | Available |
 | Inspect streams and chapters | `inspect` | Available |
+| Validate an embedded text track | `validate` | Available |
 | Choose a language and track subtype | `plan` | Available |
 | Extract embedded text | `extract` | Available |
 | Create SRT from local audio | `transcribe` | Available through installed Whisper |
@@ -73,6 +74,9 @@ uv sync --all-groups
 uv run lingomux doctor
 ```
 
+The repository examples use `uv run`. After installing the package into an active environment,
+the same commands work in CMD, PowerShell, and POSIX shells by starting with `lingomux`.
+
 Expected tool check:
 
 ```text
@@ -81,6 +85,28 @@ ffprobe    required ffprobe version ...
 mkvmerge   optional not found
 whisper    optional not found
 ```
+
+## Use it as a Python library
+
+The supported top-level API exposes planning and the full embedded-text pipeline. Media and
+subtitle stage services stay in their named packages:
+
+```python
+from pathlib import Path
+
+from lingomux import plan_pipeline
+from lingomux.media import validate_subtitle_track
+
+media = Path("film.mkv")
+plan = plan_pipeline(media, source_language="en", target_language="fa")
+track_report = validate_subtitle_track(media, stream_index=2, strict=True)
+
+if not track_report.passed:
+    raise RuntimeError("The selected subtitle track needs review")
+```
+
+Public packages include a `py.typed` marker, so type checkers can inspect their annotations.
+`LingoMuxError` is the stable base exception for application error handling.
 
 ## One-command example
 
@@ -154,7 +180,18 @@ uv run lingomux inspect film.mkv
 uv run lingomux inspect film.mkv --json
 ```
 
-The absolute stream index from this output is used by `extract`.
+The absolute stream index from this output is used by `validate` and `extract`.
+
+Check an embedded text track without keeping an extracted sidecar:
+
+```console
+uv run lingomux validate film.mkv -t 2
+uv run lingomux validate film.mkv -t 2 --strict --json
+```
+
+The command exits with code 0 when accepted, code 2 when subtitle checks reject the track,
+and code 1 for invalid input or a failed external tool. `--strict` makes warnings reject the
+track. Bitmap tracks report that OCR is required.
 
 If a usable subtitle is tagged `und` or has incorrect language metadata, select it explicitly:
 
