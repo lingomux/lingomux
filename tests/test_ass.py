@@ -1,0 +1,73 @@
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from lingomux.subtitles import AssStyle, SubtitleCue, TimedDocument, render_ass, write_ass
+
+
+def document() -> TimedDocument:
+    return TimedDocument(
+        language="fa",
+        cues=[
+            SubtitleCue(
+                id="1",
+                start_us=1_230_000,
+                end_us=3_450_000,
+                text="<i>سلام</i>\n{literal} \\ path",
+            )
+        ],
+    )
+
+
+def test_render_ass_writes_style_and_safe_event_text() -> None:
+    output = render_ass(
+        document(),
+        AssStyle(
+            font_name="Vazirmatn",
+            font_size=52,
+            primary_color="#F0E0D0",
+            background_color="#10203080",
+            bold=True,
+            alignment=8,
+            margin_vertical=72,
+        ),
+    )
+
+    assert "PlayResX: 1920" in output
+    assert "Style: Default,Vazirmatn,52,&H00D0E0F0" in output
+    assert ",8,80,80,72,1" in output
+    assert "Dialogue: 0,0:00:01.23,0:00:03.45" in output
+    assert r"{\i1}سلام{\i0}\N\{literal\} \\ path" in output
+
+
+def test_write_ass_uses_a_utf8_byte_order_mark(tmp_path: Path) -> None:
+    output = write_ass(document(), tmp_path / "persian.ass")
+
+    assert output.read_bytes().startswith(b"\xef\xbb\xbf")
+
+
+def test_render_ass_preserves_a_nonzero_short_interval() -> None:
+    short = TimedDocument(
+        language="en",
+        cues=[SubtitleCue(id="1", start_us=0, end_us=1_000, text="Short")],
+    )
+
+    output = render_ass(short)
+
+    assert "Dialogue: 0,0:00:00.00,0:00:00.01" in output
+
+
+@pytest.mark.parametrize(
+    "style",
+    [
+        {"font_name": "Bad,Font"},
+        {"font_size": 2},
+        {"primary_color": "white"},
+        {"alignment": 10},
+        {"margin_vertical": -1},
+    ],
+)
+def test_ass_style_rejects_invalid_settings(style: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        AssStyle.model_validate(style)
