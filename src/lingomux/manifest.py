@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, TypeVar
+from typing import Annotated, Literal, TypeVar
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, field_serializer
 
@@ -57,7 +57,7 @@ ImmutableSteps = Annotated[Sequence[str], AfterValidator(_freeze_sequence)]
 class PipelineManifest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    schema_version: str = "3"
+    schema_version: Literal["3"] = "3"
     created_at: str
     operation: str
     status: str

@@ -41,6 +41,14 @@ def test_manifest_models_reject_unknown_fields(model: type[BaseModel]) -> None:
         model.model_validate({"extra_field": True})
 
 
+def test_pipeline_manifest_rejects_another_schema_version(tmp_path: Path) -> None:
+    payload = manifest_fixture(tmp_path).model_dump()
+    payload["schema_version"] = "4"
+
+    with pytest.raises(ValidationError, match="schema_version"):
+        PipelineManifest.model_validate(payload)
+
+
 def test_pipeline_manifest_copies_and_freezes_collections(tmp_path: Path) -> None:
     manifest = manifest_fixture(tmp_path)
     payload = manifest.model_dump()
