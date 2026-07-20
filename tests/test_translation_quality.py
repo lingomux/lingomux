@@ -68,3 +68,39 @@ def test_blocks_timing_order_and_cue_set_changes() -> None:
     assert "translation-cue-order" in {issue.code for issue in reordered_report.issues}
     assert reordered_report.error_count == 1
     assert "translation-missing-cue" in {issue.code for issue in missing_report.issues}
+
+
+def test_blocks_a_changed_number_sign() -> None:
+    report = check_translation_integrity(
+        document("en", ["The temperature is -12 degrees."]),
+        document("fa", ["دما ۱۲ درجه است."]),
+    )
+
+    assert {issue.code for issue in report.issues} == {"translation-number-change"}
+
+
+def test_blocks_a_decimal_split_into_two_numbers() -> None:
+    report = check_translation_integrity(
+        document("en", ["Wait 12.5 seconds."]),
+        document("fa", ["۱۲ ۵ ثانیه صبر کن."]),
+    )
+
+    assert {issue.code for issue in report.issues} == {"translation-number-change"}
+
+
+def test_accepts_localized_grouping_and_decimal_marks() -> None:
+    report = check_translation_integrity(
+        document("en", ["Progress is 1,234.50%."]),
+        document("fa", ["پیشرفت ۱٬۲۳۴٫۵۰٪ است."]),
+    )
+
+    assert report.error_count == 0
+
+
+def test_accepts_grouped_and_ungrouped_integer_equivalence() -> None:
+    report = check_translation_integrity(
+        document("en", ["There are 1,000 entries."]),
+        document("fa", ["۱۰۰۰ ورودی وجود دارد."]),
+    )
+
+    assert report.error_count == 0

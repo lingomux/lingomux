@@ -4,9 +4,14 @@ import re
 import unicodedata
 from collections import Counter
 
+import regex
 from pydantic import BaseModel, ConfigDict, Field
 
 from lingomux.subtitles import Severity, TimedDocument
+
+NUMBER_TOKEN = regex.compile(
+    r"(?<!\p{N})[+\-−]?\p{Nd}(?:[\p{Nd}.,٫٬'\u00a0\u202f]*\p{Nd})?(?:\s*[%٪])?"
+)
 
 
 class TranslationIssue(BaseModel):
@@ -90,8 +95,8 @@ def check_translation_integrity(
                 )
             )
 
-        source_numbers = Counter(_number_sequences(cue.text))
-        target_numbers = Counter(_number_sequences(translated.text))
+        source_numbers = Counter(_number_tokens(cue.text))
+        target_numbers = Counter(_number_tokens(translated.text))
         if source_numbers != target_numbers:
             issues.append(
                 _issue(
@@ -142,19 +147,67 @@ def check_translation_integrity(
     return TranslationQualityReport(cue_count=len(source.cues), issues=issues)
 
 
-def _number_sequences(text: str) -> list[str]:
-    sequences: list[str] = []
-    current: list[str] = []
+def _number_tokens(text: str) -> list[str]:
+    return [_canonical_number(match.group()) for match in NUMBER_TOKEN.finditer(text)]
+
+
+def _canonical_number(token: str) -> str:
+    compact = token.replace(" ", "")
+    percent = compact.endswith(("%", "٪"))
+    if percent:
+        compact = compact[:-1]
+    sign = ""
+    if compact.startswith(("+", "-", "−")):
+        sign = "-" if compact[0] in {"-", "−"} else "+"
+        compact = compact[1:]
+
+    decimal_index = _decimal_separator_index(compact)
+    if decimal_index is None:
+        integer_digits = _decimal_digits(compact)
+        fractional_digits = ""
+    else:
+        integer_digits = _decimal_digits(compact[:decimal_index])
+        fractional_digits = _decimal_digits(compact[decimal_index + 1 :]).rstrip("0")
+    integer_digits = integer_digits.lstrip("0") or "0"
+    fraction = f".{fractional_digits}" if fractional_digits else ""
+    suffix = "%" if percent else ""
+    return f"{sign}{integer_digits}{fraction}{suffix}"
+
+
+def _decimal_separator_index(token: str) -> int | None:
+    if "٫" in token:
+        return token.rfind("٫")
+    if "." in token and "," in token:
+        return max(token.rfind("."), token.rfind(","))
+    if "." in token:
+        parts = token.split(".")
+        if len(parts) > 2 and _looks_grouped(parts):
+            return None
+        return token.rfind(".")
+    if "," in token:
+        parts = token.split(",")
+        if _looks_grouped(parts):
+            return None
+        return token.rfind(",")
+    return None
+
+
+def _looks_grouped(parts: list[str]) -> bool:
+    return (
+        1 <= len(_decimal_digits(parts[0])) <= 3
+        and len(parts) > 1
+        and all(len(_decimal_digits(part)) == 3 for part in parts[1:])
+    )
+
+
+def _decimal_digits(text: str) -> str:
+    digits: list[str] = []
     for character in text:
         try:
-            current.append(str(unicodedata.decimal(character)))
+            digits.append(str(unicodedata.decimal(character)))
         except (TypeError, ValueError):
-            if current:
-                sequences.append("".join(current))
-                current = []
-    if current:
-        sequences.append("".join(current))
-    return sequences
+            continue
+    return "".join(digits)
 
 
 def _contains_term(text: str, term: str) -> bool:
