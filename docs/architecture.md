@@ -80,6 +80,10 @@ WebVTT to SRT. Before promotion, LingoMux checks:
 
 The `verify` command can also compare SHA-256 packet hashes for original video and audio streams and decode a requested sample duration.
 
+Hard-sub encoding is a separate output contract. It selects one non-picture video stream and maps every audio stream. Source subtitle, attachment, data, and extra video streams are not part of this viewing output. Application code creates a temporary styled ASS file, FFmpeg draws it through libass, then encodes video with `libx264` or `libx265`. Audio is copied for MKV by default and encoded as AAC for MP4-family output by default.
+
+Before replacing the destination, the hard-sub verifier checks that one video stream has the requested output codec, audio count and metadata match the source, no soft subtitle remains, chapter count is unchanged, and duration stays within one second. It then decodes the configured output sample. Failure removes the temporary media and keeps an existing destination unchanged.
+
 ### Job manifest
 
 The embedded text pipeline writes a versioned JSON record after verification. It stores artifact paths, sizes, optional SHA-256 hashes, selected source stream, language tags, provider and model names, tool versions, translation and lint counts, and verification results.
@@ -96,7 +100,7 @@ FFmpeg and ffprobe run through argument arrays with `shell=False`. Their stderr 
 
 SRT is read as UTF-8 with an optional byte-order mark. ASS, SSA, and WebVTT inputs are converted through FFmpeg into the canonical timed document for linting and comparison. The parser rejects invalid timestamps, duplicate cue IDs, empty cue text, and non-positive time intervals.
 
-ASS output writes one validated style with font family, script-relative size, colors, emphasis flags, outline, shadow, numpad alignment, margins, and script resolution. Event text escapes ASS control syntax and retains logical Unicode order. These fields are playback preferences, not a guarantee that a player will display the chosen font.
+ASS output writes one validated style with font family, script-relative size, colors, emphasis flags, scaling, spacing, angle, border mode, outline, shadow, numpad alignment, margins, wrapping mode, and script resolution. Event text escapes ASS control syntax and retains logical Unicode order. These fields are playback preferences for soft tracks. They become pixels when the same style is passed to `burn`.
 
 ### Translation providers
 

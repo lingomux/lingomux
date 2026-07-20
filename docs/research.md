@@ -64,6 +64,10 @@ LingoMux never reverses Persian strings. Rendering tests in VLC, mpv, Jellyfin, 
 
 Standalone output now has separate Matroska and MP4-family rules. Matroska preserves new ASS or SSA tracks and converts new WebVTT to SRT. MP4, M4V, and MOV convert a new SRT or WebVTT track to `mov_text`. They reject ASS or SSA because that conversion would lose the requested presentation settings. They also reject source attachments or existing subtitle codecs that cannot be copied into the target container.
 
+Hard-sub output follows FFmpeg's documented [libass subtitle filters](https://ffmpeg.org/ffmpeg-filters.html#subtitles-1). LingoMux writes a validated ASS document first, then uses the `ass` filter so every supported source sidecar follows the same appearance path. A user font directory is passed through the filter's `fontsdir` option. Explicit [FFmpeg stream mapping](https://ffmpeg.org/ffmpeg.html#Stream-selection) selects one video stream and every optional audio stream; source soft subtitles are not mapped.
+
+Unlike muxing, hard subtitles require video decoding, filtering, and encoding. The initial encoder set is limited to software H.264 and H.265 because their preset and CRF behavior can share one checked interface. Hardware encoder controls and WebM need separate profiles rather than accepting arbitrary FFmpeg option strings.
+
 ## Product landscape
 
 | Project | Main lesson for LingoMux |
