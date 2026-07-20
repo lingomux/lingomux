@@ -4,6 +4,7 @@ import pytest
 from pytest import MonkeyPatch
 
 from lingomux.errors import InvalidInputError
+from lingomux.manifest import ManifestPathMode
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import PipelinePlan, PlanStep
 from lingomux.translation import (
@@ -35,6 +36,41 @@ class ReplacingProvider:
             translations=[
                 TranslationText(cue_id=cue.cue_id, text="translated") for cue in batch.cues
             ]
+        )
+
+
+def test_pipeline_rejects_an_empty_manifest_path_salt(tmp_path: Path) -> None:
+    with pytest.raises(InvalidInputError, match="salt cannot be empty"):
+        run_embedded_subtitle_pipeline(
+            tmp_path / "missing.mkv",
+            output=tmp_path / "output.mkv",
+            subtitle_output=tmp_path / "output.srt",
+            manifest_output=tmp_path / "output.json",
+            source_language="en",
+            target_language="fa",
+            title="Persian",
+            provider=UnusedProvider(),
+            model_name="unused",
+            settings=TranslationSettings(source_language="en", target_language="fa"),
+            manifest_path_privacy=ManifestPathMode.SALTED,
+            manifest_path_salt=b"",
+        )
+
+
+def test_pipeline_rejects_a_salt_for_nonsalted_paths(tmp_path: Path) -> None:
+    with pytest.raises(InvalidInputError, match="requires salted"):
+        run_embedded_subtitle_pipeline(
+            tmp_path / "missing.mkv",
+            output=tmp_path / "output.mkv",
+            subtitle_output=tmp_path / "output.srt",
+            manifest_output=tmp_path / "output.json",
+            source_language="en",
+            target_language="fa",
+            title="Persian",
+            provider=UnusedProvider(),
+            model_name="unused",
+            settings=TranslationSettings(source_language="en", target_language="fa"),
+            manifest_path_salt=b"not used",
         )
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import platform
+import secrets
 import tempfile
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from lingomux.doctor import collect_tool_status
 from lingomux.errors import InvalidInputError
 from lingomux.languages import normalize_language_tag, normalize_translation_target
 from lingomux.manifest import (
+    ManifestPathMode,
     PipelineManifest,
     artifact_record,
     glossary_sha256,
@@ -71,6 +73,8 @@ def run_embedded_subtitle_pipeline(
     default: bool = False,
     forced: bool = False,
     source_stream_index: int | None = None,
+    manifest_path_privacy: ManifestPathMode = ManifestPathMode.ABSOLUTE,
+    manifest_path_salt: bytes | None = None,
 ) -> PipelineResult:
     if not math.isfinite(decode_seconds) or decode_seconds < 0:
         raise InvalidInputError("Decode seconds must be a finite nonnegative number")
@@ -87,6 +91,13 @@ def run_embedded_subtitle_pipeline(
             "Translation settings target language does not match the pipeline target language"
         )
     normalized_title = validate_subtitle_title(title)
+    try:
+        normalized_path_privacy = ManifestPathMode(manifest_path_privacy)
+    except ValueError as error:
+        raise InvalidInputError(
+            f"Unknown manifest path privacy mode: {manifest_path_privacy}"
+        ) from error
+    path_salt = _manifest_path_salt(normalized_path_privacy, manifest_path_salt)
 
     source = media.resolve()
     plan = plan_pipeline(
@@ -188,7 +199,13 @@ def run_embedded_subtitle_pipeline(
                 detail = "; ".join(issue.message for issue in verification.issues)
                 raise InvalidInputError(f"Pipeline verification failed: {detail}")
             write_srt(translated, subtitle_temporary)
-            source_record = artifact_record(source, role="media", include_hash=hash_artifacts)
+            source_record = artifact_record(
+                source,
+                role="media",
+                include_hash=hash_artifacts,
+                path_mode=normalized_path_privacy,
+                path_salt=path_salt,
+            )
             _require_unchanged_source(source, source_identity)
 
             manifest = PipelineManifest(
@@ -210,6 +227,7 @@ def run_embedded_subtitle_pipeline(
                 scene_gap_us=settings.scene_gap_us,
                 hash_media_streams=hash_media_streams,
                 hash_artifacts=hash_artifacts,
+                path_privacy_mode=normalized_path_privacy,
                 decode_seconds=decode_seconds,
                 lingomux_version=__version__,
                 python_version=platform.python_version(),
@@ -226,12 +244,16 @@ def run_embedded_subtitle_pipeline(
                         role="media",
                         include_hash=hash_artifacts,
                         recorded_path=media_target,
+                        path_mode=normalized_path_privacy,
+                        path_salt=path_salt,
                     ),
                     artifact_record(
                         subtitle_temporary,
                         role="subtitle",
                         include_hash=hash_artifacts,
                         recorded_path=subtitle_target,
+                        path_mode=normalized_path_privacy,
+                        path_salt=path_salt,
                     ),
                 ],
                 tools=[tool_record(status) for status in collect_tool_status()],
@@ -271,3 +293,13 @@ def _require_unchanged_source(source: Path, expected: FileIdentity) -> None:
         raise InvalidInputError("Source media changed while the pipeline was running") from error
     if current != expected:
         raise InvalidInputError("Source media changed while the pipeline was running")
+
+
+def _manifest_path_salt(mode: ManifestPathMode, supplied: bytes | None) -> bytes | None:
+    if mode is ManifestPathMode.SALTED:
+        if supplied == b"":
+            raise InvalidInputError("Manifest path salt cannot be empty")
+        return supplied if supplied is not None else secrets.token_bytes(32)
+    if supplied is not None:
+        raise InvalidInputError("Manifest path salt requires salted path privacy")
+    return None
