@@ -14,7 +14,7 @@ from lingomux.media.models import MediaReport
 from lingomux.media.verify import VerificationReport, verify_muxed_media
 from lingomux.paths import prepare_output, temporary_sibling
 from lingomux.process import run_command
-from lingomux.subtitles import lint_document, read_srt
+from lingomux.subtitles import lint_document, read_subtitle
 
 
 class MuxResult(BaseModel):
@@ -33,7 +33,6 @@ class MuxResult(BaseModel):
 class ContainerSettings:
     muxer: str
     format_name: str
-    subtitle_codec: str | None
 
 
 def validate_subtitle_title(title: str) -> str:
@@ -59,7 +58,7 @@ def mux_subtitle(
     source = media.resolve()
     sidecar = subtitle.resolve()
     normalized_title = validate_subtitle_title(title)
-    document = read_srt(sidecar, language=language)
+    document = read_subtitle(sidecar, language=language)
     lint_report = lint_document(document)
     if lint_report.error_count:
         raise InvalidInputError(
@@ -92,10 +91,11 @@ def mux_subtitle(
     )
     temporary = temporary_sibling(target)
     subtitle_codec_arguments: tuple[str, ...] = ()
-    if container.subtitle_codec is not None:
+    subtitle_codec = _new_subtitle_codec(container, sidecar)
+    if subtitle_codec is not None:
         subtitle_codec_arguments = (
             f"-c:s:{subtitle_position}",
-            container.subtitle_codec,
+            subtitle_codec,
         )
     handler_metadata_arguments: tuple[str, ...] = ()
     if container.muxer == "mp4":
@@ -174,15 +174,26 @@ def _container_settings(output: Path) -> ContainerSettings:
         return ContainerSettings(
             muxer="matroska",
             format_name="matroska",
-            subtitle_codec=None,
         )
     if suffix in {".mp4", ".m4v", ".mov"}:
         return ContainerSettings(
             muxer="mp4",
             format_name="mov,mp4,m4a,3gp,3g2,mj2",
-            subtitle_codec="mov_text",
         )
     raise InvalidInputError("Output must use .mkv, .mp4, .m4v, or .mov")
+
+
+def _new_subtitle_codec(container: ContainerSettings, sidecar: Path) -> str | None:
+    suffix = sidecar.suffix.lower()
+    if container.muxer == "mp4":
+        if suffix in {".ass", ".ssa"}:
+            raise InvalidInputError(
+                "MP4 mov_text cannot preserve ASS or SSA styling; use MKV output"
+            )
+        return "mov_text"
+    if suffix == ".vtt":
+        return "srt"
+    return None
 
 
 def _validate_container_streams(

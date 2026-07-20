@@ -10,6 +10,7 @@ from lingomux.media.ffprobe import FFPROBE_TIMEOUT_SECONDS, parse_probe_document
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.media.mux import mux_subtitle, validate_subtitle_title
 from lingomux.process import CommandResult
+from lingomux.subtitles import SubtitleCue, TimedDocument
 
 
 def test_parse_probe_document() -> None:
@@ -177,6 +178,37 @@ def test_mp4_mux_rejects_an_attachment(
     monkeypatch.setattr("lingomux.media.mux.probe_media", fake_probe)
 
     with pytest.raises(InvalidInputError, match="MP4 output cannot preserve attachment"):
+        mux_subtitle(
+            media,
+            subtitle,
+            output=tmp_path / "output.mp4",
+            language="en",
+            title="English",
+        )
+
+
+def test_mp4_mux_rejects_styled_ass(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "source.mp4"
+    subtitle = tmp_path / "styled.ass"
+    media.write_bytes(b"media")
+    subtitle.write_text("[Script Info]\n", encoding="utf-8")
+
+    def fake_read(_path: Path, *, language: str) -> TimedDocument:
+        return TimedDocument(
+            language=language,
+            cues=[SubtitleCue(id="1", start_us=0, end_us=1_000_000, text="Styled")],
+        )
+
+    def fake_probe(_path: Path) -> MediaReport:
+        return MediaReport(path=str(media), format_name="mp4")
+
+    monkeypatch.setattr("lingomux.media.mux.read_subtitle", fake_read)
+    monkeypatch.setattr("lingomux.media.mux.probe_media", fake_probe)
+
+    with pytest.raises(InvalidInputError, match="cannot preserve ASS"):
         mux_subtitle(
             media,
             subtitle,

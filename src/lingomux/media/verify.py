@@ -12,7 +12,7 @@ from lingomux.languages import media_language_code
 from lingomux.media.ffprobe import probe_media
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.process import run_command
-from lingomux.subtitles import TimedDocument, parse_srt, read_srt
+from lingomux.subtitles import TimedDocument, parse_srt, read_subtitle
 
 STREAM_HASH_LINE = re.compile(r"^\d+,[^,\r\n]+,SHA256=([0-9a-fA-F]{64})$")
 
@@ -84,7 +84,7 @@ def verify_muxed_media(
                 )
             )
         if expected_subtitle is not None:
-            expected_document = read_srt(expected_subtitle, language=language)
+            expected_document = read_subtitle(expected_subtitle, language=language)
             actual_document = extract_subtitle_document(
                 output, new_subtitle.index, language=language
             )
