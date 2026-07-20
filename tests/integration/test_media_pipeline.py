@@ -139,6 +139,18 @@ def test_inspect_extract_mux_and_verify(sample_media: Path, tmp_path: Path) -> N
     assert verification.subtitle_is_default is False
     assert verification.subtitle_is_forced is True
 
+    replacement = mux_subtitle(
+        sample_media,
+        persian,
+        output=output,
+        language="fa",
+        title="Persian",
+        forced=True,
+        overwrite=True,
+    )
+    assert replacement.verification.passed
+    assert Path(replacement.output) == output.resolve()
+
 
 def test_mux_preserves_an_attachment(sample_media: Path, tmp_path: Path) -> None:
     attachment = tmp_path / "font-note.txt"
