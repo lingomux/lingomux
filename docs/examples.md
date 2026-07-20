@@ -133,6 +133,15 @@ uv run lingomux run film.mkv \
 
 This reduces verification work. It should not be used as the release check for an important output.
 
+Use a salted manifest when the original path must not appear in the audit record:
+
+```console
+lingomux run film.mkv -o film.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --allow-network --manifest-path-privacy salted
+```
+
+The manifest stores neither the original directories nor the salt. Two separate CLI runs
+therefore produce different path identities for the same file.
+
 The JSON result includes separate `translation_quality` and `lint` reports. Translation integrity covers source-to-target facts such as cue identity, timing, numbers, and glossary values. Subtitle lint covers the target file's timing, layout, and language profile.
 
 ## Strict subtitle lint in scripts

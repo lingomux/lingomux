@@ -399,10 +399,13 @@ A shortened example:
   "provider": "ollama",
   "model": "MODEL_NAME",
   "max_batch_cues": 16,
+  "max_batch_characters": 12000,
+  "max_batch_bytes": 48000,
   "context_cues": 3,
   "scene_gap_us": 8000000,
   "hash_media_streams": true,
   "hash_artifacts": true,
+  "path_privacy_mode": "absolute",
   "decode_seconds": 5.0,
   "translation_error_count": 0,
   "translation_warning_count": 1,
@@ -413,6 +416,15 @@ A shortened example:
 ```
 
 The manifest is an audit record in this release. Resuming an interrupted job from saved stage state is planned.
+
+The default records absolute paths. Use `--manifest-path-privacy relative` to keep only file
+names, or `--manifest-path-privacy salted` to store unlinkable path hashes. The CLI creates a
+new salt for each salted manifest and never records that salt. Library callers can supply a
+salt when they need repeatable identities across their own records.
+
+```console
+lingomux run film.mkv -o film.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --allow-network --manifest-path-privacy relative
+```
 
 ## Network and privacy behavior
 
