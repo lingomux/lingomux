@@ -14,6 +14,10 @@ Subtitle text also needs a meaning-preserving length pass after translation. Wor
 
 [Whisper](https://arxiv.org/abs/2212.04356) is a useful multilingual source transcript baseline. [faster-whisper](https://github.com/SYSTRAN/faster-whisper) exposes local inference, VAD, confidence fields, and word timestamps with lower resource use. Whisper's speech translation task targets English, so Persian output still belongs in a separate text translation stage.
 
+The first adapter follows the official [OpenAI Whisper command-line interface](https://github.com/openai/whisper/blob/main/README.md). It invokes the user's installed `whisper` executable instead of adding model weights or a Python runtime dependency to LingoMux. The command supports language detection or an explicit source language, model and device selection, an initial prompt, JSON output, and word timestamps. LingoMux reads the segment records defined by Whisper's [transcription implementation](https://github.com/openai/whisper/blob/main/whisper/transcribe.py), converts seconds to integer microseconds, then applies subtitle timing checks before writing SRT.
+
+Model downloads are an explicit choice. Without `--allow-model-download`, LingoMux checks for the selected `.pt` file in the Whisper cache before starting. This first adapter gives existing Whisper users a working local stage. It does not yet add VAD, word confidence, diarization, or forced alignment.
+
 [WhisperX](https://arxiv.org/abs/2303.00747) combines batched transcription, VAD, and phoneme alignment. Its source-word timing can support cue boundaries, but alignment coverage drops when the transcript is wrong, speakers overlap, or a language model is missing. Future word records should distinguish aligned, interpolated, and unknown timing.
 
 Translated Persian words must not be aligned directly to foreign-language audio. The safer sequence is source-word alignment, phrase mapping, then target cue fitting.
@@ -56,9 +60,9 @@ LingoMux never reverses Persian strings. Rendering tests in VLC, mpv, Jellyfin, 
 
 ## Media packaging
 
-[FFmpeg stream copy](https://ffmpeg.org/ffmpeg-all.html#Streamcopy) avoids decoding and encoding selected streams. Matroska is the first integrated output because it accepts common text subtitle formats and retains a broad stream inventory. [mkvmerge language options](https://mkvtoolnix.download/doc/mkvmerge.html) are the reference for later IETF language tags and track flags.
+[FFmpeg stream copy](https://ffmpeg.org/ffmpeg-all.html#Streamcopy) avoids decoding and encoding selected streams. Matroska remains the pipeline output because it accepts common text subtitle formats and retains a broad stream inventory. [mkvmerge language options](https://mkvtoolnix.download/doc/mkvmerge.html) are the reference for later IETF language tags and track flags.
 
-MP4 requires narrower subtitle and codec choices, often including `mov_text`. It remains a separate packaging adapter rather than a flag on the Matroska path.
+Standalone output now has separate Matroska and MP4-family rules. Matroska preserves new ASS or SSA tracks and converts new WebVTT to SRT. MP4, M4V, and MOV convert a new SRT or WebVTT track to `mov_text`. They reject ASS or SSA because that conversion would lose the requested presentation settings. They also reject source attachments or existing subtitle codecs that cannot be copied into the target container.
 
 ## Product landscape
 
