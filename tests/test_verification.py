@@ -249,10 +249,13 @@ def test_verification_rejects_wrong_new_subtitle_disposition(
 
 
 def test_stream_hashes_parses_one_hash_per_mapped_stream(monkeypatch: MonkeyPatch) -> None:
+    video_hash = "a" * 64
+    audio_hash = "b" * 64
+
     def fake_run(_args: Sequence[str | Path]) -> CommandResult:
         return CommandResult(
             args=("ffmpeg",),
-            stdout="0,v,SHA256=video-hash\n1,a,SHA256=audio-hash\n",
+            stdout=f"0,v,SHA256={video_hash}\n1,a,SHA256={audio_hash}\n",
             stderr="",
         )
 
@@ -261,7 +264,7 @@ def test_stream_hashes_parses_one_hash_per_mapped_stream(monkeypatch: MonkeyPatc
         fake_run,
     )
 
-    assert stream_hashes(Path("source.mkv"), (0, 3)) == ["video-hash", "audio-hash"]
+    assert stream_hashes(Path("source.mkv"), (0, 3)) == [video_hash, audio_hash]
 
 
 def test_stream_hashes_rejects_incomplete_output(monkeypatch: MonkeyPatch) -> None:
@@ -275,3 +278,13 @@ def test_stream_hashes_rejects_incomplete_output(monkeypatch: MonkeyPatch) -> No
 
     with pytest.raises(ExternalToolError, match="0 hashes for 2 mapped streams"):
         stream_hashes(Path("source.mkv"), (0, 1))
+
+
+def test_stream_hashes_rejects_malformed_output(monkeypatch: MonkeyPatch) -> None:
+    def fake_run(_args: Sequence[str | Path]) -> CommandResult:
+        return CommandResult(args=("ffmpeg",), stdout="warning=not-a-hash\n", stderr="")
+
+    monkeypatch.setattr("lingomux.media.verify.run_command", fake_run)
+
+    with pytest.raises(ExternalToolError, match="malformed stream hash"):
+        stream_hashes(Path("source.mkv"), (0,))

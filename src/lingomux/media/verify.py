@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -12,6 +13,8 @@ from lingomux.media.ffprobe import probe_media
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.process import run_command
 from lingomux.subtitles import TimedDocument, parse_srt, read_srt
+
+STREAM_HASH_LINE = re.compile(r"^\d+,[^,\r\n]+,SHA256=([0-9a-fA-F]{64})$")
 
 
 class VerificationIssue(BaseModel):
@@ -311,7 +314,10 @@ def stream_hashes(path: Path, stream_indexes: tuple[int, ...]) -> list[str]:
         )
     )
     lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-    hashes = [line.rsplit("=", maxsplit=1)[-1] for line in lines if "=" in line]
+    matches = [STREAM_HASH_LINE.fullmatch(line) for line in lines]
+    if any(match is None for match in matches):
+        raise ExternalToolError("FFmpeg returned malformed stream hash output")
+    hashes = [match.group(1).lower() for match in matches if match is not None]
     if len(hashes) != len(stream_indexes):
         raise ExternalToolError(
             f"FFmpeg returned {len(hashes)} hashes for {len(stream_indexes)} mapped streams"
