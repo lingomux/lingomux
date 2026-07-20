@@ -9,7 +9,7 @@ LingoMux adds a missing subtitle language to a video as a selectable track, then
 I started this project because the job still requires several disconnected tools. You inspect the container, find or create source text, fix timing, translate dialogue, check subtitle rules, call FFmpeg, and reopen the result. LingoMux turns that work into one inspectable pipeline while keeping every stage available as its own command.
 
 > [!IMPORTANT]
-> LingoMux is pre-alpha software. The embedded text subtitle path works. Speech recognition, audio-based synchronization, subtitle provider search, and image subtitle OCR are planned.
+> LingoMux is pre-alpha software. Embedded text processing and local transcription through an installed OpenAI Whisper CLI work. The one-command audio path, audio-based synchronization, subtitle provider search, and image subtitle OCR are planned.
 
 ## What works today
 
@@ -17,15 +17,17 @@ I started this project because the job still requires several disconnected tools
 | --- | --- | --- |
 | Check required tools | `doctor` | Available |
 | Inspect streams and chapters | `inspect` | Available |
-| Choose the strongest source | `plan` | Available |
+| Choose a language and track subtype | `plan` | Available |
 | Extract embedded text | `extract` | Available |
+| Create SRT from local audio | `transcribe` | Available through installed Whisper |
 | Fit timing to an SRT reference | `sync` | Available |
 | Translate with nearby cue context | `translate` | Available through Ollama |
 | Check subtitle quality | `lint` | Available, including Persian rules |
-| Add a selectable MKV track | `mux` | Available with stream copy |
+| Set font and layout preferences | `style` | Available through ASS |
+| Add a selectable media track | `mux` | Available for MKV, MP4, M4V, and MOV |
 | Verify a finished container | `verify` | Available |
 | Run the embedded text path | `run` | Available |
-| Create subtitles from audio | | Planned |
+| Run audio through translation in one command | | Planned |
 | Search subtitle providers | | Planned |
 | OCR image subtitles | | Later |
 
@@ -39,8 +41,9 @@ flowchart LR
     B -->|Yes| C[Stop, validation command planned]
     B -->|No| D{Text source exists?}
     D -->|Yes| E[Extract SRT]
-    D -->|No| F[Speech recognition, planned]
+    D -->|No| F[Transcribe with installed Whisper]
     E --> G[Translate gap-bounded cue batches]
+    F --> G
     G --> H[Lint target text]
     H --> I[Mux new MKV]
     I --> J[Round-trip and verify]
@@ -56,7 +59,7 @@ Translation providers receive stable cue IDs, source text, nearby dialogue, a re
 - [FFmpeg and ffprobe](https://ffmpeg.org/download.html) on `PATH`
 - [Ollama](https://ollama.com/download) with a model you have chosen and tested, for translation
 
-`mkvmerge` is optional. `lingomux doctor` reports it because later packaging adapters may use MKVToolNix.
+[OpenAI Whisper](https://github.com/openai/whisper) is optional. Install its `whisper` command and cache a model when you need local transcription. `mkvmerge` is also optional. `lingomux doctor` reports both tools.
 
 ## Install from the repository
 
@@ -73,6 +76,7 @@ Expected tool check:
 ffmpeg     required ffmpeg version ...
 ffprobe    required ffprobe version ...
 mkvmerge   optional not found
+whisper    optional not found
 ```
 
 ## One-command example
@@ -82,6 +86,14 @@ First inspect the proposed work. `plan` never changes a file or contacts a provi
 ```console
 uv run lingomux plan film.mkv --from en --to fa
 ```
+
+For a library that mixes full dialogue, forced tracks, SDH, commentary, lyrics, and signs, request the target type explicitly:
+
+```console
+uv run lingomux plan episode.mkv --from en --to fa --target-subtype sdh
+```
+
+Source selection prefers full dialogue, then SDH, then an unclassified text track. Forced, signs-only, commentary, and lyrics tracks are not selected as full-dialogue translation sources unless you pass their stream index. Qualified language tags are compared without treating conflicting regions or scripts as the same language.
 
 Example plan:
 
@@ -160,6 +172,25 @@ uv run lingomux extract film.mkv \
 
 Text codecs are converted to UTF-8 SRT. Bitmap tracks are rejected with an OCR-specific error instead of producing an empty file.
 
+If the media has no text track, create a source SRT from audio with the installed OpenAI Whisper CLI:
+
+```console
+uv run lingomux transcribe film.mkv \
+  --language en \
+  --model small \
+  --output film.en.srt
+```
+
+Omit `--language` to use Whisper language detection. LingoMux chooses a matching main audio track, favors default or original audio, and penalizes commentary or audio-description tracks. Use `--audio-track INDEX` after `inspect` when metadata is wrong. A cached model is required by default, so a command cannot start a surprise download. Pass `--allow-model-download` when you intend to fetch the selected model.
+
+Names, invented terms, and place names can be supplied as transcription context:
+
+```console
+uv run lingomux transcribe episode.mkv --audio-track 1 --model medium --initial-prompt "NAMES_AND_TERMS" --output episode.en.srt
+```
+
+This stage writes source-language SRT. Use `translate`, `lint`, and `mux` for the remaining stages. The `run` command does not yet connect this audio path automatically.
+
 ### 3. Correct external timing when needed
 
 If you have a source-language SRT from another release, align it to a known-good embedded reference:
@@ -222,7 +253,26 @@ The Persian profile also reports:
 
 Persian is stored in logical Unicode order. LingoMux never reverses right-to-left strings.
 
-### 6. Add a selectable track
+### 6. Set playback style when needed
+
+SRT has no document-wide font or placement settings. Convert it to ASS when the target player and container support styled soft subtitles:
+
+```console
+uv run lingomux style film.fa.srt \
+  --language fa \
+  --font-name "Vazirmatn" \
+  --font-size 56 \
+  --primary-color "#FFFFFF" \
+  --outline-color "#000000" \
+  --outline 2.5 \
+  --alignment 2 \
+  --margin-vertical 72 \
+  --output film.fa.ass
+```
+
+The command also supports bold, italic, underline, shadow, script resolution, and left or right margins. ASS settings are playback preferences. A media player can override soft-subtitle font and size. LingoMux stores Persian and other right-to-left text in logical Unicode order.
+
+### 7. Add a selectable track
 
 ```console
 uv run lingomux mux film.mkv film.fa.srt \
@@ -231,9 +281,11 @@ uv run lingomux mux film.mkv film.fa.srt \
   --output film.fa.mkv
 ```
 
-The current muxer targets Matroska. It maps every original stream, maps the new SRT, copies codecs, keeps chapters, and sets the new track language and title.
+MKV output accepts SRT, ASS, SSA, and WebVTT inputs. ASS and SSA keep their styling in MKV; WebVTT is converted to SRT. MP4, M4V, and MOV output convert SRT or WebVTT to `mov_text`. Styled ASS and SSA are rejected for those containers because `mov_text` cannot preserve their presentation settings. MP4 output also rejects source attachments and existing subtitle codecs that cannot be copied safely.
 
-### 7. Run the deeper verification pass
+Video and audio streams are copied, not re-encoded. Chapters and compatible original streams are retained. The new track receives a normalized language code, player-visible title, and requested default or forced flag.
+
+### 8. Run the deeper verification pass
 
 ```console
 uv run lingomux verify film.mkv film.fa.mkv \
@@ -308,7 +360,8 @@ No hosted translation provider, subtitle search provider, telemetry service, or 
 src/lingomux/
   alignment/      reference-text offset and rate fitting
   media/          ffprobe, extraction, muxing, verification
-  subtitles/      timed cue model, SRT, quality, Persian rules
+  subtitles/      timed cue model, subtitle formats, quality, Persian rules
+  transcription/  audio selection and installed Whisper adapter
   translation/    provider contract, cue batching, Ollama adapter
   manifest.py     provenance record and artifact hashes
   pipeline.py     one-command embedded text path
@@ -341,9 +394,10 @@ The integration suite generates a short MKV with video, audio, English SRT, and 
 
 ## Current limits
 
-- `run` requires an embedded text source track.
+- `run` requires an embedded text source track; `transcribe` is a separate stage.
 - Ollama is the only translation adapter.
-- Matroska and SRT are the only integrated output formats.
+- Styled output uses ASS and depends on player support. MP4-family output uses `mov_text`.
+- Source media can use any format that the installed FFmpeg and ffprobe can read, but output compatibility checks may reject streams that the requested container cannot preserve.
 - Reference-text sync handles a global offset and small rate difference, not internal cuts.
 - Automatic quality checks cannot approve a translation for publication.
 - Persian output still needs review by a fluent speaker watching the video.
