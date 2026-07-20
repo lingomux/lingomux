@@ -70,14 +70,18 @@ def parse_probe_document(path: Path, payload: Mapping[str, object]) -> MediaRepo
 def _parse_stream(raw: Mapping[str, object]) -> StreamInfo:
     tags = _string_mapping(raw.get("tags"))
     language = tags.get("language", "und").strip().lower() or "und"
+    kind = _string(raw.get("codec_type")) or "unknown"
+    title = tags.get("title")
+    if kind == "subtitle" and title is None:
+        title = tags.get("handler_name")
     return StreamInfo(
         index=_int(raw.get("index")) or 0,
-        kind=_string(raw.get("codec_type")) or "unknown",
+        kind=kind,
         codec=_string(raw.get("codec_name")) or "unknown",
         codec_long_name=_string(raw.get("codec_long_name")),
         profile=_string(raw.get("profile")),
         language=language,
-        title=tags.get("title"),
+        title=title,
         duration_seconds=_float(raw.get("duration")),
         bit_rate=_int(raw.get("bit_rate")),
         width=_int(raw.get("width")),

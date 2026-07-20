@@ -226,7 +226,7 @@ def mux_subtitle_track(
     overwrite: Annotated[bool, typer.Option(help="Replace an existing output file.")] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
 ) -> None:
-    """Add an SRT track to a new Matroska file with stream copy."""
+    """Add an SRT track to a new MKV, MP4, M4V, or MOV file."""
     try:
         result = mux_subtitle(
             media,
@@ -247,6 +247,9 @@ def mux_subtitle_track(
         typer.echo(f"wrote      {result.output}")
         typer.echo(f"language   {result.language}")
         typer.echo(f"track      {result.title}")
+        typer.echo(f"container  {result.container}")
+        typer.echo(f"default    {'yes' if result.default else 'no'}")
+        typer.echo(f"forced     {'yes' if result.forced else 'no'}")
         typer.echo("verified   stream inventory and subtitle metadata")
 
 

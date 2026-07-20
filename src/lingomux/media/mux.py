@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import os
 import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
 from lingomux.errors import InvalidInputError, LingoMuxError
-from lingomux.languages import matroska_language_code, normalize_language_tag
+from lingomux.languages import media_language_code, normalize_language_tag
 from lingomux.media.ffprobe import probe_media
+from lingomux.media.models import MediaReport
 from lingomux.media.verify import VerificationReport, verify_muxed_media
 from lingomux.paths import prepare_output, temporary_sibling
 from lingomux.process import run_command
@@ -21,7 +23,17 @@ class MuxResult(BaseModel):
     output: str
     language: str
     title: str
+    container: str
+    default: bool
+    forced: bool
     verification: VerificationReport
+
+
+@dataclass(frozen=True, slots=True)
+class ContainerSettings:
+    muxer: str
+    format_name: str
+    subtitle_codec: str | None
 
 
 def validate_subtitle_title(title: str) -> str:
@@ -54,25 +66,43 @@ def mux_subtitle(
             f"Subtitle has {lint_report.error_count} blocking lint errors; run lingomux lint"
         )
 
+    container = _container_settings(output)
     target = prepare_output(
         output,
         inputs=(source, sidecar),
         overwrite=overwrite,
-        suffix=".mkv",
     )
     normalized_language = normalize_language_tag(language)
-    container_language = matroska_language_code(normalized_language)
+    container_language = media_language_code(normalized_language, container.format_name)
     media_report = probe_media(source)
+    _validate_container_streams(media_report, container)
     if default and any(stream.is_default for stream in media_report.streams_of_type("subtitle")):
         raise InvalidInputError(
             "A source subtitle is already default; changing its disposition is not supported"
         )
     subtitle_position = len(media_report.streams_of_type("subtitle"))
+    effective_default = default or (container.muxer == "mp4" and subtitle_position == 0)
     dispositions = (
-        "+".join(name for name, enabled in (("default", default), ("forced", forced)) if enabled)
+        "+".join(
+            name
+            for name, enabled in (("default", effective_default), ("forced", forced))
+            if enabled
+        )
         or "0"
     )
     temporary = temporary_sibling(target)
+    subtitle_codec_arguments: tuple[str, ...] = ()
+    if container.subtitle_codec is not None:
+        subtitle_codec_arguments = (
+            f"-c:s:{subtitle_position}",
+            container.subtitle_codec,
+        )
+    handler_metadata_arguments: tuple[str, ...] = ()
+    if container.muxer == "mp4":
+        handler_metadata_arguments = (
+            f"-metadata:s:s:{subtitle_position}",
+            f"handler_name={normalized_title}",
+        )
 
     try:
         run_command(
@@ -96,14 +126,16 @@ def mux_subtitle(
                 "0",
                 "-c",
                 "copy",
+                *subtitle_codec_arguments,
                 f"-metadata:s:s:{subtitle_position}",
                 f"language={container_language}",
                 f"-metadata:s:s:{subtitle_position}",
                 f"title={normalized_title}",
+                *handler_metadata_arguments,
                 f"-disposition:s:{subtitle_position}",
                 dispositions,
                 "-f",
-                "matroska",
+                container.muxer,
                 temporary,
             )
         )
@@ -113,7 +145,7 @@ def mux_subtitle(
             language=normalized_language,
             title=normalized_title,
             expected_subtitle=sidecar,
-            default=default,
+            default=effective_default,
             forced=forced,
         )
         if not verification.passed:
@@ -129,5 +161,42 @@ def mux_subtitle(
         output=str(target),
         language=normalized_language,
         title=normalized_title,
+        container=container.muxer,
+        default=effective_default,
+        forced=forced,
         verification=verification,
     )
+
+
+def _container_settings(output: Path) -> ContainerSettings:
+    suffix = output.suffix.lower()
+    if suffix == ".mkv":
+        return ContainerSettings(
+            muxer="matroska",
+            format_name="matroska",
+            subtitle_codec=None,
+        )
+    if suffix in {".mp4", ".m4v", ".mov"}:
+        return ContainerSettings(
+            muxer="mp4",
+            format_name="mov,mp4,m4a,3gp,3g2,mj2",
+            subtitle_codec="mov_text",
+        )
+    raise InvalidInputError("Output must use .mkv, .mp4, .m4v, or .mov")
+
+
+def _validate_container_streams(
+    report: MediaReport,
+    container: ContainerSettings,
+) -> None:
+    if container.muxer == "matroska":
+        return
+    incompatible: list[str] = []
+    for stream in report.streams:
+        if stream.kind == "attachment":
+            incompatible.append(f"attachment stream {stream.index}")
+        elif stream.kind == "subtitle" and stream.codec != "mov_text":
+            incompatible.append(f"subtitle stream {stream.index} ({stream.codec})")
+    if incompatible:
+        details = ", ".join(incompatible)
+        raise InvalidInputError(f"MP4 output cannot preserve {details}")

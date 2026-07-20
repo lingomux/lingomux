@@ -89,6 +89,24 @@ def test_parse_probe_document_ignores_invalid_integers() -> None:
     assert report.streams[0].bit_rate is None
 
 
+def test_parse_probe_document_reads_mp4_subtitle_handler_name() -> None:
+    report = parse_probe_document(
+        Path("sample.mp4"),
+        {
+            "streams": [
+                {
+                    "index": 2,
+                    "codec_type": "subtitle",
+                    "codec_name": "mov_text",
+                    "tags": {"language": "fas", "handler_name": "Persian"},
+                }
+            ]
+        },
+    )
+
+    assert report.streams[0].title == "Persian"
+
+
 def test_mux_rejects_a_second_default_subtitle(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
@@ -135,3 +153,34 @@ def test_mux_rejects_a_second_default_subtitle(
 def test_subtitle_title_rejects_control_characters(title: str) -> None:
     with pytest.raises(InvalidInputError, match="control characters"):
         validate_subtitle_title(title)
+
+
+def test_mp4_mux_rejects_an_attachment(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "source.mkv"
+    subtitle = tmp_path / "english.srt"
+    media.write_bytes(b"media")
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nSubtitle text.\n",
+        encoding="utf-8",
+    )
+
+    def fake_probe(_path: Path) -> MediaReport:
+        return MediaReport(
+            path=str(media),
+            format_name="matroska",
+            streams=[StreamInfo(index=2, kind="attachment", codec="ttf")],
+        )
+
+    monkeypatch.setattr("lingomux.media.mux.probe_media", fake_probe)
+
+    with pytest.raises(InvalidInputError, match="MP4 output cannot preserve attachment"):
+        mux_subtitle(
+            media,
+            subtitle,
+            output=tmp_path / "output.mp4",
+            language="en",
+            title="English",
+        )
