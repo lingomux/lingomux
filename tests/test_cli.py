@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 from lingomux.cli import app
 from lingomux.doctor import ToolStatus
 from lingomux.errors import InvalidInputError
+from lingomux.manifest import ManifestPathMode
 from lingomux.media import BurnResult, BurnVerification
 from lingomux.media.models import MediaReport
 from lingomux.planning import PipelinePlan
@@ -26,6 +27,87 @@ def test_version() -> None:
 
     assert result.exit_code == 0
     assert result.stdout.startswith("lingomux ")
+
+
+def test_run_help_lists_manifest_path_privacy_modes() -> None:
+    result = runner.invoke(app, ["run", "--help"])
+    command = cast(TyperGroup, get_command(app))
+    run_command = command.commands["run"]
+    registered_options = {
+        option
+        for parameter in run_command.params
+        if isinstance(parameter, TyperOption)
+        for option in (*parameter.opts, *parameter.secondary_opts)
+    }
+
+    assert result.exit_code == 0
+    assert "--manifest-path-privacy" in registered_options
+
+
+def test_run_passes_manifest_path_privacy_to_the_pipeline(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+
+    def fake_pipeline(*_args: object, **kwargs: object) -> None:
+        assert kwargs["manifest_path_privacy"] is ManifestPathMode.RELATIVE
+        raise InvalidInputError("option checked")
+
+    monkeypatch.setattr("lingomux.cli.run_embedded_subtitle_pipeline", fake_pipeline)
+
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            str(media),
+            "-o",
+            str(tmp_path / "output.mkv"),
+            "--from",
+            "en",
+            "--to",
+            "fa",
+            "--title",
+            "Persian",
+            "--model",
+            "local-model",
+            "--allow-network",
+            "--manifest-path-privacy",
+            "relative",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "option checked" in result.stderr
+
+
+def test_run_rejects_an_unknown_manifest_path_privacy_mode(tmp_path: Path) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            str(media),
+            "-o",
+            str(tmp_path / "output.mkv"),
+            "--from",
+            "en",
+            "--to",
+            "fa",
+            "--title",
+            "Persian",
+            "--model",
+            "local-model",
+            "--allow-network",
+            "--manifest-path-privacy",
+            "unknown",
+        ],
+    )
+
+    assert result.exit_code == 2
 
 
 def test_mux_help_lists_supported_subtitle_inputs() -> None:

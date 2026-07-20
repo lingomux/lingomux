@@ -11,6 +11,7 @@ from lingomux import __version__
 from lingomux.alignment import align_to_reference
 from lingomux.doctor import collect_tool_status
 from lingomux.errors import LingoMuxError
+from lingomux.manifest import ManifestPathMode
 from lingomux.media import (
     MediaReport,
     burn_subtitle,
@@ -1032,6 +1033,13 @@ def run_pipeline(
         bool,
         typer.Option(help="Record SHA-256 file hashes in the job manifest."),
     ] = True,
+    manifest_path_privacy: Annotated[
+        ManifestPathMode,
+        typer.Option(
+            "--manifest-path-privacy",
+            help="Store absolute paths, relative names, or salted path identities.",
+        ),
+    ] = ManifestPathMode.ABSOLUTE,
     decode_seconds: Annotated[
         float,
         typer.Option(min=0, help="Decode this many seconds of the finished media."),
@@ -1088,6 +1096,7 @@ def run_pipeline(
             overwrite=overwrite,
             hash_media_streams=hash_media,
             hash_artifacts=hash_artifacts,
+            manifest_path_privacy=manifest_path_privacy,
             decode_seconds=decode_seconds,
             default=default_track,
             forced=forced,
