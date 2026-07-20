@@ -33,6 +33,24 @@ class SplitFallbackProvider:
         )
 
 
+class MeasuredSplitProvider:
+    name = "measured-split"
+
+    def __init__(self) -> None:
+        self.request_text_counts: list[int] = []
+
+    def translate(self, batch: TranslationBatch) -> TranslationResult:
+        self.request_text_counts.append(
+            len(batch.context_before) + len(batch.cues) + len(batch.context_after)
+        )
+        if len(batch.cues) > 1:
+            raise ProviderResponseError("batch rejected")
+        cue = batch.cues[0]
+        return TranslationResult(
+            translations=[TranslationText(cue_id=cue.cue_id, text=f"fa:{cue.text}")]
+        )
+
+
 def sample_document() -> TimedDocument:
     return TimedDocument(
         language="en",
@@ -82,3 +100,21 @@ def test_malformed_batch_falls_back_to_single_cues() -> None:
     )
 
     assert [cue.text for cue in translated.cues] == ["fa:One", "fa:Two", "fa:Three"]
+
+
+def test_fallback_requests_shrink_with_each_split() -> None:
+    provider = MeasuredSplitProvider()
+
+    translate_document(
+        sample_document(),
+        provider,
+        TranslationSettings(
+            source_language="en",
+            target_language="fa",
+            max_batch_cues=3,
+            context_cues=0,
+            scene_gap_us=20_000_000,
+        ),
+    )
+
+    assert provider.request_text_counts == [3, 1, 2, 1, 1]

@@ -115,12 +115,10 @@ def _translate_with_fallback(
         left = batch.model_copy(
             update={
                 "cues": batch.cues[:midpoint],
-                "context_after": batch.cues[midpoint:] + batch.context_after,
             }
         )
         right = batch.model_copy(
             update={
-                "context_before": batch.context_before + batch.cues[:midpoint],
                 "cues": batch.cues[midpoint:],
             }
         )
