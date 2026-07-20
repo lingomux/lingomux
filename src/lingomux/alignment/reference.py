@@ -13,7 +13,7 @@ from lingomux.subtitles import SubtitleCue, TimedDocument
 
 
 class AlignmentReport(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     mode: str
     scale: float
@@ -24,6 +24,16 @@ class AlignmentReport(BaseModel):
     p95_residual_us: int
     dropped_cue_count: int = 0
     clipped_cue_count: int = 0
+    sampled_anchors: tuple[AlignmentAnchor, ...] = ()
+
+
+class AlignmentAnchor(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    candidate_cue_id: str
+    reference_cue_id: str
+    candidate_time_us: int
+    reference_time_us: int
 
 
 def align_to_reference(
@@ -67,11 +77,11 @@ def align_to_reference(
             f"Estimated timing scale {scale:.6f} is outside {minimum_scale:.3f} to "
             f"{maximum_scale:.3f}"
         )
-    offsets = [reference_us - scale * candidate_us for candidate_us, reference_us in anchors]
+    offsets = [anchor.reference_time_us - scale * anchor.candidate_time_us for anchor in anchors]
     offset = statistics.median(offsets)
     residuals = sorted(
-        abs(reference_us - (scale * candidate_us + offset))
-        for candidate_us, reference_us in anchors
+        abs(anchor.reference_time_us - (scale * anchor.candidate_time_us + offset))
+        for anchor in anchors
     )
     median_residual = int(round(statistics.median(residuals)))
     p95_residual = int(round(residuals[min(len(residuals) - 1, int(len(residuals) * 0.95))]))
@@ -102,6 +112,7 @@ def align_to_reference(
         p95_residual_us=p95_residual,
         dropped_cue_count=dropped_cue_count,
         clipped_cue_count=clipped_cue_count,
+        sampled_anchors=tuple(sampled),
     )
     return aligned, report
 
@@ -109,20 +120,27 @@ def align_to_reference(
 def _text_anchors(
     reference: TimedDocument,
     candidate: TimedDocument,
-) -> list[tuple[int, int]]:
+) -> list[AlignmentAnchor]:
     reference_text = [_normalized_text(cue.text) for cue in reference.cues]
     candidate_text = [_normalized_text(cue.text) for cue in candidate.cues]
     reference_counts = Counter(reference_text)
     candidate_counts = Counter(candidate_text)
     matcher = SequenceMatcher(a=candidate_text, b=reference_text, autojunk=False)
-    anchors: list[tuple[int, int]] = []
+    anchors: list[AlignmentAnchor] = []
     for block in matcher.get_matching_blocks():
         for offset in range(block.size):
             candidate_cue = candidate.cues[block.a + offset]
             reference_cue = reference.cues[block.b + offset]
             text = candidate_text[block.a + offset]
             if text and reference_counts[text] == 1 and candidate_counts[text] == 1:
-                anchors.append((_midpoint(candidate_cue), _midpoint(reference_cue)))
+                anchors.append(
+                    AlignmentAnchor(
+                        candidate_cue_id=candidate_cue.id,
+                        reference_cue_id=reference_cue.id,
+                        candidate_time_us=_midpoint(candidate_cue),
+                        reference_time_us=_midpoint(reference_cue),
+                    )
+                )
     return anchors
 
 
@@ -135,22 +153,24 @@ def _midpoint(cue: SubtitleCue) -> int:
 
 
 def _sample_anchors(
-    anchors: list[tuple[int, int]],
+    anchors: list[AlignmentAnchor],
     *,
     maximum: int,
-) -> list[tuple[int, int]]:
+) -> list[AlignmentAnchor]:
     if len(anchors) <= maximum:
         return anchors
     return [anchors[index * (len(anchors) - 1) // (maximum - 1)] for index in range(maximum)]
 
 
-def _median_scale(anchors: list[tuple[int, int]]) -> float:
+def _median_scale(anchors: list[AlignmentAnchor]) -> float:
     slopes: list[float] = []
-    for index, (candidate_a, reference_a) in enumerate(anchors):
-        for candidate_b, reference_b in anchors[index + 1 :]:
-            candidate_delta = candidate_b - candidate_a
+    for index, first in enumerate(anchors):
+        for second in anchors[index + 1 :]:
+            candidate_delta = second.candidate_time_us - first.candidate_time_us
             if candidate_delta >= 1_000_000:
-                slopes.append((reference_b - reference_a) / candidate_delta)
+                slopes.append(
+                    (second.reference_time_us - first.reference_time_us) / candidate_delta
+                )
     return statistics.median(slopes) if slopes else 1.0
 
 

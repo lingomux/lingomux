@@ -35,6 +35,14 @@ def test_align_global_offset() -> None:
         30_000_000,
         40_000_000,
     ]
+    assert [anchor.candidate_cue_id for anchor in report.sampled_anchors] == [
+        "1",
+        "2",
+        "3",
+        "4",
+    ]
+    assert report.sampled_anchors[0].candidate_time_us == 8_500_000
+    assert report.sampled_anchors[0].reference_time_us == 10_500_000
 
 
 def test_align_timing_scale() -> None:
@@ -187,3 +195,18 @@ def test_unique_dialogue_anchors_ignore_a_repeated_line() -> None:
         30_000_000,
         40_000_000,
     ]
+
+
+def test_alignment_report_bounds_sampled_anchors() -> None:
+    starts = [index * 2_000_000 for index in range(250)]
+    texts = [f"Unique line {index}" for index in range(250)]
+
+    _, report = align_to_reference(
+        document(starts, texts),
+        document(starts, texts),
+    )
+
+    assert len(report.sampled_anchors) == 200
+    assert report.sampled_anchors[0].candidate_cue_id == "1"
+    assert report.sampled_anchors[-1].candidate_cue_id == "250"
+    assert "text" not in report.sampled_anchors[0].model_dump()
