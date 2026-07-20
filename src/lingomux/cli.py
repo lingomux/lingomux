@@ -18,6 +18,7 @@ from lingomux.media import (
     extract_subtitle,
     mux_subtitle,
     probe_media,
+    validate_subtitle_track,
     verify_muxed_media,
 )
 from lingomux.paths import prepare_output
@@ -217,6 +218,45 @@ def extract_subtitle_track(
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
     typer.echo(result)
+
+
+@app.command("validate")
+def validate_embedded_subtitle(
+    media: InputFile,
+    track: Annotated[int, typer.Option("--track", "-t", min=0, help="Absolute stream index.")],
+    language: Annotated[
+        str | None,
+        typer.Option("--language", "-l", help="Override the embedded BCP 47 language tag."),
+    ] = None,
+    strict: Annotated[bool, typer.Option(help="Treat warnings as a failing result.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Extract and check one embedded text subtitle track."""
+    try:
+        report = validate_subtitle_track(
+            media,
+            stream_index=track,
+            language=language,
+            strict=strict,
+        )
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(report.model_dump_json(indent=2))
+    else:
+        typer.echo(f"track       {report.stream_index}")
+        typer.echo(f"codec       {report.codec}")
+        typer.echo(f"language    {report.language}")
+        typer.echo(f"subtype     {report.subtype.value}")
+        for issue in report.lint.issues:
+            cue = f" cue {issue.cue_id}" if issue.cue_id is not None else ""
+            typer.echo(f"{issue.severity.value:<7} {issue.code:<20}{cue}: {issue.message}")
+        typer.echo(f"result      {'passed' if report.passed else 'failed'}")
+
+    if not report.passed:
+        raise typer.Exit(code=2)
 
 
 @app.command("style")

@@ -13,13 +13,38 @@ from lingomux.cli import app
 from lingomux.doctor import ToolStatus
 from lingomux.errors import InvalidInputError
 from lingomux.manifest import ManifestPathMode
-from lingomux.media import BurnResult, BurnVerification
+from lingomux.media import BurnResult, BurnVerification, TrackValidationReport
 from lingomux.media.models import MediaReport
 from lingomux.planning import PipelinePlan
-from lingomux.subtitles import AssStyle, SubtitleCue, SubtitleSubtype, TimedDocument
+from lingomux.subtitles import (
+    AssStyle,
+    LintReport,
+    Severity,
+    SubtitleCue,
+    SubtitleSubtype,
+    TimedDocument,
+)
+from lingomux.subtitles.quality import SubtitleIssue
 from lingomux.transcription import WhisperTranscriptionReport
 
 runner = CliRunner()
+
+
+def _use_track_validation_report(
+    monkeypatch: MonkeyPatch,
+    report: TrackValidationReport,
+) -> None:
+    def fake_validate(
+        _media: Path,
+        *,
+        stream_index: int,
+        language: str | None = None,
+        strict: bool = False,
+    ) -> TrackValidationReport:
+        del stream_index, language, strict
+        return report
+
+    monkeypatch.setattr("lingomux.cli.validate_subtitle_track", fake_validate)
 
 
 def test_version() -> None:
@@ -115,6 +140,65 @@ def test_mux_help_lists_supported_subtitle_inputs() -> None:
 
     assert result.exit_code == 0
     assert "SRT, ASS, SSA, or WebVTT" in result.stdout
+
+
+def test_validate_track_writes_json(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+    report = TrackValidationReport(
+        media=str(media),
+        stream_index=2,
+        codec="subrip",
+        language="en",
+        title="English",
+        subtype=SubtitleSubtype.FULL_DIALOGUE,
+        strict=False,
+        lint=LintReport(cue_count=1),
+    )
+    _use_track_validation_report(monkeypatch, report)
+
+    result = runner.invoke(app, ["validate", str(media), "-t", "2", "--json"])
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout)["passed"] is True
+
+
+def test_validate_track_exits_two_for_a_rejected_report(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+    report = TrackValidationReport(
+        media=str(media),
+        stream_index=2,
+        codec="subrip",
+        language="en",
+        title="English",
+        subtype=SubtitleSubtype.FULL_DIALOGUE,
+        strict=True,
+        lint=LintReport(
+            cue_count=1,
+            issues=[
+                SubtitleIssue(
+                    severity=Severity.WARNING,
+                    code="short-duration",
+                    message="Cue is too short",
+                    cue_id="1",
+                )
+            ],
+        ),
+    )
+    _use_track_validation_report(monkeypatch, report)
+
+    result = runner.invoke(app, ["validate", str(media), "-t", "2", "--strict"])
+
+    assert result.exit_code == 2
+    assert "short-duration" in result.stdout
+    assert "result      failed" in result.stdout
 
 
 def test_doctor_json(monkeypatch: MonkeyPatch) -> None:
