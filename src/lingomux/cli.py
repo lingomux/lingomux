@@ -244,6 +244,15 @@ def style_subtitle(
     bold: Annotated[bool, typer.Option(help="Prefer bold text.")] = False,
     italic: Annotated[bool, typer.Option(help="Prefer italic text.")] = False,
     underline: Annotated[bool, typer.Option(help="Prefer underlined text.")] = False,
+    strikeout: Annotated[bool, typer.Option(help="Prefer struck-out text.")] = False,
+    scale_x: Annotated[float, typer.Option(min=10, max=500, help="Horizontal font scale.")] = 100,
+    scale_y: Annotated[float, typer.Option(min=10, max=500, help="Vertical font scale.")] = 100,
+    spacing: Annotated[float, typer.Option(min=-50, max=50, help="Character spacing.")] = 0,
+    angle: Annotated[float, typer.Option(min=-360, max=360, help="Text rotation angle.")] = 0,
+    opaque_box: Annotated[
+        bool,
+        typer.Option(help="Draw an opaque background box using the background color."),
+    ] = False,
     outline: Annotated[
         float,
         typer.Option(min=0, max=10, help="Outline thickness."),
@@ -267,6 +276,10 @@ def style_subtitle(
         int,
         typer.Option(min=16, max=16_384, help="ASS script height."),
     ] = 1_080,
+    wrap_style: Annotated[
+        int,
+        typer.Option(min=0, max=3, help="ASS line wrapping mode."),
+    ] = 0,
     overwrite: Annotated[bool, typer.Option(help="Replace an existing ASS file.")] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
 ) -> None:
@@ -282,6 +295,12 @@ def style_subtitle(
             bold=bold,
             italic=italic,
             underline=underline,
+            strikeout=strikeout,
+            scale_x=scale_x,
+            scale_y=scale_y,
+            spacing=spacing,
+            angle=angle,
+            opaque_box=opaque_box,
             outline=outline,
             shadow=shadow,
             alignment=alignment,
@@ -290,6 +309,7 @@ def style_subtitle(
             margin_vertical=margin_vertical,
             play_resolution_x=resolution_width,
             play_resolution_y=resolution_height,
+            wrap_style=wrap_style,
         )
         result = write_ass(
             document,

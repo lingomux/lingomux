@@ -26,6 +26,12 @@ class AssStyle(BaseModel):
     bold: bool = False
     italic: bool = False
     underline: bool = False
+    strikeout: bool = False
+    scale_x: float = Field(default=100.0, ge=10, le=500)
+    scale_y: float = Field(default=100.0, ge=10, le=500)
+    spacing: float = Field(default=0.0, ge=-50, le=50)
+    angle: float = Field(default=0.0, ge=-360, le=360)
+    opaque_box: bool = False
     outline: float = Field(default=2.0, ge=0, le=10)
     shadow: float = Field(default=0.0, ge=0, le=10)
     alignment: int = Field(default=2, ge=1, le=9)
@@ -34,6 +40,7 @@ class AssStyle(BaseModel):
     margin_vertical: int = Field(default=60, ge=0, le=2_000)
     play_resolution_x: int = Field(default=1_920, ge=16, le=16_384)
     play_resolution_y: int = Field(default=1_080, ge=16, le=16_384)
+    wrap_style: int = Field(default=0, ge=0, le=3)
 
     @model_validator(mode="after")
     def validate_font_name(self) -> AssStyle:
@@ -86,12 +93,14 @@ def _render_header(style: AssStyle) -> str:
     bold = -1 if style.bold else 0
     italic = -1 if style.italic else 0
     underline = -1 if style.underline else 0
+    strikeout = -1 if style.strikeout else 0
+    border_style = 3 if style.opaque_box else 1
     return (
         "[Script Info]\n"
         "ScriptType: v4.00+\n"
         f"PlayResX: {style.play_resolution_x}\n"
         f"PlayResY: {style.play_resolution_y}\n"
-        "WrapStyle: 0\n"
+        f"WrapStyle: {style.wrap_style}\n"
         "ScaledBorderAndShadow: yes\n"
         "\n"
         "[V4+ Styles]\n"
@@ -101,7 +110,9 @@ def _render_header(style: AssStyle) -> str:
         "MarginR, MarginV, Encoding\n"
         f"Style: Default,{style.font_name},{style.font_size:g},"
         f"{_ass_color(style.primary_color)},&H000000FF,{_ass_color(style.outline_color)},"
-        f"{_ass_color(style.background_color)},{bold},{italic},{underline},0,100,100,0,0,1,"
+        f"{_ass_color(style.background_color)},{bold},{italic},{underline},{strikeout},"
+        f"{style.scale_x:g},{style.scale_y:g},{style.spacing:g},{style.angle:g},"
+        f"{border_style},"
         f"{style.outline:g},{style.shadow:g},{style.alignment},{style.margin_left},"
         f"{style.margin_right},{style.margin_vertical},1\n"
         "\n"

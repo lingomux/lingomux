@@ -29,13 +29,22 @@ def test_render_ass_writes_style_and_safe_event_text() -> None:
             primary_color="#F0E0D0",
             background_color="#10203080",
             bold=True,
+            strikeout=True,
+            scale_x=110,
+            scale_y=95,
+            spacing=1.5,
+            angle=-2,
+            opaque_box=True,
             alignment=8,
             margin_vertical=72,
+            wrap_style=2,
         ),
     )
 
     assert "PlayResX: 1920" in output
+    assert "WrapStyle: 2" in output
     assert "Style: Default,Vazirmatn,52,&H00D0E0F0" in output
+    assert ",-1,110,95,1.5,-2,3," in output
     assert ",8,80,80,72,1" in output
     assert "Dialogue: 0,0:00:01.23,0:00:03.45" in output
     assert r"{\i1}سلام{\i0}\N\{literal\} \\ path" in output
@@ -66,6 +75,9 @@ def test_render_ass_preserves_a_nonzero_short_interval() -> None:
         {"primary_color": "white"},
         {"alignment": 10},
         {"margin_vertical": -1},
+        {"scale_x": 0},
+        {"spacing": 51},
+        {"wrap_style": 4},
     ],
 )
 def test_ass_style_rejects_invalid_settings(style: dict[str, object]) -> None:
