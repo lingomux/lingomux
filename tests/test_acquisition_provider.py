@@ -183,6 +183,52 @@ def test_download_result_is_immutable_and_records_provider_terms() -> None:
         result.__setattr__("file_name", "changed.srt")
 
 
+@pytest.mark.parametrize(
+    "file_name",
+    [
+        "../escape.srt",
+        "folder/subtitle.srt",
+        "folder\\subtitle.srt",
+        "C:subtitle.srt",
+        "CON.srt",
+        "subtitle.srt.",
+        "subtitle\nname.srt",
+    ],
+)
+def test_acquisition_records_reject_unsafe_file_names(file_name: str) -> None:
+    with pytest.raises(ValidationError, match="safe plain file name"):
+        SubtitleCandidate(
+            provider_id="fixture-api",
+            candidate_id="release:1",
+            language="en",
+            file_name=file_name,
+        )
+    with pytest.raises(ValidationError, match="safe plain file name"):
+        SubtitleDownloadResult(
+            provider_id="fixture-api",
+            candidate_id="release:1",
+            file_name=file_name,
+            media_type="application/x-subrip",
+            content=b"subtitle bytes",
+            attribution=ProviderAttribution(text="Fixture attribution"),
+            terms_url="https://example.com/terms",
+        )
+
+
+@pytest.mark.parametrize("media_type", ["", "text", "text /plain", "text/plain; charset=utf-8"])
+def test_download_result_requires_a_bare_media_type(media_type: str) -> None:
+    with pytest.raises(ValidationError):
+        SubtitleDownloadResult(
+            provider_id="fixture-api",
+            candidate_id="release:1",
+            file_name="subtitle.srt",
+            media_type=media_type,
+            content=b"subtitle bytes",
+            attribution=ProviderAttribution(text="Fixture attribution"),
+            terms_url="https://example.com/terms",
+        )
+
+
 class FixtureProvider:
     @property
     def identity(self) -> AcquisitionProviderIdentity:

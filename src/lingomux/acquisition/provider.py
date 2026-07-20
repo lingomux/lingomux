@@ -24,6 +24,12 @@ from lingomux.subtitles.subtype import SubtitleSubtype
 
 SequenceItem = TypeVar("SequenceItem")
 CANDIDATE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$")
+MEDIA_TYPE = re.compile(r"^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$")
+WINDOWS_RESERVED_NAMES = frozenset(
+    {"con", "prn", "aux", "nul"}
+    | {f"com{number}" for number in range(1, 10)}
+    | {f"lpt{number}" for number in range(1, 10)}
+)
 
 
 def _freeze_sequence(value: Sequence[SequenceItem]) -> Sequence[SequenceItem]:
@@ -67,6 +73,23 @@ def _validate_http_url(value: str) -> str:
         or any(character.isspace() or ord(character) < 0x20 for character in normalized)
     ):
         raise ValueError("provider URL must be a valid HTTP or HTTPS URL")
+    return normalized
+
+
+def _plain_file_name(value: str) -> str:
+    normalized = value.strip()
+    stem = normalized.partition(".")[0].casefold()
+    if (
+        not normalized
+        or normalized in {".", ".."}
+        or "/" in normalized
+        or "\\" in normalized
+        or ":" in normalized
+        or normalized.endswith((" ", "."))
+        or stem in WINDOWS_RESERVED_NAMES
+        or any(ord(character) < 32 or ord(character) == 127 for character in normalized)
+    ):
+        raise ValueError("download file name must be a safe plain file name")
     return normalized
 
 
@@ -180,7 +203,7 @@ class SubtitleCandidate(BaseModel):
             raise ValueError("candidate ID must use the stable identifier format")
         return value
 
-    @field_validator("release_name", "file_name", "format")
+    @field_validator("release_name", "format")
     @classmethod
     def trim_optional_metadata(cls, value: str | None) -> str | None:
         if value is None:
@@ -189,6 +212,11 @@ class SubtitleCandidate(BaseModel):
         if not normalized:
             raise ValueError("optional candidate metadata cannot be blank")
         return normalized
+
+    @field_validator("file_name")
+    @classmethod
+    def validate_optional_file_name(cls, value: str | None) -> str | None:
+        return _plain_file_name(value) if value is not None else None
 
 
 ImmutableCandidates = Annotated[Sequence[SubtitleCandidate], AfterValidator(_freeze_sequence)]
@@ -235,17 +263,14 @@ class SubtitleDownloadResult(BaseModel):
     @field_validator("file_name")
     @classmethod
     def validate_file_name(cls, value: str) -> str:
-        normalized = value.strip()
-        if not normalized or "/" in normalized or "\\" in normalized or normalized in {".", ".."}:
-            raise ValueError("download file name must be a plain file name")
-        return normalized
+        return _plain_file_name(value)
 
     @field_validator("media_type")
     @classmethod
     def trim_media_type(cls, value: str) -> str:
         normalized = value.strip().casefold()
-        if not normalized:
-            raise ValueError("download media type cannot be blank")
+        if MEDIA_TYPE.fullmatch(normalized) is None:
+            raise ValueError("download media type must use the type/subtype format")
         return normalized
 
     @property
