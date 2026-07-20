@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import platform
 import tempfile
 from pathlib import Path
@@ -21,7 +20,7 @@ from lingomux.manifest import (
 )
 from lingomux.media import extract_subtitle, mux_subtitle, verify_muxed_media
 from lingomux.media.verify import VerificationReport
-from lingomux.paths import prepare_output, temporary_sibling
+from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
 from lingomux.planning import PipelinePlan, plan_pipeline
 from lingomux.subtitles import LintReport, lint_document, read_srt, write_srt
 from lingomux.translation import (
@@ -110,6 +109,8 @@ def run_embedded_subtitle_pipeline(
         suffix=".json",
     )
     media_temporary = temporary_sibling(media_target)
+    subtitle_temporary = temporary_sibling(subtitle_target)
+    manifest_temporary = temporary_sibling(manifest_target)
     verification: VerificationReport
     lint_report: LintReport
     translation_report: TranslationQualityReport
@@ -162,55 +163,72 @@ def run_embedded_subtitle_pipeline(
             if not verification.passed:
                 detail = "; ".join(issue.message for issue in verification.issues)
                 raise InvalidInputError(f"Pipeline verification failed: {detail}")
-            write_srt(translated, subtitle_target, overwrite=overwrite)
-            os.replace(media_temporary, media_target)
+            write_srt(translated, subtitle_temporary)
 
-        manifest = PipelineManifest(
-            created_at=new_manifest_timestamp(),
-            operation="embedded-subtitle-pipeline",
-            status="complete",
-            source_kind=plan.source_kind,
-            source_stream_index=plan.source_stream_index,
-            source_language=normalized_source_language,
-            target_language=normalized_target_language,
-            subtitle_title=normalized_title,
-            subtitle_default=default,
-            subtitle_forced=forced,
-            provider=provider.name,
-            model=model_name,
-            dialogue_register=settings.dialogue_register,
-            max_batch_cues=settings.max_batch_cues,
-            context_cues=settings.context_cues,
-            scene_gap_us=settings.scene_gap_us,
-            hash_media_streams=hash_media_streams,
-            hash_artifacts=hash_artifacts,
-            decode_seconds=decode_seconds,
-            lingomux_version=__version__,
-            python_version=platform.python_version(),
-            operating_system=f"{platform.system()} {platform.release()}",
-            glossary_sha256=glossary_sha256(settings.glossary),
-            lint_error_count=lint_report.error_count,
-            lint_warning_count=lint_report.warning_count,
-            translation_error_count=translation_report.error_count,
-            translation_warning_count=translation_report.warning_count,
-            inputs=[artifact_record(source, role="media", include_hash=hash_artifacts)],
-            outputs=[
-                artifact_record(media_target, role="media", include_hash=hash_artifacts),
-                artifact_record(subtitle_target, role="subtitle", include_hash=hash_artifacts),
-            ],
-            tools=[tool_record(status) for status in collect_tool_status()],
-            verification=verification,
-            steps=["inspect", "extract", "translate", "lint", "mux", "verify"],
-        )
-        manifest_path = write_manifest(manifest, manifest_target, overwrite=overwrite)
+            manifest = PipelineManifest(
+                created_at=new_manifest_timestamp(),
+                operation="embedded-subtitle-pipeline",
+                status="complete",
+                source_kind=plan.source_kind,
+                source_stream_index=plan.source_stream_index,
+                source_language=normalized_source_language,
+                target_language=normalized_target_language,
+                subtitle_title=normalized_title,
+                subtitle_default=default,
+                subtitle_forced=forced,
+                provider=provider.name,
+                model=model_name,
+                dialogue_register=settings.dialogue_register,
+                max_batch_cues=settings.max_batch_cues,
+                context_cues=settings.context_cues,
+                scene_gap_us=settings.scene_gap_us,
+                hash_media_streams=hash_media_streams,
+                hash_artifacts=hash_artifacts,
+                decode_seconds=decode_seconds,
+                lingomux_version=__version__,
+                python_version=platform.python_version(),
+                operating_system=f"{platform.system()} {platform.release()}",
+                glossary_sha256=glossary_sha256(settings.glossary),
+                lint_error_count=lint_report.error_count,
+                lint_warning_count=lint_report.warning_count,
+                translation_error_count=translation_report.error_count,
+                translation_warning_count=translation_report.warning_count,
+                inputs=[artifact_record(source, role="media", include_hash=hash_artifacts)],
+                outputs=[
+                    artifact_record(
+                        media_temporary,
+                        role="media",
+                        include_hash=hash_artifacts,
+                        recorded_path=media_target,
+                    ),
+                    artifact_record(
+                        subtitle_temporary,
+                        role="subtitle",
+                        include_hash=hash_artifacts,
+                        recorded_path=subtitle_target,
+                    ),
+                ],
+                tools=[tool_record(status) for status in collect_tool_status()],
+                verification=verification,
+                steps=["inspect", "extract", "translate", "lint", "mux", "verify"],
+            )
+            write_manifest(manifest, manifest_temporary)
+            promote_outputs(
+                (
+                    (media_temporary, media_target),
+                    (subtitle_temporary, subtitle_target),
+                    (manifest_temporary, manifest_target),
+                )
+            )
     finally:
-        if media_temporary.exists():
-            media_temporary.unlink()
+        for temporary in (media_temporary, subtitle_temporary, manifest_temporary):
+            if temporary.exists():
+                temporary.unlink()
 
     return PipelineResult(
         media_output=str(media_target),
         subtitle_output=str(subtitle_target),
-        manifest_output=str(manifest_path),
+        manifest_output=str(manifest_target),
         plan=plan,
         translation_quality=translation_report,
         lint=lint_report,

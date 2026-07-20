@@ -250,3 +250,43 @@ def test_pipeline_rejects_wrong_target_script(sample_media: Path, tmp_path: Path
     assert not media_output.exists()
     assert not subtitle_output.exists()
     assert not manifest_output.exists()
+
+
+def test_pipeline_keeps_old_artifacts_after_late_failure(
+    sample_media: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    media_output = tmp_path / "existing.mkv"
+    subtitle_output = tmp_path / "existing.srt"
+    manifest_output = tmp_path / "existing.json"
+    media_output.write_bytes(b"old media")
+    subtitle_output.write_text("old subtitle", encoding="utf-8")
+    manifest_output.write_text("old manifest", encoding="utf-8")
+
+    def fail_tool_collection() -> list[object]:
+        raise InvalidInputError("fixture manifest failure")
+
+    monkeypatch.setattr("lingomux.pipeline.collect_tool_status", fail_tool_collection)
+
+    with pytest.raises(InvalidInputError, match="fixture manifest failure"):
+        run_embedded_subtitle_pipeline(
+            sample_media,
+            output=media_output,
+            subtitle_output=subtitle_output,
+            manifest_output=manifest_output,
+            source_language="en",
+            target_language="fa",
+            title="Persian",
+            provider=PersianProvider(),
+            model_name="fixture-model",
+            settings=TranslationSettings(source_language="en", target_language="fa"),
+            overwrite=True,
+            decode_seconds=0,
+        )
+
+    assert media_output.read_bytes() == b"old media"
+    assert subtitle_output.read_text(encoding="utf-8") == "old subtitle"
+    assert manifest_output.read_text(encoding="utf-8") == "old manifest"
+    assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
+    assert not list(tmp_path.glob(".*.lingomux.backup.*"))

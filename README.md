@@ -244,7 +244,7 @@ track's disposition would break stream-preservation guarantees.
 
 ## Job manifest
 
-`run` writes a JSON record after the output passes verification. It contains input and output SHA-256 hashes by default, tool versions, runtime details, source selection, track flags, effective translation settings, provider and model names, glossary hash, quality counts, and verification settings.
+`run` stages the media, sidecar, and manifest before replacing any final artifact. A failed late check leaves existing files in place. The manifest contains input and output SHA-256 hashes by default, tool versions, runtime details, source selection, track flags, effective translation settings, provider and model names, glossary hash, quality counts, and verification settings.
 
 It does not contain subtitle text, glossary contents, provider request bodies, secrets, or credentials. File hashing can be disabled with `--no-hash-artifacts` when the extra full-file read is not acceptable.
 

@@ -26,6 +26,23 @@ def test_artifact_and_glossary_hashes(tmp_path: Path) -> None:
     assert glossary_sha256({}) is None
 
 
+def test_artifact_can_record_a_final_path_for_staged_content(tmp_path: Path) -> None:
+    staged = tmp_path / "staged.txt"
+    final = tmp_path / "final.txt"
+    staged.write_text("new content", encoding="utf-8")
+
+    record = artifact_record(
+        staged,
+        role="output",
+        include_hash=True,
+        recorded_path=final,
+    )
+
+    assert record.path == str(final.resolve())
+    assert record.size_bytes == len(b"new content")
+    assert record.sha256 == file_sha256(staged)
+
+
 def test_write_manifest_requires_explicit_overwrite(tmp_path: Path) -> None:
     artifact = tmp_path / "input.txt"
     artifact.write_text("input", encoding="utf-8")

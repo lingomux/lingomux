@@ -83,12 +83,18 @@ def tool_record(status: ToolStatus) -> ToolRecord:
     )
 
 
-def artifact_record(path: Path, *, role: str, include_hash: bool) -> ArtifactRecord:
+def artifact_record(
+    path: Path,
+    *,
+    role: str,
+    include_hash: bool,
+    recorded_path: Path | None = None,
+) -> ArtifactRecord:
     resolved = path.resolve()
     stat = resolved.stat()
     return ArtifactRecord(
         role=role,
-        path=str(resolved),
+        path=str((recorded_path or resolved).resolve()),
         size_bytes=stat.st_size,
         sha256=file_sha256(resolved) if include_hash else None,
     )
