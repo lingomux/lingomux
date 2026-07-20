@@ -5,11 +5,26 @@ import re
 from lingomux.errors import InvalidInputError
 
 LANGUAGE_ALIASES: dict[str, str] = {
+    "ara": "ar",
+    "chi": "zh",
+    "deu": "de",
     "eng": "en",
     "fas": "fa",
+    "fra": "fr",
+    "fre": "fr",
+    "ger": "de",
+    "hin": "hi",
+    "ita": "it",
+    "jpn": "ja",
+    "kor": "ko",
     "per": "fa",
     "pes": "fa",
+    "por": "pt",
     "prs": "fa-AF",
+    "rus": "ru",
+    "spa": "es",
+    "tur": "tr",
+    "zho": "zh",
 }
 
 MATROSKA_LANGUAGE_CODES: dict[str, str] = {

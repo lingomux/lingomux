@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from pytest import MonkeyPatch
 
 from lingomux.media.models import MediaReport, StreamInfo
@@ -115,3 +116,35 @@ def test_plan_accepts_an_unspecified_base_language_track(monkeypatch: MonkeyPatc
 
     assert plan.already_present
     assert plan.source_stream_index == 2
+
+
+@pytest.mark.parametrize(
+    ("container_language", "requested_language"),
+    [("deu", "de"), ("fra", "fr"), ("spa", "es"), ("zho", "zh")],
+)
+def test_plan_matches_common_container_language_codes(
+    container_language: str,
+    requested_language: str,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(
+                index=2,
+                kind="subtitle",
+                codec="subrip",
+                language=container_language,
+            ),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(
+        Path("film.mkv"),
+        target_language="fa",
+        source_language=requested_language,
+    )
+
+    assert plan.source_kind == "embedded-text"
+    assert plan.source_stream_index == 2
+    assert plan.source_language == requested_language
