@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 from collections import Counter, defaultdict
+from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -11,12 +13,15 @@ from lingomux.errors import ExternalToolError, InvalidInputError
 from lingomux.languages import media_language_code
 from lingomux.media.ffprobe import probe_media
 from lingomux.media.models import MediaReport, StreamInfo
-from lingomux.process import run_command
+from lingomux.process import run_command, run_command_streaming_stdout
 from lingomux.subtitles import TimedDocument, parse_srt, read_subtitle
 
 STREAM_HASH_LINE = re.compile(r"^\d+,[^,\r\n]+,SHA256=([0-9a-fA-F]{64})$")
 STREAM_START_TOLERANCE_SECONDS = 0.050
 STREAM_DURATION_TOLERANCE_SECONDS = 0.050
+PACKET_FINGERPRINT_TIMEOUT_SECONDS = 120.0
+MAXIMUM_PACKET_LINE_BYTES = 4_096
+MICROSECONDS_PER_SECOND = Decimal(1_000_000)
 
 
 class VerificationIssue(BaseModel):
@@ -144,13 +149,25 @@ def verify_muxed_media(
                 output,
                 tuple(output_stream.index for _, output_stream in hash_pairs),
             )
+            source_timing = packet_timing_fingerprints(
+                source,
+                tuple(source_stream.index for source_stream, _ in hash_pairs),
+            )
+            output_timing = packet_timing_fingerprints(
+                output,
+                tuple(output_stream.index for _, output_stream in hash_pairs),
+            )
         else:
             source_hashes = []
             output_hashes = []
-        for (source_stream, _), source_hash, output_hash in zip(
+            source_timing = []
+            output_timing = []
+        for (source_stream, _), source_hash, output_hash, source_times, output_times in zip(
             hash_pairs,
             source_hashes,
             output_hashes,
+            source_timing,
+            output_timing,
             strict=True,
         ):
             hashes_checked += 1
@@ -159,6 +176,13 @@ def verify_muxed_media(
                     VerificationIssue(
                         code="stream-hash",
                         message=f"Packet hash changed for input stream {source_stream.index}",
+                    )
+                )
+            if source_times != output_times:
+                issues.append(
+                    VerificationIssue(
+                        code="packet-timing",
+                        message=(f"Packet timing changed for input stream {source_stream.index}"),
                     )
                 )
 
@@ -393,6 +417,130 @@ def stream_hashes(path: Path, stream_indexes: tuple[int, ...]) -> list[str]:
             f"FFmpeg returned {len(hashes)} hashes for {len(stream_indexes)} mapped streams"
         )
     return hashes
+
+
+def packet_timing_fingerprints(path: Path, stream_indexes: tuple[int, ...]) -> list[str]:
+    if not stream_indexes:
+        return []
+    parser = _PacketTimingParser(stream_indexes)
+    run_command_streaming_stdout(
+        (
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_packets",
+            "-show_entries",
+            "packet=stream_index,pts_time,dts_time,duration_time",
+            "-of",
+            "compact=p=0:nk=0",
+            path.resolve(),
+        ),
+        parser.consume,
+        timeout=PACKET_FINGERPRINT_TIMEOUT_SECONDS,
+    )
+    return parser.finish()
+
+
+class _PacketTimingParser:
+    def __init__(self, stream_indexes: tuple[int, ...]) -> None:
+        if len(stream_indexes) != len(set(stream_indexes)):
+            raise InvalidInputError("Packet timing stream indexes must be unique")
+        self._stream_indexes = stream_indexes
+        self._digests = {index: hashlib.sha256() for index in stream_indexes}
+        self._packet_counts = {index: 0 for index in stream_indexes}
+        self._first_pts: dict[int, int | None] = {index: None for index in stream_indexes}
+        self._first_dts: dict[int, int | None] = {index: None for index in stream_indexes}
+        self._pending = bytearray()
+
+    def consume(self, chunk: bytes) -> None:
+        self._pending.extend(chunk)
+        while True:
+            newline = self._pending.find(b"\n")
+            if newline < 0:
+                if len(self._pending) > MAXIMUM_PACKET_LINE_BYTES:
+                    raise ExternalToolError("ffprobe returned an oversized packet timing line")
+                return
+            if newline > MAXIMUM_PACKET_LINE_BYTES:
+                raise ExternalToolError("ffprobe returned an oversized packet timing line")
+            line = bytes(self._pending[:newline]).removesuffix(b"\r")
+            del self._pending[: newline + 1]
+            self._consume_line(line)
+
+    def finish(self) -> list[str]:
+        if self._pending:
+            if len(self._pending) > MAXIMUM_PACKET_LINE_BYTES:
+                raise ExternalToolError("ffprobe returned an oversized packet timing line")
+            self._consume_line(bytes(self._pending).removesuffix(b"\r"))
+            self._pending.clear()
+        missing = [index for index in self._stream_indexes if self._packet_counts[index] == 0]
+        if missing:
+            rendered = ", ".join(str(index) for index in missing)
+            raise ExternalToolError(f"ffprobe returned no packet timing for streams {rendered}")
+        return [self._digests[index].hexdigest() for index in self._stream_indexes]
+
+    def _consume_line(self, line: bytes) -> None:
+        if not line:
+            return
+        try:
+            text = line.decode("ascii")
+        except UnicodeDecodeError as error:
+            raise ExternalToolError("ffprobe returned malformed packet timing output") from error
+        fields: dict[str, str] = {}
+        for item in text.split("|"):
+            key, separator, value = item.partition("=")
+            if not separator or not key or key in fields:
+                raise ExternalToolError("ffprobe returned malformed packet timing output")
+            fields[key] = value
+        expected = {"stream_index", "pts_time", "dts_time", "duration_time"}
+        if fields.keys() != expected:
+            raise ExternalToolError("ffprobe returned malformed packet timing output")
+        try:
+            stream_index = int(fields["stream_index"])
+        except ValueError as error:
+            raise ExternalToolError("ffprobe returned malformed packet timing output") from error
+        if stream_index not in self._digests:
+            return
+
+        pts = _packet_time_microseconds(fields["pts_time"])
+        dts = _packet_time_microseconds(fields["dts_time"])
+        duration = _packet_time_microseconds(fields["duration_time"])
+        relative_pts = self._relative_time(stream_index, pts, self._first_pts)
+        relative_dts = self._relative_time(stream_index, dts, self._first_dts)
+        canonical = (
+            f"{_time_token(relative_pts)}|{_time_token(relative_dts)}|{_time_token(duration)}\n"
+        )
+        self._digests[stream_index].update(canonical.encode("ascii"))
+        self._packet_counts[stream_index] += 1
+
+    @staticmethod
+    def _relative_time(
+        stream_index: int,
+        value: int | None,
+        first_values: dict[int, int | None],
+    ) -> int | None:
+        if value is None:
+            return None
+        first = first_values[stream_index]
+        if first is None:
+            first_values[stream_index] = value
+            return 0
+        return value - first
+
+
+def _packet_time_microseconds(value: str) -> int | None:
+    if value == "N/A":
+        return None
+    try:
+        seconds = Decimal(value)
+    except InvalidOperation as error:
+        raise ExternalToolError("ffprobe returned malformed packet timing output") from error
+    if not seconds.is_finite():
+        raise ExternalToolError("ffprobe returned malformed packet timing output")
+    return int((seconds * MICROSECONDS_PER_SECOND).to_integral_value(rounding=ROUND_HALF_EVEN))
+
+
+def _time_token(value: int | None) -> str:
+    return "N" if value is None else str(value)
 
 
 def extract_subtitle_document(

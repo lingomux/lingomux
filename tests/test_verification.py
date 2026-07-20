@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
@@ -7,8 +7,10 @@ from pytest import MonkeyPatch
 from lingomux.errors import ExternalToolError, InvalidInputError
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.media.verify import (
+    PACKET_FINGERPRINT_TIMEOUT_SECONDS,
     STREAM_DURATION_TOLERANCE_SECONDS,
     STREAM_START_TOLERANCE_SECONDS,
+    packet_timing_fingerprints,
     stream_hashes,
     verify_muxed_media,
 )
@@ -28,6 +30,17 @@ def use_reports(
         return source if path.name == "source.mkv" else output
 
     monkeypatch.setattr("lingomux.media.verify.probe_media", fake_probe)
+
+
+@pytest.fixture(autouse=True)
+def stable_packet_timing_fingerprints(monkeypatch: MonkeyPatch) -> None:
+    def fake_fingerprints(_path: Path, indexes: tuple[int, ...]) -> list[str]:
+        return [f"timing-{position}" for position, _index in enumerate(indexes)]
+
+    monkeypatch.setattr(
+        "lingomux.media.verify.packet_timing_fingerprints",
+        fake_fingerprints,
+    )
 
 
 @pytest.mark.parametrize("decode_seconds", [float("nan"), float("inf"), float("-inf"), -1.0])
@@ -204,6 +217,47 @@ def test_verification_rejects_shifted_streams_with_matching_hashes(
     assert "duration" in timing_issue.message
     assert "stream-hash" not in {issue.code for issue in result.issues}
     assert result.media_hashes_checked == 1
+
+
+def test_verification_rejects_changed_packet_timing_with_matching_hashes(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(index=1, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+    )
+    use_reports(monkeypatch, source, output)
+
+    def matching_hashes(_path: Path, indexes: tuple[int, ...]) -> list[str]:
+        return ["same-payload" for _ in indexes]
+
+    monkeypatch.setattr("lingomux.media.verify.stream_hashes", matching_hashes)
+
+    def timing_by_path(path: Path, indexes: tuple[int, ...]) -> list[str]:
+        value = "original-timing" if path.name == "source.mkv" else "retimed"
+        return [value for _ in indexes]
+
+    monkeypatch.setattr(
+        "lingomux.media.verify.packet_timing_fingerprints",
+        timing_by_path,
+    )
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+        hash_media=True,
+    )
+
+    codes = {issue.code for issue in result.issues}
+    assert "packet-timing" in codes
+    assert "stream-hash" not in codes
 
 
 def test_verification_accepts_stream_timing_within_tolerance(
@@ -599,3 +653,105 @@ def test_stream_hashes_rejects_malformed_output(monkeypatch: MonkeyPatch) -> Non
 
     with pytest.raises(ExternalToolError, match="malformed stream hash"):
         stream_hashes(Path("source.mkv"), (0,))
+
+
+def test_packet_timing_fingerprints_normalize_uniform_offsets(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    outputs = {
+        "source.mkv": (
+            b"stream_index=0|pts_time=0.000000|dts_time=-0.040000|duration_time=0.040000\n"
+            b"stream_index=0|pts_time=0.040000|dts_time=0.000000|duration_time=0.040000\n"
+        ),
+        "output.mkv": (
+            b"stream_index=4|pts_time=0.023000|dts_time=-0.017000|duration_time=0.040000\n"
+            b"stream_index=4|pts_time=0.063000|dts_time=0.023000|duration_time=0.040000\n"
+        ),
+    }
+
+    def fake_stream(
+        args: Sequence[str | Path],
+        consume: Callable[[bytes], None],
+        *,
+        timeout: float | None = None,
+    ) -> None:
+        assert timeout == PACKET_FINGERPRINT_TIMEOUT_SECONDS
+        content = outputs[Path(args[-1]).name]
+        consume(content[:17])
+        consume(content[17:])
+
+    monkeypatch.setattr(
+        "lingomux.media.verify.run_command_streaming_stdout",
+        fake_stream,
+    )
+
+    source = packet_timing_fingerprints(Path("source.mkv"), (0,))
+    output = packet_timing_fingerprints(Path("output.mkv"), (4,))
+
+    assert source == output
+
+
+def test_packet_timing_fingerprints_include_packet_duration(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    current_output = b""
+
+    def fake_stream(
+        _args: Sequence[str | Path],
+        consume: Callable[[bytes], None],
+        *,
+        timeout: float | None = None,
+    ) -> None:
+        assert timeout == PACKET_FINGERPRINT_TIMEOUT_SECONDS
+        consume(current_output)
+
+    monkeypatch.setattr(
+        "lingomux.media.verify.run_command_streaming_stdout",
+        fake_stream,
+    )
+    prefix = b"stream_index=0|pts_time=0.000000|dts_time=0.000000|duration_time="
+    current_output = prefix + b"0.040000\n"
+    original = packet_timing_fingerprints(Path("source.mkv"), (0,))
+    current_output = prefix + b"0.050000\n"
+    changed = packet_timing_fingerprints(Path("source.mkv"), (0,))
+
+    assert original != changed
+
+
+def test_packet_timing_fingerprints_reject_missing_stream(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    def fake_stream(
+        _args: Sequence[str | Path],
+        _consume: object,
+        *,
+        timeout: float | None = None,
+    ) -> None:
+        assert timeout == PACKET_FINGERPRINT_TIMEOUT_SECONDS
+
+    monkeypatch.setattr(
+        "lingomux.media.verify.run_command_streaming_stdout",
+        fake_stream,
+    )
+
+    with pytest.raises(ExternalToolError, match="no packet timing for streams 2"):
+        packet_timing_fingerprints(Path("source.mkv"), (2,))
+
+
+def test_packet_timing_fingerprints_bound_line_buffer(monkeypatch: MonkeyPatch) -> None:
+    def fake_stream(
+        _args: Sequence[str | Path],
+        consume: Callable[[bytes], None],
+        *,
+        timeout: float | None = None,
+    ) -> None:
+        assert timeout == PACKET_FINGERPRINT_TIMEOUT_SECONDS
+        consume(b"x" * 4_097)
+
+    monkeypatch.setattr(
+        "lingomux.media.verify.run_command_streaming_stdout",
+        fake_stream,
+    )
+
+    with pytest.raises(ExternalToolError, match="oversized packet timing line"):
+        packet_timing_fingerprints(Path("source.mkv"), (0,))

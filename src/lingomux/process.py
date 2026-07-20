@@ -3,7 +3,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from io import BufferedReader
 from pathlib import Path
@@ -19,6 +19,12 @@ READ_CHUNK_BYTES = 64 * 1024
 class CommandResult:
     args: tuple[str, ...]
     stdout: str
+    stderr: str
+
+
+@dataclass(frozen=True, slots=True)
+class StreamingCommandResult:
+    args: tuple[str, ...]
     stderr: str
 
 
@@ -103,6 +109,85 @@ def run_command(
     return CommandResult(args=command, stdout=stdout_text, stderr=stderr_text)
 
 
+def run_command_streaming_stdout(
+    args: Sequence[str | Path],
+    consume_stdout: Callable[[bytes], None],
+    *,
+    timeout: float | None = None,
+) -> StreamingCommandResult:
+    command = tuple(str(item) for item in args)
+    try:
+        process = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            shell=False,
+        )
+    except FileNotFoundError as error:
+        raise ExternalToolError(f"Required command was not found: {command[0]}") from error
+    except OSError as error:
+        raise ExternalToolError(f"Cannot start command {command[0]}: {error}") from error
+
+    if process.stdout is None or process.stderr is None:
+        _stop_process(process)
+        raise ExternalToolError(f"Cannot capture command output: {command[0]}")
+
+    stderr = bytearray()
+    oversized_streams: list[str] = []
+    read_errors: list[OSError] = []
+    consumer_errors: list[Exception] = []
+    state_lock = threading.Lock()
+    readers = (
+        threading.Thread(
+            target=_consume_stream,
+            args=(process, process.stdout, consume_stdout, consumer_errors),
+            kwargs={"state_lock": state_lock},
+            daemon=True,
+        ),
+        threading.Thread(
+            target=_read_stream,
+            args=(process, process.stderr, stderr, "stderr", oversized_streams, read_errors),
+            kwargs={"state_lock": state_lock},
+            daemon=True,
+        ),
+    )
+    for reader in readers:
+        reader.start()
+
+    try:
+        return_code = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        _stop_process(process)
+        process.wait()
+        for reader in readers:
+            reader.join()
+        raise ExternalToolError(
+            f"Command timed out after {timeout:g} seconds: {command[0]}"
+        ) from error
+    for reader in readers:
+        reader.join()
+
+    if oversized_streams:
+        raise ExternalToolError(
+            f"{command[0]} exceeded the {MAXIMUM_CAPTURE_BYTES} byte capture limit on stderr"
+        )
+    if consumer_errors:
+        error = consumer_errors[0]
+        if isinstance(error, ExternalToolError):
+            raise error
+        raise ExternalToolError(f"Cannot process command output: {command[0]}") from error
+    if read_errors:
+        raise ExternalToolError(f"Cannot read command output: {command[0]}") from read_errors[0]
+
+    stderr_text = _decode_output(stderr)
+    if return_code != 0:
+        detail = stderr_text.strip() or "no error output"
+        detail = sanitize_external_text(detail, limit=MAXIMUM_ERROR_OUTPUT)
+        raise ExternalToolError(f"{command[0]} exited with code {return_code}: {detail}")
+
+    return StreamingCommandResult(args=command, stderr=stderr_text)
+
+
 def _read_stream(
     process: subprocess.Popen[bytes],
     stream: BufferedReader,
@@ -126,6 +211,25 @@ def _read_stream(
     except OSError as error:
         with state_lock:
             read_errors.append(error)
+        _stop_process(process)
+    finally:
+        stream.close()
+
+
+def _consume_stream(
+    process: subprocess.Popen[bytes],
+    stream: BufferedReader,
+    consumer: Callable[[bytes], None],
+    consumer_errors: list[Exception],
+    *,
+    state_lock: threading.Lock,
+) -> None:
+    try:
+        while chunk := stream.read(READ_CHUNK_BYTES):
+            consumer(chunk)
+    except Exception as error:
+        with state_lock:
+            consumer_errors.append(error)
         _stop_process(process)
     finally:
         stream.close()

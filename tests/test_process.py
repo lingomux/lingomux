@@ -6,7 +6,7 @@ import pytest
 from pytest import MonkeyPatch
 
 from lingomux.errors import ExternalToolError
-from lingomux.process import run_command
+from lingomux.process import run_command, run_command_streaming_stdout
 
 
 def test_run_command_captures_output() -> None:
@@ -101,3 +101,26 @@ def test_run_command_reports_a_timeout() -> None:
         run_command((sys.executable, "-c", "import time; time.sleep(5)"), timeout=0.05)
 
     assert isinstance(caught.value.__cause__, subprocess.TimeoutExpired)
+
+
+def test_streaming_stdout_does_not_retain_the_capture(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setattr("lingomux.process.MAXIMUM_CAPTURE_BYTES", 128)
+    byte_counts: list[int] = []
+
+    run_command_streaming_stdout(
+        (sys.executable, "-c", "import sys; sys.stdout.write('x' * 4096)"),
+        lambda chunk: byte_counts.append(len(chunk)),
+    )
+
+    assert sum(byte_counts) == 4096
+
+
+def test_streaming_stdout_propagates_a_consumer_error() -> None:
+    def reject_output(_chunk: bytes) -> None:
+        raise ExternalToolError("invalid streamed output")
+
+    with pytest.raises(ExternalToolError, match="invalid streamed output"):
+        run_command_streaming_stdout(
+            (sys.executable, "-c", "print('output')"),
+            reject_output,
+        )

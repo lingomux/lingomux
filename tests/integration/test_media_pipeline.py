@@ -425,6 +425,60 @@ def test_verification_rejects_shifted_original_streams(
     assert report.media_hashes_checked == 2
 
 
+def test_verification_rejects_retimed_packets(
+    sample_media: Path,
+    tmp_path: Path,
+) -> None:
+    persian = tmp_path / "persian.srt"
+    persian.write_text(
+        "1\n00:00:00,100 --> 00:00:01,500\n\u0622\u0632\u0645\u0627\u06cc\u0634.\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "retimed-original-streams.mkv"
+    subprocess.run(
+        (
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-v",
+            "error",
+            "-itsscale",
+            "1.1",
+            "-i",
+            str(sample_media),
+            "-i",
+            str(persian),
+            "-map",
+            "0",
+            "-map",
+            "1:0",
+            "-c",
+            "copy",
+            "-metadata:s:s:1",
+            "language=fa",
+            "-metadata:s:s:1",
+            "title=Persian",
+            "-disposition:s:1",
+            "0",
+            str(output),
+        ),
+        check=True,
+    )
+
+    report = verify_muxed_media(
+        sample_media,
+        output,
+        language="fa",
+        title="Persian",
+        hash_media=True,
+    )
+
+    codes = {issue.code for issue in report.issues}
+    assert "packet-timing" in codes
+    assert "stream-hash" not in codes
+    assert report.media_hashes_checked == 2
+
+
 def test_plan_blocks_mp4_mov_text_packaging(sample_media: Path, tmp_path: Path) -> None:
     source = tmp_path / "source.mp4"
     subprocess.run(
