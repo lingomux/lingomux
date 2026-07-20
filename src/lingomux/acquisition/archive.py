@@ -7,7 +7,14 @@ from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_serializer
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_serializer,
+    model_validator,
+)
 
 from lingomux.errors import InvalidInputError
 from lingomux.paths import (
@@ -62,6 +69,19 @@ class ArchiveInspection(BaseModel):
     def serialize_entries(self, value: Sequence[ArchiveEntry]) -> list[ArchiveEntry]:
         return list(value)
 
+    @model_validator(mode="after")
+    def validate_evidence(self) -> ArchiveInspection:
+        if not self.entries:
+            raise ValueError("archive inspection must contain at least one entry")
+        if self.archive_size_bytes != self.archive_identity.size:
+            raise ValueError("archive inspection size must match its file identity")
+        if self.total_uncompressed_bytes != sum(entry.size_bytes for entry in self.entries):
+            raise ValueError("archive inspection total must match its entries")
+        paths = [entry.path.casefold() for entry in self.entries]
+        if len(paths) != len(set(paths)):
+            raise ValueError("archive inspection entry paths must be unique")
+        return self
+
 
 class ExtractedArchiveEntry(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -96,6 +116,17 @@ class ArchiveExtractionResult(BaseModel):
         value: Sequence[ExtractedArchiveEntry],
     ) -> list[ExtractedArchiveEntry]:
         return list(value)
+
+    @model_validator(mode="after")
+    def validate_result(self) -> ArchiveExtractionResult:
+        if not self.entries:
+            raise ValueError("archive extraction result must contain at least one entry")
+        if self.total_bytes != sum(entry.size_bytes for entry in self.entries):
+            raise ValueError("archive extraction total must match its entries")
+        output_paths = [entry.output_path.casefold() for entry in self.entries]
+        if len(output_paths) != len(set(output_paths)):
+            raise ValueError("archive extraction output paths must be unique")
+        return self
 
 
 def inspect_subtitle_archive(

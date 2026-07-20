@@ -362,3 +362,33 @@ def test_extraction_rolls_back_overwrite_after_late_failure(
     assert second.read_text(encoding="utf-8") == "Old two"
     assert not list(output_directory.rglob(".*.lingomux.tmp.*"))
     assert not list(output_directory.rglob(".*.lingomux.backup.*"))
+
+
+def test_archive_inspection_rejects_inconsistent_evidence(tmp_path: Path) -> None:
+    path = write_zip(tmp_path / "subtitles.zip", {"episode.srt": "Subtitle"})
+    inspection = inspect_subtitle_archive(path)
+    document = inspection.model_dump()
+
+    document["total_uncompressed_bytes"] = inspection.total_uncompressed_bytes + 1
+    with pytest.raises(ValidationError, match="total must match"):
+        ArchiveInspection.model_validate(document)
+
+    document = inspection.model_dump()
+    document["entries"] = []
+    document["total_uncompressed_bytes"] = 0
+    with pytest.raises(ValidationError, match="at least one entry"):
+        ArchiveInspection.model_validate(document)
+
+
+def test_archive_extraction_result_rejects_inconsistent_entries(tmp_path: Path) -> None:
+    path = write_zip(tmp_path / "subtitles.zip", {"episode.srt": "Subtitle"})
+    inspection = inspect_subtitle_archive(path)
+    result = extract_inspected_subtitle_archive(
+        inspection,
+        output_directory=tmp_path / "output",
+    )
+    document = result.model_dump()
+    document["total_bytes"] = result.total_bytes + 1
+
+    with pytest.raises(ValidationError, match="total must match"):
+        type(result).model_validate(document)
