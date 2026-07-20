@@ -23,6 +23,7 @@ classifiers = [
   "Topic :: Multimedia :: Video",
 ]
 dependencies = [
+  "jsonschema>=4.23,<5",
   "pydantic>=2.10,<3",
   "regex>=2024.11.6",
   "typer>=0.15,<1",
@@ -38,7 +39,6 @@ Issues = "https://github.com/lingomux/lingomux/issues"
 
 [dependency-groups]
 dev = [
-  "jsonschema>=4.23,<5",
   "pyright>=1.1.390,<2",
   "pytest>=8.3,<10",
   "pytest-cov>=6,<8",
