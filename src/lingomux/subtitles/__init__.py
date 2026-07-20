@@ -4,6 +4,13 @@ from lingomux.subtitles.models import SubtitleCue, TimedDocument
 from lingomux.subtitles.quality import LintProfile, LintReport, Severity, lint_document
 from lingomux.subtitles.srt import SrtParseLimits, parse_srt, read_srt, render_srt, write_srt
 from lingomux.subtitles.subtype import SubtitleSubtype, infer_subtitle_subtype
+from lingomux.subtitles.webvtt import (
+    WebVttParseLimits,
+    parse_webvtt,
+    read_webvtt,
+    render_webvtt,
+    write_webvtt,
+)
 
 __all__ = [
     "SubtitleCue",
@@ -14,13 +21,18 @@ __all__ = [
     "LintReport",
     "Severity",
     "SrtParseLimits",
+    "WebVttParseLimits",
     "infer_subtitle_subtype",
     "lint_document",
     "parse_srt",
+    "parse_webvtt",
     "read_srt",
     "read_subtitle",
+    "read_webvtt",
     "render_srt",
+    "render_webvtt",
     "render_ass",
     "write_ass",
     "write_srt",
+    "write_webvtt",
 ]

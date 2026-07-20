@@ -6,7 +6,7 @@ from pytest import MonkeyPatch
 
 from lingomux.errors import SubtitleParseError
 from lingomux.process import CommandResult
-from lingomux.subtitles import read_subtitle
+from lingomux.subtitles import TimedDocument, read_subtitle
 
 
 def test_read_subtitle_converts_ass_with_ffmpeg(
@@ -52,6 +52,27 @@ def test_read_subtitle_reads_srt_without_ffmpeg(tmp_path: Path) -> None:
     assert document.cues[0].text == "Direct text."
 
 
+def test_read_subtitle_reads_webvtt_without_ffmpeg(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    subtitle = tmp_path / "source.vtt"
+    subtitle.write_text(
+        "WEBVTT\n\n00:00.000 --> 00:01.000\nDirect text.\n",
+        encoding="utf-8",
+    )
+
+    def fail_run(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("FFmpeg should not read WebVTT")
+
+    monkeypatch.setattr("lingomux.subtitles.io.run_command", fail_run)
+
+    document = read_subtitle(subtitle, language="en")
+
+    assert isinstance(document, TimedDocument)
+    assert document.cues[0].text == "Direct text."
+
+
 def test_read_subtitle_rejects_an_unknown_format(tmp_path: Path) -> None:
     subtitle = tmp_path / "source.txt"
     subtitle.write_text("Text", encoding="utf-8")
@@ -69,8 +90,8 @@ def test_read_subtitle_enforces_the_conversion_size_limit(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
 ) -> None:
-    subtitle = tmp_path / "source.vtt"
-    subtitle.write_text("WEBVTT\n", encoding="utf-8")
+    subtitle = tmp_path / "source.ass"
+    subtitle.write_text("[Script Info]\n", encoding="utf-8")
     monkeypatch.setattr("lingomux.subtitles.io.MAXIMUM_SRT_BYTES", 1)
 
     with pytest.raises(SubtitleParseError, match="input limit"):

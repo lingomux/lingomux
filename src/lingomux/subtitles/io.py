@@ -6,14 +6,17 @@ from lingomux.errors import SubtitleParseError
 from lingomux.process import run_command
 from lingomux.subtitles.models import TimedDocument
 from lingomux.subtitles.srt import MAXIMUM_SRT_BYTES, parse_srt, read_srt
+from lingomux.subtitles.webvtt import read_webvtt
 
-CONVERTIBLE_SUBTITLE_SUFFIXES = frozenset({".ass", ".ssa", ".vtt"})
+CONVERTIBLE_SUBTITLE_SUFFIXES = frozenset({".ass", ".ssa"})
 
 
 def read_subtitle(path: Path, *, language: str = "und") -> TimedDocument:
     suffix = path.suffix.lower()
     if suffix == ".srt":
         return read_srt(path, language=language)
+    if suffix == ".vtt":
+        return read_webvtt(path, language=language)
     if suffix not in CONVERTIBLE_SUBTITLE_SUFFIXES:
         raise SubtitleParseError("Subtitle input must use .srt, .ass, .ssa, or .vtt")
     try:
