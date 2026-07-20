@@ -24,7 +24,10 @@ def prepare_output(
         raise InvalidInputError(f"Output path is not a regular file: {target}")
     if target.exists() and not overwrite:
         raise InvalidInputError(f"Output already exists: {target}")
-    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise InvalidInputError(f"Cannot create output directory: {target.parent}") from error
     return target
 
 

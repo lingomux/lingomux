@@ -16,6 +16,14 @@ def test_prepare_output_rejects_an_existing_directory(tmp_path: Path) -> None:
         prepare_output(target, overwrite=True, suffix=".srt")
 
 
+def test_prepare_output_wraps_parent_creation_errors(tmp_path: Path) -> None:
+    parent = tmp_path / "not-a-directory"
+    parent.write_text("file", encoding="utf-8")
+
+    with pytest.raises(InvalidInputError, match="Cannot create output directory"):
+        prepare_output(parent / "output.srt", suffix=".srt")
+
+
 def test_promote_outputs_commits_every_staged_file(tmp_path: Path) -> None:
     staged_one = tmp_path / "staged-one.txt"
     staged_two = tmp_path / "staged-two.txt"
