@@ -1,3 +1,4 @@
+import random
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,7 @@ from pytest import MonkeyPatch
 from lingomux.errors import SubtitleParseError
 from lingomux.paths import promote_outputs
 from lingomux.subtitles import (
+    SrtParseLimits,
     SubtitleCue,
     TimedDocument,
     parse_srt,
@@ -158,6 +160,87 @@ def test_read_srt_rejects_an_oversized_file(tmp_path: Path) -> None:
 
     with pytest.raises(SubtitleParseError, match="20 MB input limit"):
         read_srt(subtitle)
+
+
+def test_parse_srt_enforces_the_input_character_boundary() -> None:
+    parse_srt(SAMPLE, limits=SrtParseLimits(maximum_input_characters=len(SAMPLE)))
+
+    with pytest.raises(SubtitleParseError) as error:
+        parse_srt(SAMPLE, limits=SrtParseLimits(maximum_input_characters=len(SAMPLE) - 1))
+    assert str(error.value) == (f"Subtitle exceeds the {len(SAMPLE) - 1} character input limit")
+
+
+def test_parse_srt_enforces_the_cue_count_boundary() -> None:
+    document = parse_srt(SAMPLE, limits=SrtParseLimits(maximum_cues=2))
+
+    assert len(document.cues) == 2
+    with pytest.raises(SubtitleParseError) as error:
+        parse_srt(SAMPLE, limits=SrtParseLimits(maximum_cues=1))
+    assert str(error.value) == "Subtitle exceeds the 1 cue limit"
+
+
+def test_parse_srt_enforces_the_cue_text_boundary() -> None:
+    content = "1\n00:00:00,000 --> 00:00:01,000\nFirst line\nSecond line\n"
+    text_length = len("First line\nSecond line")
+    parse_srt(content, limits=SrtParseLimits(maximum_cue_text_characters=text_length))
+
+    with pytest.raises(SubtitleParseError) as error:
+        parse_srt(
+            content,
+            limits=SrtParseLimits(maximum_cue_text_characters=text_length - 1),
+        )
+    assert str(error.value) == f"Cue 1 exceeds the {text_length - 1} character text limit"
+
+
+def test_parse_srt_enforces_the_line_length_boundary() -> None:
+    text = "x" * 40
+    content = f"1\n00:00:00,000 --> 00:00:01,000\n{text}\n"
+    parse_srt(content, limits=SrtParseLimits(maximum_line_characters=40))
+
+    with pytest.raises(SubtitleParseError) as error:
+        parse_srt(content, limits=SrtParseLimits(maximum_line_characters=39))
+    assert str(error.value) == "Subtitle line 3 exceeds the 39 character line limit"
+
+
+def test_parse_srt_checks_line_length_before_trimming() -> None:
+    content = " " * 41
+
+    with pytest.raises(SubtitleParseError) as error:
+        parse_srt(content, limits=SrtParseLimits(maximum_line_characters=40))
+    assert str(error.value) == "Subtitle line 1 exceeds the 40 character line limit"
+
+
+def test_read_srt_accepts_custom_parse_limits(tmp_path: Path) -> None:
+    subtitle = tmp_path / "sample.srt"
+    subtitle.write_text(SAMPLE, encoding="utf-8")
+
+    with pytest.raises(SubtitleParseError, match="1 cue limit"):
+        read_srt(subtitle, limits=SrtParseLimits(maximum_cues=1))
+
+
+def test_parse_srt_rejects_nonpositive_limits() -> None:
+    with pytest.raises(ValueError, match="limits must be positive"):
+        SrtParseLimits(maximum_cues=0)
+
+
+def test_seeded_random_invalid_timestamps_remain_bounded() -> None:
+    generator = random.Random(20_260_720)
+    limits = SrtParseLimits(
+        maximum_input_characters=512,
+        maximum_cues=4,
+        maximum_cue_text_characters=128,
+        maximum_line_characters=128,
+    )
+    for cue_number in range(64):
+        invalid_minute = generator.randint(60, 99)
+        invalid_second = generator.randint(60, 99)
+        text = "".join(generator.choice("abc XYZ 012") for _ in range(32)).strip() or "Text"
+        content = (
+            f"{cue_number}\n00:{invalid_minute:02d}:00,000 --> "
+            f"00:00:{invalid_second:02d},500\n{text}\n"
+        )
+        with pytest.raises(SubtitleParseError, match="Invalid SRT timestamp"):
+            parse_srt(content, limits=limits)
 
 
 def test_parse_srt_accepts_spaces_on_blank_separator_lines() -> None:

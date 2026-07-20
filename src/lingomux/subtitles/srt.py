@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -17,9 +19,33 @@ TIMESTAMP = re.compile(
     r"^(?P<hours>\d{1,3}):(?P<minutes>\d{2}):(?P<seconds>\d{2})[,.](?P<millis>\d{3})$"
 )
 MAXIMUM_SRT_BYTES = 20_000_000
+BLOCK_SEPARATOR = re.compile(r"\n(?:[^\S\n]*\n)+")
 
 
-def read_srt(path: Path, *, language: str = "und") -> TimedDocument:
+@dataclass(frozen=True, slots=True)
+class SrtParseLimits:
+    maximum_input_characters: int = 20_000_000
+    maximum_cues: int = 100_000
+    maximum_cue_text_characters: int = 100_000
+    maximum_line_characters: int = 10_000
+
+    def __post_init__(self) -> None:
+        values = (
+            self.maximum_input_characters,
+            self.maximum_cues,
+            self.maximum_cue_text_characters,
+            self.maximum_line_characters,
+        )
+        if any(value < 1 for value in values):
+            raise ValueError("SRT parse limits must be positive")
+
+
+def read_srt(
+    path: Path,
+    *,
+    language: str = "und",
+    limits: SrtParseLimits | None = None,
+) -> TimedDocument:
     try:
         with path.open("rb") as source:
             raw_content = source.read(MAXIMUM_SRT_BYTES + 1)
@@ -32,16 +58,30 @@ def read_srt(path: Path, *, language: str = "und") -> TimedDocument:
         raise SubtitleParseError(f"Subtitle is not valid UTF-8: {path}") from error
     except OSError as error:
         raise SubtitleParseError(f"Cannot read subtitle: {path}") from error
-    return parse_srt(content, language=language)
+    return parse_srt(content, language=language, limits=limits)
 
 
-def parse_srt(content: str, *, language: str = "und") -> TimedDocument:
-    normalized = content.replace("\r\n", "\n").replace("\r", "\n").strip()
+def parse_srt(
+    content: str,
+    *,
+    language: str = "und",
+    limits: SrtParseLimits | None = None,
+) -> TimedDocument:
+    rules = limits or SrtParseLimits()
+    if len(content) > rules.maximum_input_characters:
+        raise SubtitleParseError(
+            f"Subtitle exceeds the {rules.maximum_input_characters} character input limit"
+        )
+    normalized = content.replace("\r\n", "\n").replace("\r", "\n")
+    _validate_line_lengths(normalized, rules.maximum_line_characters)
+    normalized = normalized.strip()
     if not normalized:
         return TimedDocument(language=language)
 
     cues: list[SubtitleCue] = []
-    for position, block in enumerate(re.split(r"\n(?:[^\S\n]*\n)+", normalized), start=1):
+    for position, block in enumerate(_cue_blocks(normalized), start=1):
+        if position > rules.maximum_cues:
+            raise SubtitleParseError(f"Subtitle exceeds the {rules.maximum_cues} cue limit")
         lines = block.splitlines()
         if len(lines) < 3:
             raise SubtitleParseError(f"Cue block {position} has fewer than three lines")
@@ -51,7 +91,13 @@ def parse_srt(content: str, *, language: str = "und") -> TimedDocument:
         match = TIMING_LINE.fullmatch(lines[1].strip())
         if match is None:
             raise SubtitleParseError(f"Cue {cue_id} has an invalid timing line")
-        text = "\n".join(lines[2:]).strip()
+        text_lines = lines[2:]
+        text_character_count = sum(len(line) for line in text_lines) + len(text_lines) - 1
+        if text_character_count > rules.maximum_cue_text_characters:
+            raise SubtitleParseError(
+                f"Cue {cue_id} exceeds the {rules.maximum_cue_text_characters} character text limit"
+            )
+        text = "\n".join(text_lines).strip()
         if not text:
             raise SubtitleParseError(f"Cue {cue_id} has no text")
         try:
@@ -69,6 +115,31 @@ def parse_srt(content: str, *, language: str = "und") -> TimedDocument:
         return TimedDocument(language=language, cues=cues)
     except ValidationError as error:
         raise SubtitleParseError("Subtitle cue IDs must be unique") from error
+
+
+def _cue_blocks(content: str) -> Iterator[str]:
+    start = 0
+    for separator in BLOCK_SEPARATOR.finditer(content):
+        yield content[start : separator.start()]
+        start = separator.end()
+    yield content[start:]
+
+
+def _validate_line_lengths(content: str, maximum_characters: int) -> None:
+    line_number = 1
+    line_start = 0
+    while True:
+        line_end = content.find("\n", line_start)
+        if line_end == -1:
+            line_end = len(content)
+        if line_end - line_start > maximum_characters:
+            raise SubtitleParseError(
+                f"Subtitle line {line_number} exceeds the {maximum_characters} character line limit"
+            )
+        if line_end == len(content):
+            return
+        line_number += 1
+        line_start = line_end + 1
 
 
 def render_srt(document: TimedDocument) -> str:
