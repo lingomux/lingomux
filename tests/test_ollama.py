@@ -80,7 +80,10 @@ def test_post_json_wraps_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize(
     "error",
-    [ConnectionResetError("reset"), http.client.RemoteDisconnected("closed")],
+    [
+        ConnectionResetError("private response data"),
+        http.client.RemoteDisconnected("private response data"),
+    ],
 )
 def test_post_json_wraps_interrupted_connections(
     error: OSError | http.client.HTTPException,
@@ -91,5 +94,46 @@ def test_post_json_wraps_interrupted_connections(
 
     monkeypatch.setattr("urllib.request.urlopen", interrupt)
 
-    with pytest.raises(ExternalToolError, match="connection failed at http://localhost:11434"):
+    with pytest.raises(
+        ExternalToolError, match="connection failed at http://localhost:11434"
+    ) as caught:
         post_json("http://localhost:11434/api/chat", {}, 2.0)
+
+    assert caught.value.__cause__ is error
+    assert "private response data" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        OSError("private response data"),
+        ConnectionResetError("private response data"),
+        http.client.RemoteDisconnected("private response data"),
+    ],
+)
+def test_post_json_wraps_response_read_failures(
+    error: OSError | http.client.HTTPException,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class InterruptedResponse:
+        def __enter__(self) -> "InterruptedResponse":
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def read(self, _limit: int) -> bytes:
+            raise error
+
+    def open_response(*_args: object, **_kwargs: object) -> InterruptedResponse:
+        return InterruptedResponse()
+
+    monkeypatch.setattr("urllib.request.urlopen", open_response)
+
+    with pytest.raises(
+        ExternalToolError, match="connection failed at http://localhost:11434"
+    ) as caught:
+        post_json("http://localhost:11434/api/chat", {}, 2.0)
+
+    assert caught.value.__cause__ is error
+    assert "private response data" not in str(caught.value)
