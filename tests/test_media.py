@@ -74,6 +74,21 @@ def test_parse_probe_document_ignores_non_finite_numbers() -> None:
     assert report.chapters[0].end_seconds == 0.0
 
 
+def test_parse_probe_document_ignores_invalid_integers() -> None:
+    report = parse_probe_document(
+        Path("sample.mkv"),
+        {
+            "format": {"size": float("inf"), "bit_rate": 1.5},
+            "streams": [{"index": float("inf"), "bit_rate": 2.5}],
+        },
+    )
+
+    assert report.size_bytes is None
+    assert report.bit_rate is None
+    assert report.streams[0].index == 0
+    assert report.streams[0].bit_rate is None
+
+
 def test_mux_rejects_a_second_default_subtitle(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,

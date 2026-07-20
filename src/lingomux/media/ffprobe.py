@@ -136,9 +136,11 @@ def _float(value: object) -> float | None:
 def _int(value: object) -> int | None:
     if not isinstance(value, str | int | float):
         return None
+    if isinstance(value, float) and (not math.isfinite(value) or not value.is_integer()):
+        return None
     try:
         return int(value)
-    except ValueError:
+    except (OverflowError, ValueError):
         return None
 
 
