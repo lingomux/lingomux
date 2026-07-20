@@ -1,0 +1,78 @@
+name: Translation quality report
+description: Report a repeatable meaning, terminology, register, or subtitle-fitting problem.
+title: "Translation: "
+labels:
+  - translation-quality
+body:
+  - type: input
+    id: languages
+    attributes:
+      label: Language pair
+      placeholder: en to fa
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Provider and model
+      placeholder: ollama, model-name
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: LingoMux version or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Problem category
+      options:
+        - Meaning changed
+        - Idiom translated literally
+        - Name or number changed
+        - Glossary term missed
+        - Register or tone changed
+        - Text too long for the cue
+        - Segmentation or line break problem
+        - RTL or mixed-script display
+        - Repeated or missing output
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Safe minimal example
+      description: Use invented, public-domain, or redistributable text. Include cue timing and nearby context only when needed.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual translation
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected translation or decision
+      description: Explain the intended meaning, register, terminology, or cue fit.
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Relevant settings
+      description: Include register, glossary entries, batch limits, profile, and command options. Remove private values.
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Data confirmation
+      options:
+        - label: I have the right to share this example in a public issue.
+          required: true
+        - label: I removed secrets, personal data, and unrelated dialogue.
+          required: true
