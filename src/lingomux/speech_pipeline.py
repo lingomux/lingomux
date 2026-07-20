@@ -163,6 +163,13 @@ def run_speech_subtitle_pipeline(
                 raise InvalidInputError(
                     f"Source transcription has {source_lint.error_count} blocking lint errors"
                 )
+            _emit_stage(
+                progress_callback,
+                active_stage,
+                ProgressState.PROGRESS,
+                current=len(source_document.cues),
+                total=len(source_document.cues),
+            )
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
             active_stage = PipelineStage.TRANSLATE
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
@@ -177,6 +184,13 @@ def run_speech_subtitle_pipeline(
                 raise InvalidInputError(
                     f"Translation integrity failed: {translation_report.error_summary()}"
                 )
+            _emit_stage(
+                progress_callback,
+                active_stage,
+                ProgressState.PROGRESS,
+                current=len(translated.cues),
+                total=len(source_document.cues),
+            )
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
             active_stage = PipelineStage.LINT
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
@@ -307,6 +321,8 @@ def _emit_stage(
     callback: ProgressCallback | None,
     stage: PipelineStage,
     state: ProgressState,
+    current: int | None = None,
+    total: int | None = None,
 ) -> None:
     messages = {
         PipelineStage.INSPECT: "Inspect source media",
@@ -317,4 +333,11 @@ def _emit_stage(
         PipelineStage.VERIFY: "Verify muxed media",
         PipelineStage.PUBLISH: "Publish output artifacts",
     }
-    emit_progress(callback, stage=stage, state=state, message=messages[stage])
+    emit_progress(
+        callback,
+        stage=stage,
+        state=state,
+        message=messages[stage],
+        current=current,
+        total=total,
+    )

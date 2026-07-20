@@ -188,8 +188,10 @@ def test_speech_pipeline_runs_stages_and_returns_typed_reports(
         (PipelineStage.INSPECT, ProgressState.STARTED),
         (PipelineStage.INSPECT, ProgressState.COMPLETED),
         (PipelineStage.TRANSCRIBE, ProgressState.STARTED),
+        (PipelineStage.TRANSCRIBE, ProgressState.PROGRESS),
         (PipelineStage.TRANSCRIBE, ProgressState.COMPLETED),
         (PipelineStage.TRANSLATE, ProgressState.STARTED),
+        (PipelineStage.TRANSLATE, ProgressState.PROGRESS),
         (PipelineStage.TRANSLATE, ProgressState.COMPLETED),
         (PipelineStage.LINT, ProgressState.STARTED),
         (PipelineStage.LINT, ProgressState.COMPLETED),
@@ -201,6 +203,8 @@ def test_speech_pipeline_runs_stages_and_returns_typed_reports(
         (PipelineStage.PUBLISH, ProgressState.COMPLETED),
     ]
     assert all(0 < len(event.message) <= 240 for event in progress_events)
+    unit_events = [event for event in progress_events if event.state is ProgressState.PROGRESS]
+    assert [(event.current, event.total) for event in unit_events] == [(1, 1), (1, 1)]
     assert (tmp_path / "result.mkv").read_bytes() == b"checked mux"
     assert "Spoken source." in (tmp_path / "source.en.srt").read_text(encoding="utf-8")
     assert "آزمایش." in (tmp_path / "result.fa.srt").read_text(encoding="utf-8")
