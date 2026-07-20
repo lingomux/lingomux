@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
@@ -12,9 +13,13 @@ from lingomux.media.verify import VerificationIssue, VerificationReport
 from lingomux.planning import PipelinePlan
 from lingomux.progress import PipelineStage, ProgressEvent, ProgressState
 from lingomux.speech_pipeline import SpeechPipelineResult, run_speech_subtitle_pipeline
+from lingomux.subtitles import LintReport, Severity, TimedDocument
+from lingomux.subtitles.quality import SubtitleIssue
 from lingomux.transcription import WhisperTranscriptionReport
 from lingomux.translation import (
     TranslationBatch,
+    TranslationIssue,
+    TranslationQualityReport,
     TranslationResult,
     TranslationSettings,
     TranslationText,
@@ -397,3 +402,86 @@ def test_speech_pipeline_rejects_incorrect_provider_model_metadata(
             whisper_model="tiny",
             settings=TranslationSettings(source_language="en", target_language="fa"),
         )
+
+
+def test_speech_pipeline_emits_aggregated_warning_events(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = tmp_path / "source.mkv"
+    source.write_bytes(b"source media")
+    install_successful_boundaries(monkeypatch, source, [])
+    events: list[ProgressEvent] = []
+    lint_reports = iter(
+        (
+            LintReport(
+                cue_count=1,
+                issues=[
+                    SubtitleIssue(
+                        severity=Severity.WARNING,
+                        code="source-review",
+                        message="Review source cue",
+                    )
+                ],
+            ),
+            LintReport(
+                cue_count=1,
+                issues=[
+                    SubtitleIssue(
+                        severity=Severity.WARNING,
+                        code="target-review",
+                        message="Review target cue",
+                    )
+                ],
+            ),
+        )
+    )
+
+    def next_lint(_document: TimedDocument) -> LintReport:
+        return next(lint_reports)
+
+    def warning_integrity(
+        _source: TimedDocument,
+        _target: TimedDocument,
+        *,
+        glossary: Mapping[str, str] | None = None,
+    ) -> TranslationQualityReport:
+        del glossary
+        return TranslationQualityReport(
+            cue_count=1,
+            issues=[
+                TranslationIssue(
+                    severity=Severity.WARNING,
+                    code="translation-review",
+                    message="Review translation",
+                )
+            ],
+        )
+
+    monkeypatch.setattr("lingomux.speech_pipeline.lint_document", next_lint)
+    monkeypatch.setattr(
+        "lingomux.speech_pipeline.check_translation_integrity",
+        warning_integrity,
+    )
+
+    run_speech_subtitle_pipeline(
+        source,
+        output=tmp_path / "result.mkv",
+        transcription_output=tmp_path / "source.en.srt",
+        subtitle_output=tmp_path / "result.fa.srt",
+        source_language="en",
+        target_language="fa",
+        title="Persian",
+        provider=PersianProvider(),
+        provider_model="translator-model",
+        whisper_model="tiny",
+        settings=TranslationSettings(source_language="en", target_language="fa"),
+        progress_callback=events.append,
+    )
+
+    warnings = [event for event in events if event.state is ProgressState.WARNING]
+    assert [(event.stage, event.message) for event in warnings] == [
+        (PipelineStage.TRANSCRIBE, "Source transcription checks reported 1 warning"),
+        (PipelineStage.TRANSLATE, "Translation checks reported 1 warning"),
+        (PipelineStage.LINT, "Translated subtitle checks reported 1 warning"),
+    ]
