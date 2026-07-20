@@ -126,7 +126,11 @@ def inspect_media(
 def _write_media_report(report: MediaReport) -> None:
     typer.echo(f"file       {report.path}")
     typer.echo(f"format     {report.format_long_name or report.format_name}")
-    duration = f"{report.duration_seconds:.3f} seconds" if report.duration_seconds else "unknown"
+    duration = (
+        f"{report.duration_seconds:.3f} seconds"
+        if report.duration_seconds is not None
+        else "unknown"
+    )
     typer.echo(f"duration   {duration}")
     typer.echo(f"streams    {len(report.streams)}")
     typer.echo()

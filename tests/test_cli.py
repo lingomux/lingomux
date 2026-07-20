@@ -7,6 +7,7 @@ from typer.testing import CliRunner
 
 from lingomux.cli import app
 from lingomux.doctor import ToolStatus
+from lingomux.media.models import MediaReport
 
 runner = CliRunner()
 
@@ -48,6 +49,27 @@ def test_doctor_fails_when_required_tool_is_missing(monkeypatch: MonkeyPatch) ->
 
     assert result.exit_code == 1
     assert "not found" in result.stdout
+
+
+def test_inspect_displays_zero_duration(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "empty.mkv"
+    media.write_bytes(b"media")
+    monkeypatch.setattr(
+        "lingomux.cli.probe_media",
+        lambda _path: MediaReport(
+            path=str(media),
+            format_name="matroska",
+            duration_seconds=0.0,
+        ),
+    )
+
+    result = runner.invoke(app, ["inspect", str(media)])
+
+    assert result.exit_code == 0
+    assert "duration   0.000 seconds" in result.stdout
 
 
 def test_lint_rejects_an_empty_subtitle(tmp_path: Path) -> None:
