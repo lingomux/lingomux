@@ -56,7 +56,7 @@ def test_segment_evidence_contains_timed_words() -> None:
                 text="Hello",
                 start_us=1_000_000,
                 end_us=1_400_000,
-                status="aligned",
+                status=WordTimingStatus.ALIGNED,
             ),
         ),
     )
@@ -76,7 +76,7 @@ def test_segment_evidence_rejects_words_outside_interval() -> None:
                     text="Hello",
                     start_us=900_000,
                     end_us=1_400_000,
-                    status="aligned",
+                    status=WordTimingStatus.ALIGNED,
                 ),
             ),
         )
