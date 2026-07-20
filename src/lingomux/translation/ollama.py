@@ -17,7 +17,7 @@ JsonObject = dict[str, object]
 Transport = Callable[[str, JsonObject, float], JsonObject]
 
 SYSTEM_PROMPT = """You translate film and television subtitles.
-Preserve meaning, intent, register, names, numbers, and recurring terms.
+Preserve meaning, intent, register, names, numbers, inline markup, and recurring terms.
 Use a natural target-language expression when word-for-word translation would sound wrong.
 Translate only the requested cues.
 Context cues are reference material and must not appear in the output.

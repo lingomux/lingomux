@@ -104,3 +104,21 @@ def test_accepts_grouped_and_ungrouped_integer_equivalence() -> None:
     )
 
     assert report.error_count == 0
+
+
+def test_blocks_omitted_inline_markup() -> None:
+    report = check_translation_integrity(
+        document("en", ["<i>Do not move.</i>"]),
+        document("fa", ["حرکت نکن."]),
+    )
+
+    assert "translation-markup-change" in {issue.code for issue in report.issues}
+
+
+def test_accepts_preserved_inline_markup() -> None:
+    report = check_translation_integrity(
+        document("en", ["<i>Do not move.</i> {\\an8}Now."]),
+        document("fa", ["<i>حرکت نکن.</i> {\\an8}حالا."]),
+    )
+
+    assert report.error_count == 0

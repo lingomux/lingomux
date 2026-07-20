@@ -12,6 +12,7 @@ from lingomux.subtitles import Severity, TimedDocument
 NUMBER_TOKEN = regex.compile(
     r"(?<!\p{N})[+\-−]?\p{Nd}(?:[\p{Nd}.,٫٬'\u00a0\u202f]*\p{Nd})?(?:\s*[%٪])?"
 )
+MARKUP_TOKEN = re.compile(r"<[^>\n]+>|\{[^}\n]+\}")
 
 
 class TranslationIssue(BaseModel):
@@ -103,6 +104,16 @@ def check_translation_integrity(
                     Severity.ERROR,
                     "translation-number-change",
                     "Translation changed or omitted a number",
+                    cue.id,
+                )
+            )
+
+        if MARKUP_TOKEN.findall(cue.text) != MARKUP_TOKEN.findall(translated.text):
+            issues.append(
+                _issue(
+                    Severity.ERROR,
+                    "translation-markup-change",
+                    "Translation changed or omitted inline subtitle markup",
                     cue.id,
                 )
             )
