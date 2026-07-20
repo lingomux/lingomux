@@ -12,6 +12,7 @@ from lingomux.subtitles import (
     render_srt,
     write_srt,
 )
+from lingomux.subtitles.srt import MAXIMUM_SRT_BYTES
 
 SAMPLE = """1
 00:00:01,000 --> 00:00:02,500
@@ -112,3 +113,12 @@ def test_render_rejects_timestamps_at_1000_hours() -> None:
 
     with pytest.raises(SubtitleParseError, match="1000 hours"):
         render_srt(document)
+
+
+def test_read_srt_rejects_an_oversized_file(tmp_path: Path) -> None:
+    subtitle = tmp_path / "oversized.srt"
+    with subtitle.open("wb") as output:
+        output.truncate(MAXIMUM_SRT_BYTES + 1)
+
+    with pytest.raises(SubtitleParseError, match="20 MB input limit"):
+        read_srt(subtitle)
