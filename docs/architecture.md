@@ -20,7 +20,7 @@ flowchart LR
     K --> L[Verify output]
 ```
 
-The transcription and source-alignment nodes are planned work. The other nodes have staged CLI commands.
+The transcription and audio-alignment nodes are planned work. The other nodes have staged CLI commands, and `run` executes the embedded text path.
 
 ## Core contracts
 
@@ -59,6 +59,12 @@ Muxing writes a temporary Matroska file next to the requested output. FFmpeg map
 - the expected stream count
 
 The `verify` command can also compare SHA-256 packet hashes for original video and audio streams and decode a requested sample duration.
+
+### Job manifest
+
+The embedded text pipeline writes a versioned JSON record after verification. It stores artifact paths, sizes, optional SHA-256 hashes, selected source stream, language tags, provider and model names, tool versions, lint counts, and verification results.
+
+The manifest excludes subtitle text, glossary contents, provider request bodies, endpoint URLs, and credentials. The glossary is represented by a canonical content hash. Saved stage state and interrupted-job resumption are planned separately.
 
 ## Trust boundaries
 

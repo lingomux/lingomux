@@ -15,6 +15,8 @@ Status: implemented and under test
 - stream inventory, metadata, packet hash, and decode verification
 - scene-batched Ollama translation with glossary input
 - reference-text alignment for offset and timing-rate correction
+- one-command embedded text pipeline
+- versioned provenance manifest with optional artifact hashes
 
 Exit gate: generated integration media passes on Windows and GitHub Actions across supported Python versions.
 
