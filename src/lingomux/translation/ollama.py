@@ -11,7 +11,7 @@ from typing import cast
 
 from pydantic import ValidationError
 
-from lingomux.errors import ExternalToolError, ProviderResponseError
+from lingomux.errors import ExternalToolError, ProviderResponseError, sanitize_external_text
 from lingomux.translation.contracts import TranslationBatch, TranslationResult
 
 JsonObject = dict[str, object]
@@ -117,7 +117,10 @@ def post_json(url: str, payload: JsonObject, timeout: float) -> JsonObject:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             raw_body = response.read(5_000_001)
     except urllib.error.HTTPError as error:
-        detail = error.read(501).decode("utf-8", errors="replace")[:500]
+        try:
+            detail = sanitize_external_text(error.read(501), limit=500)
+        except (OSError, http.client.HTTPException) as read_error:
+            raise ExternalToolError(f"Ollama returned HTTP {error.code}") from read_error
         raise ExternalToolError(f"Ollama returned HTTP {error.code}: {detail}") from error
     except urllib.error.URLError as error:
         raise ExternalToolError(

@@ -35,6 +35,25 @@ def test_run_command_truncates_large_error_output() -> None:
     assert len(str(captured.value)) < 2_200
 
 
+def test_run_command_sanitizes_nonzero_output() -> None:
+    with pytest.raises(ExternalToolError) as captured:
+        run_command(
+            (
+                sys.executable,
+                "-c",
+                (
+                    "import sys; sys.stderr.write('\\x1b[31mfailed\\x1b[0m\\rforged'); "
+                    "raise SystemExit(3)"
+                ),
+            )
+        )
+
+    message = str(captured.value)
+    assert "failed forged" in message
+    assert "\x1b" not in message
+    assert "\r" not in message
+
+
 def test_run_command_rejects_oversized_stdout(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr("lingomux.process.MAXIMUM_CAPTURE_BYTES", 128)
 

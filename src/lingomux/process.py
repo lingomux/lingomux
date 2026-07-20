@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from io import BufferedReader
 from pathlib import Path
 
-from lingomux.errors import ExternalToolError
+from lingomux.errors import ExternalToolError, sanitize_external_text
 
 MAXIMUM_ERROR_OUTPUT = 2_000
 MAXIMUM_CAPTURE_BYTES = 25_000_000
@@ -97,8 +97,7 @@ def run_command(
 
     if return_code != 0:
         detail = stderr_text.strip() or stdout_text.strip() or "no error output"
-        if len(detail) > MAXIMUM_ERROR_OUTPUT:
-            detail = f"{detail[:MAXIMUM_ERROR_OUTPUT]}... [truncated]"
+        detail = sanitize_external_text(detail, limit=MAXIMUM_ERROR_OUTPUT)
         raise ExternalToolError(f"{command[0]} exited with code {return_code}: {detail}")
 
     return CommandResult(args=command, stdout=stdout_text, stderr=stderr_text)

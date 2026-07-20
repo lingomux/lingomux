@@ -1,5 +1,8 @@
 import http.client
+import io
 import json
+import urllib.error
+from email.message import Message
 from typing import cast
 
 import pytest
@@ -76,6 +79,30 @@ def test_post_json_wraps_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(ExternalToolError, match="timed out after 2 seconds"):
         post_json("http://localhost:11434/api/chat", {}, 2.0)
+
+
+def test_post_json_sanitizes_http_error_body(monkeypatch: pytest.MonkeyPatch) -> None:
+    response_error = urllib.error.HTTPError(
+        "http://localhost:11434/api/chat",
+        500,
+        "fixture error",
+        Message(),
+        io.BytesIO(b"\x1b]0;forged title\x07ordinary\rforged"),
+    )
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise response_error
+
+    monkeypatch.setattr("urllib.request.urlopen", fail)
+
+    with pytest.raises(ExternalToolError) as caught:
+        post_json("http://localhost:11434/api/chat", {}, 2.0)
+
+    message = str(caught.value)
+    assert "ordinary forged" in message
+    assert "forged title" not in message
+    assert "\x1b" not in message
+    assert "\r" not in message
 
 
 @pytest.mark.parametrize(
