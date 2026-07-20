@@ -143,7 +143,7 @@ def glossary_sha256(glossary: Mapping[str, str]) -> str | None:
     if not glossary:
         return None
     content = json.dumps(
-        glossary,
+        dict(glossary),
         ensure_ascii=False,
         sort_keys=True,
         separators=(",", ":"),

@@ -1,4 +1,5 @@
 from pathlib import Path
+from types import MappingProxyType
 from typing import cast
 
 import pytest
@@ -25,6 +26,7 @@ def test_artifact_and_glossary_hashes(tmp_path: Path) -> None:
     assert record.size_bytes == 6
     assert record.sha256 == file_sha256(artifact)
     assert glossary_sha256({"Captain": "کاپیتان"}) is not None
+    assert glossary_sha256(MappingProxyType({"Captain": "kapitan"})) is not None
     assert glossary_sha256({}) is None
 
 
