@@ -7,7 +7,8 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from lingomux.errors import SubtitleParseError
+from lingomux.errors import InvalidInputError, SubtitleParseError
+from lingomux.paths import prepare_output
 from lingomux.subtitles.models import SubtitleCue, TimedDocument
 
 TIMING_LINE = re.compile(
@@ -79,11 +80,17 @@ def render_srt(document: TimedDocument) -> str:
     return "\n\n".join(blocks) + ("\n" if blocks else "")
 
 
-def write_srt(document: TimedDocument, path: Path, *, overwrite: bool = False) -> Path:
-    target = path.resolve()
-    if target.exists() and not overwrite:
-        raise SubtitleParseError(f"Output already exists: {target}")
-    target.parent.mkdir(parents=True, exist_ok=True)
+def write_srt(
+    document: TimedDocument,
+    path: Path,
+    *,
+    overwrite: bool = False,
+    inputs: tuple[Path, ...] = (),
+) -> Path:
+    try:
+        target = prepare_output(path, inputs=inputs, overwrite=overwrite, suffix=".srt")
+    except InvalidInputError as error:
+        raise SubtitleParseError(str(error)) from error
     temporary = target.with_name(f".{target.name}.lingomux.tmp.{uuid.uuid4().hex}")
     try:
         temporary.write_text(render_srt(document), encoding="utf-8", newline="\n")

@@ -1,6 +1,13 @@
 from lingomux.subtitles import SubtitleCue, TimedDocument, lint_document
 
 
+def test_empty_subtitle_is_a_blocking_error() -> None:
+    report = lint_document(TimedDocument(language="en"))
+
+    assert report.error_count == 1
+    assert report.issues[0].code == "empty-document"
+
+
 def test_report_overlap_and_reading_speed() -> None:
     document = TimedDocument(
         language="en",

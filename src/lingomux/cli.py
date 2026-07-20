@@ -17,6 +17,7 @@ from lingomux.media import (
     probe_media,
     verify_muxed_media,
 )
+from lingomux.paths import prepare_output
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
 from lingomux.subtitles import Severity, lint_document, read_srt, write_srt
@@ -349,6 +350,8 @@ def translate_subtitle(
         typer.echo("error: translation requires --allow-network", err=True)
         raise typer.Exit(code=1)
     try:
+        protected_inputs = (subtitle,) + ((glossary_file,) if glossary_file else ())
+        prepare_output(output, inputs=protected_inputs, overwrite=overwrite, suffix=".srt")
         glossary = read_glossary(glossary_file) if glossary_file else {}
         document = read_srt(subtitle, language=source_language)
         provider = OllamaProvider(
@@ -382,7 +385,12 @@ def translate_subtitle(
             raise LingoMuxError(
                 f"Translated subtitle has {lint_report.error_count} blocking lint errors"
             )
-        result = write_srt(translated, output, overwrite=overwrite)
+        result = write_srt(
+            translated,
+            output,
+            overwrite=overwrite,
+            inputs=protected_inputs,
+        )
     except (LingoMuxError, ValueError) as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
@@ -464,6 +472,12 @@ def sync_subtitle_to_reference(
 ) -> None:
     """Align an SRT file to a known-timed SRT using matching text cues."""
     try:
+        prepare_output(
+            output,
+            inputs=(reference, candidate),
+            overwrite=overwrite,
+            suffix=".srt",
+        )
         reference_document = read_srt(reference, language=language)
         candidate_document = read_srt(candidate, language=language)
         aligned, report = align_to_reference(
@@ -473,7 +487,12 @@ def sync_subtitle_to_reference(
             minimum_coverage=minimum_coverage,
             maximum_p95_residual_us=maximum_residual_ms * 1_000,
         )
-        result = write_srt(aligned, output, overwrite=overwrite)
+        result = write_srt(
+            aligned,
+            output,
+            overwrite=overwrite,
+            inputs=(reference, candidate),
+        )
     except LingoMuxError as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
@@ -580,6 +599,20 @@ def run_pipeline(
     subtitle_target = subtitle_output or output.with_suffix(".srt")
     manifest_target = manifest_output or output.with_suffix(".lingomux.json")
     try:
+        protected_inputs = (media,) + ((glossary_file,) if glossary_file else ())
+        prepare_output(output, inputs=protected_inputs, overwrite=overwrite, suffix=".mkv")
+        prepare_output(
+            subtitle_target,
+            inputs=protected_inputs,
+            overwrite=overwrite,
+            suffix=".srt",
+        )
+        prepare_output(
+            manifest_target,
+            inputs=protected_inputs,
+            overwrite=overwrite,
+            suffix=".json",
+        )
         glossary = read_glossary(glossary_file) if glossary_file else {}
         provider = OllamaProvider(
             model=model,

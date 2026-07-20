@@ -59,6 +59,14 @@ def lint_document(
 ) -> LintReport:
     rules = profile or LintProfile()
     issues: list[SubtitleIssue] = []
+    if not document.cues:
+        issues.append(
+            SubtitleIssue(
+                severity=Severity.ERROR,
+                code="empty-document",
+                message="Subtitle contains no cues",
+            )
+        )
     previous: SubtitleCue | None = None
     for cue in document.cues:
         if previous is not None:
