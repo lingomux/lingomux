@@ -16,6 +16,7 @@ from lingomux.translation.contracts import (
 )
 
 DEFAULT_MAX_BATCH_CHARACTERS = 12_000
+DEFAULT_MAX_BATCH_BYTES = 48_000
 
 
 class TranslationSettings(BaseModel):
@@ -27,6 +28,7 @@ class TranslationSettings(BaseModel):
     glossary: ImmutableStringDictionary = Field(default_factory=dict, validate_default=True)
     max_batch_cues: int = Field(default=16, ge=1, le=100)
     max_batch_characters: int = Field(default=DEFAULT_MAX_BATCH_CHARACTERS, ge=1)
+    max_batch_bytes: int = Field(default=DEFAULT_MAX_BATCH_BYTES, ge=1)
     context_cues: int = Field(default=3, ge=0, le=20)
     scene_gap_us: int = Field(default=8_000_000, ge=0)
 
@@ -67,6 +69,7 @@ def translate_document(
         glossary=settings.glossary,
         max_batch_cues=settings.max_batch_cues,
         max_batch_characters=settings.max_batch_characters,
+        max_batch_bytes=settings.max_batch_bytes,
         context_cues=settings.context_cues,
         scene_gap_us=settings.scene_gap_us,
     )
@@ -101,13 +104,19 @@ def build_batches(
     glossary: Mapping[str, str],
     max_batch_cues: int,
     max_batch_characters: int = DEFAULT_MAX_BATCH_CHARACTERS,
+    max_batch_bytes: int = DEFAULT_MAX_BATCH_BYTES,
     context_cues: int,
     scene_gap_us: int,
 ) -> list[TranslationBatch]:
     scenes = _split_scenes(document.cues, scene_gap_us)
     batches: list[TranslationBatch] = []
     for scene in scenes:
-        for start, end in _batch_ranges(scene, max_batch_cues, max_batch_characters):
+        for start, end in _batch_ranges(
+            scene,
+            max_batch_cues,
+            max_batch_characters,
+            max_batch_bytes,
+        ):
             batches.append(
                 TranslationBatch(
                     source_language=source_language,
@@ -132,23 +141,35 @@ def _batch_ranges(
     scene: list[SubtitleCue],
     max_batch_cues: int,
     max_batch_characters: int,
+    max_batch_bytes: int,
 ) -> list[tuple[int, int]]:
     ranges: list[tuple[int, int]] = []
     start = 0
     while start < len(scene):
         end = start
         character_count = 0
+        byte_count = 0
         while end < len(scene) and end - start < max_batch_cues:
             cue = scene[end]
             cue_characters = len(cue.text)
+            cue_bytes = len(cue.text.encode("utf-8"))
             if cue_characters > max_batch_characters:
                 raise InvalidInputError(
                     f"Cue {cue.id} has {cue_characters} characters, above the "
                     f"batch limit of {max_batch_characters}"
                 )
-            if end > start and character_count + cue_characters > max_batch_characters:
+            if cue_bytes > max_batch_bytes:
+                raise InvalidInputError(
+                    f"Cue {cue.id} has {cue_bytes} UTF-8 bytes, above the "
+                    f"batch limit of {max_batch_bytes}"
+                )
+            if end > start and (
+                character_count + cue_characters > max_batch_characters
+                or byte_count + cue_bytes > max_batch_bytes
+            ):
                 break
             character_count += cue_characters
+            byte_count += cue_bytes
             end += 1
         ranges.append((start, end))
         start = end

@@ -224,6 +224,7 @@ def run_embedded_subtitle_pipeline(
                 dialogue_register=settings.dialogue_register,
                 max_batch_cues=settings.max_batch_cues,
                 max_batch_characters=settings.max_batch_characters,
+                max_batch_bytes=settings.max_batch_bytes,
                 context_cues=settings.context_cues,
                 scene_gap_us=settings.scene_gap_us,
                 hash_media_streams=hash_media_streams,

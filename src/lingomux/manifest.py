@@ -60,6 +60,7 @@ class PipelineManifest(BaseModel):
     dialogue_register: str
     max_batch_cues: int
     max_batch_characters: int = 12_000
+    max_batch_bytes: int = 48_000
     context_cues: int
     scene_gap_us: int
     hash_media_streams: bool

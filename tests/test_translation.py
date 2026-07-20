@@ -127,6 +127,52 @@ def test_batches_reject_one_oversized_cue() -> None:
         )
 
 
+def test_batches_obey_utf8_byte_limit() -> None:
+    document = TimedDocument(
+        language="en",
+        cues=[
+            SubtitleCue(id="1", start_us=0, end_us=1_000_000, text="é"),
+            SubtitleCue(id="2", start_us=1_100_000, end_us=2_000_000, text="é"),
+        ],
+    )
+
+    batches = build_batches(
+        document,
+        source_language="en",
+        target_language="fa",
+        dialogue_register="natural dialogue",
+        glossary={},
+        max_batch_cues=16,
+        max_batch_characters=10,
+        max_batch_bytes=2,
+        context_cues=0,
+        scene_gap_us=8_000_000,
+    )
+
+    assert [[item.cue_id for item in batch.cues] for batch in batches] == [["1"], ["2"]]
+
+
+def test_batches_reject_one_oversized_utf8_cue() -> None:
+    document = TimedDocument(
+        language="en",
+        cues=[SubtitleCue(id="1", start_us=0, end_us=1_000_000, text="é")],
+    )
+
+    with pytest.raises(InvalidInputError, match=r"Cue 1 has 2 UTF-8 bytes.*limit of 1"):
+        build_batches(
+            document,
+            source_language="en",
+            target_language="fa",
+            dialogue_register="natural dialogue",
+            glossary={},
+            max_batch_cues=16,
+            max_batch_characters=10,
+            max_batch_bytes=1,
+            context_cues=0,
+            scene_gap_us=8_000_000,
+        )
+
+
 def test_translation_contracts_copy_and_freeze_collections() -> None:
     glossary = {"Captain": "kapitan"}
     cue_list = [TranslationText(cue_id="1", text="Translate me")]
