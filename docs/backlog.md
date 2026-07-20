@@ -33,17 +33,16 @@ Good first issues:
 - `SYNC-007`: expose sampled synchronization anchors in JSON
 - `LANG-009`: add language-profile fixture packs
 - `ACQ-008`: add synthetic acquisition fixtures
-- `ORG-002`: add repository issue forms
 - `ORG-003`: document the label and triage system
-- `ORG-004`: add a local contributor quick start
 - `ORG-014`: add examples for implemented source paths
 - `ORG-015`: record architecture decisions
 
 Product work with a defined boundary:
 
-- source selection and existing-track validation: `CORE-001` through `CORE-003`
-- manifest privacy and failed-job evidence: `MAN-001` and `MAN-002`
-- provider request safety: `TRANS-002`, `TRANS-005`, and `TRANS-006`
+- shared stage and failure records: `CORE-004` and `MAN-002`
+- model revision, checksum, and license records: `MAN-003`
+- archive encoding and cue validation: `ACQ-004`
+- network consent and credential boundaries: `ACQ-005`
 - Windows integration coverage: `ORG-008`
 
 Specialist work:
@@ -62,25 +61,25 @@ request limits, attribution rules, and tests that do not contact the live servic
 
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
-| CORE-001 | P0 | Ready | Validate an existing target track | None | A `validate` command extracts the selected track, runs subtitle and media checks, emits JSON, and exits with code 2 when checks reject it |
-| CORE-002 | P0 | In progress | Score source subtitle candidates | `LANG-001` | Ranking considers language, subtype, codec, title, default flag, and user override; ties are reported instead of silently choosing the first track |
-| CORE-003 | P0 | Ready | Detect bitmap target tracks before planning a new track | None | A target-language PGS or VobSub stream is reported as existing and is not treated as a missing target |
-| CORE-004 | P1 | Design | Define a reusable stage contract | None | Inspect, acquire, transcribe, align, translate, fit, lint, package, and verify stages share typed input, output, evidence, progress, and failure records |
+| CORE-001 | P0 | Complete | Validate an existing target track | None | A `validate` command extracts the selected track, runs subtitle and media checks, emits JSON, and exits with code 2 when checks reject it |
+| CORE-002 | P0 | Complete | Score source subtitle candidates | `LANG-001` | Ranking considers language, subtype, codec, title, default flag, and user override; ties are reported instead of silently choosing the first track |
+| CORE-003 | P0 | Complete | Detect bitmap target tracks before planning a new track | None | A target-language PGS or VobSub stream is reported as existing and is not treated as a missing target |
+| CORE-004 | P1 | In progress | Define a reusable stage contract | None | Inspect, acquire, transcribe, align, translate, fit, lint, package, and verify stages share typed input, output, evidence, progress, and failure records |
 | CORE-005 | P1 | Blocked | Save resumable job state | `CORE-004`, `MAN-002` | An interrupted job resumes after the last verified stage without repeating provider or media work |
-| CORE-006 | P1 | Ready | Publish a versioned manifest JSON Schema | None | Schema files validate generated manifests in tests and state their compatibility rules |
+| CORE-006 | P1 | Complete | Publish a versioned manifest JSON Schema | None | Schema files validate generated manifests in tests and state their compatibility rules |
 | CORE-007 | P1 | Blocked | Add manifest migrations | `CORE-006` | A command upgrades every supported old manifest and preserves fields that remain valid |
 | CORE-008 | P1 | Ready, GFI | Make frozen models deeply immutable | None | Lists and mappings inside frozen public models cannot be changed after validation; regression tests cover each contract |
-| CORE-009 | P2 | Blocked | Emit structured progress events | `CORE-004` | Callers receive stage start, progress, warning, completion, and failure events without parsing CLI prose |
+| CORE-009 | P2 | In progress | Emit structured progress events | `CORE-004` | Callers receive stage start, progress, warning, completion, and failure events without parsing CLI prose |
 | CORE-010 | P2 | Blocked | Add cooperative cancellation | `CORE-004`, `CORE-009` | Provider and subprocess work stops cleanly, temporary artifacts are removed, and saved job state remains valid |
 
 ## Subtitle acquisition
 
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
-| ACQ-001 | P1 | Design | Define media identity fields | None | A typed record covers title, year, season, episode, duration, hashes, release group, frame rate, and edition evidence |
-| ACQ-002 | P1 | Blocked | Define a subtitle acquisition provider protocol | `ACQ-001` | Search and download contracts expose provider IDs, candidate metadata, limits, attribution, and a terms URL |
-| ACQ-003 | P1 | Blocked | Rank acquisition candidates | `ACQ-001`, `ACQ-002`, `LANG-001` | Each score is explained and penalizes duration, frame-rate, episode, edition, subtype, and release mismatches |
-| ACQ-004 | P0 | Design | Quarantine downloaded files and archives | `ACQ-002` | Size, nesting, extension, path traversal, decompression ratio, encoding, and cue-count limits reject hostile input |
+| ACQ-001 | P1 | Complete | Define media identity fields | None | A typed record covers title, year, season, episode, duration, hashes, release group, frame rate, and edition evidence |
+| ACQ-002 | P1 | Complete | Define a subtitle acquisition provider protocol | `ACQ-001` | Search and download contracts expose provider IDs, candidate metadata, limits, attribution, and a terms URL |
+| ACQ-003 | P1 | Complete | Rank acquisition candidates | `ACQ-001`, `ACQ-002`, `LANG-001` | Each score is explained and penalizes duration, frame-rate, episode, edition, subtype, and release mismatches |
+| ACQ-004 | P0 | In progress | Quarantine downloaded files and archives | `ACQ-002` | Size, nesting, extension, path traversal, decompression ratio, encoding, and cue-count limits reject hostile input |
 | ACQ-005 | P1 | Design | Handle credentials and network consent | `ACQ-002` | Secrets come only from documented settings, logs redact them, and every search or download requires explicit consent |
 | ACQ-006 | P2 | Blocked | Add the first official subtitle API adapter | `ACQ-002`, `ACQ-004`, `ACQ-005` | The adapter uses a documented API, has mocked contract tests, records rate limits and terms, and supports attribution |
 | ACQ-007 | P1 | Blocked | Record acquisition and removal provenance | `ACQ-002`, `MAN-003` | Manifests store provider, candidate ID, release evidence, attribution, retrieval time, terms reference, and removal reason |
@@ -130,13 +129,13 @@ request limits, attribution rules, and tests that do not contact the live servic
 | --- | --- | --- | --- | --- | --- |
 | LANG-001 | P0 | Complete | Model subtitle subtype | None | Full dialogue, forced, signs, SDH, commentary, lyrics, and unknown are distinct typed values |
 | LANG-002 | P0 | Complete | Include subtype in target-presence decisions | `LANG-001` | A forced target track does not satisfy a request for full dialogue, and the reverse is also rejected |
-| LANG-003 | P1 | Design | Add configurable language lint profiles | None | Reading speed, line count, line width, gaps, duration, script, and punctuation rules can vary by language and distribution profile |
+| LANG-003 | P1 | Complete | Add configurable language lint profiles | None | Reading speed, line count, line width, gaps, duration, script, and punctuation rules can vary by language and distribution profile |
 | LANG-004 | P1 | Complete | Preserve qualified BCP 47 tags in Matroska | None | Script and region tags survive through IETF language metadata while legacy tags remain compatible |
 | LANG-005 | P1 | Blocked | Preserve SDH and speaker semantics | `LANG-001` | Speaker labels, sound descriptions, music markers, positioning, and style spans survive translation or produce warnings |
 | LANG-006 | P2 | In progress | Add ASS and WebVTT document adapters | None | Round-trip tests cover style spans, positioning, voice tags, notes, and unsupported-feature warnings |
 | LANG-007 | P2 | Complete | Add an MP4 packaging adapter | `LANG-004` | Supported text converts to `mov_text`, incompatible features are reported, and original media preservation is verified |
 | LANG-008 | P1 | Design | Test RTL rendering in supported players | None | Published results cover VLC, mpv, Jellyfin, and browser WebVTT with Persian, numbers, punctuation, markup, and mixed scripts |
-| LANG-009 | P1 | Blocked, GFI | Add language-profile fixture packs | `LANG-003` | Each profile has passing and failing samples with expected issue codes |
+| LANG-009 | P1 | Ready, GFI | Add language-profile fixture packs | `LANG-003` | Each profile has passing and failing samples with expected issue codes |
 | LANG-010 | P2 | Complete | Write validated ASS presentation settings | None | Font, size, colors, emphasis, scale, spacing, angle, box mode, outline, shadow, alignment, margins, wrapping, and script resolution are tested in generated ASS output |
 | LANG-011 | P1 | Complete | Add checked hard-sub encoding | None | One command styles and burns text, preserves every audio track, checks output structure and decoding, and replaces the destination only after verification |
 
@@ -144,12 +143,12 @@ request limits, attribution rules, and tests that do not contact the live servic
 
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
-| TRANS-001 | P1 | Design | Add a provider registry and capability model | `CORE-004` | Providers declare local or hosted behavior, language support, structured output, request limits, revision data, and required consent |
-| TRANS-002 | P1 | Ready | Add request-size-aware batching | None | Batches obey cue, character, and byte limits; one oversized cue returns an actionable error |
-| TRANS-003 | P1 | Blocked | Add bounded retries and backoff | `TRANS-001` | Retryable transport failures follow configured limits; schema failures keep split fallback behavior |
-| TRANS-004 | P1 | Ready | Record prompt and response schema versions | None | A manifest identifies the exact prompt template and response schema used for translation |
-| TRANS-005 | P1 | Ready | Minimize glossary disclosure per batch | None | Only glossary terms relevant to requested and context cues are sent; tests prove that unrelated terms are excluded |
-| TRANS-006 | P1 | Ready | Test prompt injection and hostile provider output | None | Subtitle text cannot change instructions, request extra cues, leak context, add timing, or introduce blocked controls |
+| TRANS-001 | P1 | Complete | Add a provider registry and capability model | `CORE-004` | Providers declare local or hosted behavior, language support, structured output, request limits, revision data, and required consent |
+| TRANS-002 | P1 | Complete | Add request-size-aware batching | None | Batches obey cue, character, and byte limits; one oversized cue returns an actionable error |
+| TRANS-003 | P1 | Complete | Add bounded retries and backoff | `TRANS-001` | Retryable transport failures follow configured limits; schema failures keep split fallback behavior |
+| TRANS-004 | P1 | Complete | Record prompt and response schema versions | None | A manifest identifies the exact prompt template and response schema used for translation |
+| TRANS-005 | P1 | Complete | Minimize glossary disclosure per batch | None | Only glossary terms relevant to requested and context cues are sent; tests prove that unrelated terms are excluded |
+| TRANS-006 | P1 | Complete | Test prompt injection and hostile provider output | None | Subtitle text cannot change instructions, request extra cues, leak context, add timing, or introduce blocked controls |
 | TRANS-007 | P2 | Blocked | Add a hosted translation adapter | `TRANS-001`, `TRANS-003`, `ACQ-005` | Explicit consent, secret redaction, request accounting, structured response tests, and provider identity are present |
 | TRANS-008 | P1 | Design | Build a licensed Persian benchmark set | None | License, source, reviewer process, data splits, and redistribution limits are documented |
 | TRANS-009 | P1 | Blocked | Define human review criteria | `TRANS-008` | Review covers names, numbers, register, idioms, condensation, segmentation, RTL display, and timing |
@@ -174,36 +173,36 @@ request limits, attribution rules, and tests that do not contact the live servic
 
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
-| MAN-001 | P0 | Ready | Add a path privacy mode | None | Manifests can record relative names or salted identities instead of absolute user paths |
+| MAN-001 | P0 | Complete | Add a path privacy mode | None | Manifests can record relative names or salted identities instead of absolute user paths |
 | MAN-002 | P1 | Design | Write failure and cancellation manifests | `CORE-004` | Records contain completed steps, safe error code, evidence, staged outputs, and recovery instructions |
 | MAN-003 | P1 | Design | Record model revision, checksum, and license | None | Every selected model has all three fields or an automated run stops |
 | MAN-004 | P1 | Blocked | Record stage timing and resource use | `CORE-004` | Manifests contain duration, device, peak memory when available, and cache hits for each stage |
 | MAN-005 | P1 | Blocked | Record alignment and acquisition evidence | `ACQ-007`, `SYNC-005` | Candidate selection and timing decisions can be audited without storing dialogue |
-| MAN-006 | P2 | Blocked | Add a manifest verification command | `CORE-006` | The command checks schema, artifact hashes, tool records, and internal consistency |
+| MAN-006 | P2 | Complete | Add a manifest verification command | `CORE-006` | The command checks schema, artifact hashes, tool records, and internal consistency |
 | MAN-007 | P3 | Blocked, Later | Add optional manifest signing | `MAN-006` | Detached signatures verify without network access and do not expose secrets |
 
 ## Contribution, release, documentation, and organization work
 
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
-| ORG-001 | P0 | Design | Decide public contribution visibility | None | Source, issues, contribution policy, and private security reporting are reachable to every intended contributor |
-| ORG-002 | P0 | Blocked, GFI | Add repository issue forms | `ORG-001` | Bug, feature, provider, translation-quality, and security-routing forms request reproducible evidence |
+| ORG-001 | P0 | In progress | Decide public contribution visibility | None | Source, issues, contribution policy, and private security reporting are reachable to every intended contributor |
+| ORG-002 | P0 | Complete | Add repository issue forms | `ORG-001` | Bug, feature, provider, translation-quality, and security-routing forms request reproducible evidence |
 | ORG-003 | P1 | Blocked, GFI | Document labels and triage rules | `ORG-001` | Priority, area, status, good-first-issue, blocked, terms-review, and fixture-license labels have written meanings |
-| ORG-004 | P1 | Ready, GFI | Add a local contributor quick start | None | It links organization policy and documents setup, focused tests, integration prerequisites, change scope, and fixture licensing |
+| ORG-004 | P1 | Complete | Add a local contributor quick start | None | It links organization policy and documents setup, focused tests, integration prerequisites, change scope, and fixture licensing |
 | ORG-005 | P1 | Design | Add a changelog and release policy | None | Pre-alpha compatibility, schema support, deprecation windows, and release-note rules are documented |
 | ORG-006 | P1 | Blocked | Add a trusted PyPI release workflow | `ORG-005` | Tags build once, run release checks, publish through trusted identity, and attach checksums |
 | ORG-007 | P1 | Blocked | Publish package provenance and an SBOM | `ORG-006` | Each release contains source provenance, dependency inventory, wheel hash, and source archive hash |
 | ORG-008 | P1 | Ready | Run media integration tests on Windows | None | The generated FFmpeg demo passes on Windows CI rather than excluding all integration tests |
 | ORG-009 | P2 | Ready | Add macOS integration coverage | None | Core media pipeline and CLI encoding tests pass on a current macOS runner |
-| ORG-010 | P1 | In progress | Add a coverage floor | None | CI fails below an agreed line and branch threshold, with exclusions documented |
+| ORG-010 | P1 | Complete | Add a coverage floor | None | CI fails below an agreed line and branch threshold, with exclusions documented |
 | ORG-011 | P1 | Ready | Add property and fuzz tests for input parsers | None | SRT, ffprobe JSON, language tags, archives, and provider JSON have bounded randomized tests |
 | ORG-012 | P2 | Blocked | Add performance regression jobs | `ASR-009`, `SYNC-006` | Known fixtures track runtime, memory, media hash cost, and provider batch count |
 | ORG-013 | P0 | Blocked | Publish or correct the project website | `ORG-001` | Homepage, installation, source, contribution, privacy, and project-status links resolve for intended users |
 | ORG-014 | P1 | Blocked, GFI | Add examples for each implemented source path | `ACQ-006`, `ASR-004`, `OCR-004` | Acquisition, ASR, OCR, synchronization, translation, review, and recovery examples use generated or licensed inputs |
 | ORG-015 | P1 | Ready, GFI | Add architecture decision records | None | Provider isolation, Matroska-first packaging, manifest privacy, model licensing, and repository boundaries have concise records |
 | ORG-016 | P1 | Blocked | Publish benchmark contribution rules | `TRANS-008` | Data rights, reviewer consent, redistribution, anonymization, scoring, and removal procedures are explicit |
-| ORG-017 | P1 | Ready | Correct documented architecture drift | None | Documentation matches type-relative stream verification, transactional promotion, planned cue fitting, and Windows test coverage |
-| ORG-018 | P1 | Ready | Update release metadata for tested Python versions | None | Package classifiers and the support policy match the CI matrix |
+| ORG-017 | P1 | Complete | Correct documented architecture drift | None | Documentation matches type-relative stream verification, transactional promotion, planned cue fitting, and Windows test coverage |
+| ORG-018 | P1 | Complete | Update release metadata for tested Python versions | None | Package classifiers and the support policy match the CI matrix |
 
 ## Repository boundaries
 
@@ -229,10 +228,10 @@ repository only when it has separate credentials, terms review, dependencies, or
 
 The shortest path from the current release to the next product paths is:
 
-1. Complete `CORE-001`, `CORE-002`, `CORE-003`, `LANG-001`, `LANG-002`, and `MAN-001`.
-2. Define `CORE-004`, `CORE-006`, `MAN-002`, and `MAN-003`.
-3. Build audio selection and ASR through `ASR-004`, then add `SYNC-001` and `SYNC-002`.
-4. Build acquisition safety through `ACQ-005` before connecting a live provider.
+1. Finish the shared stage contract in `CORE-004`, then add `MAN-002` and `MAN-003`.
+2. Define word evidence in `ASR-001`, finish the audio plan, and add the first word-level ASR adapter.
+3. Add `SYNC-001` and `SYNC-002` after word timing and confidence records are stable.
+4. Finish archive text and cue validation plus `ACQ-005` before connecting a live provider.
 5. Build bitmap extraction and the OCR contract before selecting an OCR engine.
 6. Create the Persian benchmark before cue fitting or automatic metric gates.
 7. Extract application services before starting the review client.
