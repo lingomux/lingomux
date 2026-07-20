@@ -19,3 +19,7 @@ class SubtitleParseError(InvalidInputError):
 
 class ProviderResponseError(LingoMuxError):
     """A provider response failed structural validation."""
+
+
+class TranscriptionError(LingoMuxError):
+    """A speech transcription tool returned unusable output."""
