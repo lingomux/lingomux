@@ -1,0 +1,69 @@
+name: Bug report
+description: Report a reproducible problem in the CLI or Python library.
+title: "Bug: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: Do not include private media, credentials, personal paths, or copyrighted dialogue.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Run `lingomux --version`, or paste the commit hash.
+      placeholder: 0.1.0a1
+    validations:
+      required: true
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Interface
+      options:
+        - Command line
+        - Python library
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system and Python
+      placeholder: Windows 11, Python 3.12
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Provide the smallest command or code sample that triggers the problem.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the exit code and a redacted error message.
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Generated fixture details
+      description: Describe stream types, codecs, languages, durations, and how the fixture was made.
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Report safety
+      options:
+        - label: I removed secrets, personal paths, private media, and copyrighted dialogue.
+          required: true
+        - label: This is not a vulnerability report.
+          required: true
