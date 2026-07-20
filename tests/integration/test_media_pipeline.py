@@ -191,6 +191,100 @@ def test_mux_preserves_an_attachment(sample_media: Path, tmp_path: Path) -> None
     ]
 
 
+def test_verification_rejects_a_replaced_attachment_payload(
+    sample_media: Path,
+    tmp_path: Path,
+) -> None:
+    original_attachment = tmp_path / "original.ttf"
+    original_attachment.write_bytes(b"original attachment payload")
+    source = tmp_path / "source-original-attachment.mkv"
+    subprocess.run(
+        (
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-v",
+            "error",
+            "-i",
+            str(sample_media),
+            "-map",
+            "0",
+            "-c",
+            "copy",
+            "-attach",
+            str(original_attachment),
+            "-metadata:s:t:0",
+            "filename=font.ttf",
+            "-metadata:s:t:0",
+            "mimetype=application/x-truetype-font",
+            str(source),
+        ),
+        check=True,
+    )
+
+    replacement_attachment = tmp_path / "replacement.ttf"
+    replacement_attachment.write_bytes(b"replacement attachment bytes")
+    persian = tmp_path / "persian.srt"
+    persian.write_text(
+        "1\n00:00:00,100 --> 00:00:01,500\n\u0622\u0632\u0645\u0627\u06cc\u0634.\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "output-replaced-attachment.mkv"
+    subprocess.run(
+        (
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-v",
+            "error",
+            "-i",
+            str(source),
+            "-i",
+            str(persian),
+            "-map",
+            "0:v",
+            "-map",
+            "0:a",
+            "-map",
+            "0:s",
+            "-map",
+            "1:0",
+            "-c",
+            "copy",
+            "-metadata:s:s:1",
+            "language=fa",
+            "-metadata:s:s:1",
+            "title=Persian",
+            "-disposition:s:1",
+            "0",
+            "-attach",
+            str(replacement_attachment),
+            "-metadata:s:t:0",
+            "filename=font.ttf",
+            "-metadata:s:t:0",
+            "mimetype=application/x-truetype-font",
+            str(output),
+        ),
+        check=True,
+    )
+
+    source_attachment = probe_media(source).streams_of_type("attachment")[0]
+    output_attachment = probe_media(output).streams_of_type("attachment")[0]
+    assert source_attachment.tags["filename"] == output_attachment.tags["filename"]
+    assert source_attachment.tags["mimetype"] == output_attachment.tags["mimetype"]
+    assert source_attachment.extradata_hash != output_attachment.extradata_hash
+
+    report = verify_muxed_media(
+        source,
+        output,
+        language="fa",
+        title="Persian",
+    )
+
+    assert not report.passed
+    assert "attachment-hash" in {issue.code for issue in report.issues}
+
+
 def test_verification_rejects_a_cleared_original_disposition(
     sample_media: Path,
     tmp_path: Path,
