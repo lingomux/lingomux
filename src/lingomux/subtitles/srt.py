@@ -23,11 +23,13 @@ MAXIMUM_SRT_BYTES = 20_000_000
 
 def read_srt(path: Path, *, language: str = "und") -> TimedDocument:
     try:
-        if path.stat().st_size > MAXIMUM_SRT_BYTES:
+        with path.open("rb") as source:
+            raw_content = source.read(MAXIMUM_SRT_BYTES + 1)
+        if len(raw_content) > MAXIMUM_SRT_BYTES:
             raise SubtitleParseError(
                 f"Subtitle exceeds the {MAXIMUM_SRT_BYTES // 1_000_000} MB input limit: {path}"
             )
-        content = path.read_text(encoding="utf-8-sig")
+        content = raw_content.decode("utf-8-sig")
     except UnicodeDecodeError as error:
         raise SubtitleParseError(f"Subtitle is not valid UTF-8: {path}") from error
     except OSError as error:
