@@ -61,9 +61,12 @@ Status: soft-subtitle path available, more compatibility work planned
 - styled ASS preservation in Matroska
 - `mov_text` conversion for MP4, M4V, and MOV
 - container-specific language metadata and stream inventory checks
+- transactional hard-sub encoding through libass and H.264 or H.265
+- hard-sub stream, duration, codec, and decode verification
 - font attachment support for Matroska
 - explicit WebVTT feature-loss reporting
-- burn-in as a separate video-encoding operation with quality settings
+- hardware video encoder profiles
+- WebM hard-sub output
 
 Exit gate: each supported sidecar and container pair has a real FFmpeg round-trip fixture, and unsupported style conversions fail before output replacement.
 

@@ -137,7 +137,8 @@ request limits, attribution rules, and tests that do not contact the live servic
 | LANG-007 | P2 | Complete | Add an MP4 packaging adapter | `LANG-004` | Supported text converts to `mov_text`, incompatible features are reported, and original media preservation is verified |
 | LANG-008 | P1 | Design | Test RTL rendering in supported players | None | Published results cover VLC, mpv, Jellyfin, and browser WebVTT with Persian, numbers, punctuation, markup, and mixed scripts |
 | LANG-009 | P1 | Blocked, GFI | Add language-profile fixture packs | `LANG-003` | Each profile has passing and failing samples with expected issue codes |
-| LANG-010 | P2 | Complete | Write validated ASS presentation settings | None | Font, size, colors, emphasis, outline, shadow, alignment, margins, and script resolution are tested in generated ASS output |
+| LANG-010 | P2 | Complete | Write validated ASS presentation settings | None | Font, size, colors, emphasis, scale, spacing, angle, box mode, outline, shadow, alignment, margins, wrapping, and script resolution are tested in generated ASS output |
+| LANG-011 | P1 | Complete | Add checked hard-sub encoding | None | One command styles and burns text, preserves every audio track, checks output structure and decoding, and replaces the destination only after verification |
 
 ## Translation providers and quality
 
@@ -194,7 +195,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ORG-007 | P1 | Blocked | Publish package provenance and an SBOM | `ORG-006` | Each release contains source provenance, dependency inventory, wheel hash, and source archive hash |
 | ORG-008 | P1 | Ready | Run media integration tests on Windows | None | The generated FFmpeg demo passes on Windows CI rather than excluding all integration tests |
 | ORG-009 | P2 | Ready | Add macOS integration coverage | None | Core media pipeline and CLI encoding tests pass on a current macOS runner |
-| ORG-010 | P1 | Ready | Add a coverage floor | None | CI fails below an agreed line and branch threshold, with exclusions documented |
+| ORG-010 | P1 | In progress | Add a coverage floor | None | CI fails below an agreed line and branch threshold, with exclusions documented |
 | ORG-011 | P1 | Ready | Add property and fuzz tests for input parsers | None | SRT, ffprobe JSON, language tags, archives, and provider JSON have bounded randomized tests |
 | ORG-012 | P2 | Blocked | Add performance regression jobs | `ASR-009`, `SYNC-006` | Known fixtures track runtime, memory, media hash cost, and provider batch count |
 | ORG-013 | P0 | Blocked | Publish or correct the project website | `ORG-001` | Homepage, installation, source, contribution, privacy, and project-status links resolve for intended users |
