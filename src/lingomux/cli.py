@@ -441,6 +441,10 @@ def plan_media_pipeline(
         str | None,
         typer.Option("--from", help="Preferred source subtitle language."),
     ] = None,
+    source_track: Annotated[
+        int | None,
+        typer.Option("--source-track", min=0, help="Use this absolute subtitle stream index."),
+    ] = None,
     as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
 ) -> None:
     """Inspect a media file and show the proposed subtitle pipeline."""
@@ -449,6 +453,7 @@ def plan_media_pipeline(
             media,
             target_language=target_language,
             source_language=source_language,
+            source_stream_index=source_track,
         )
     except LingoMuxError as error:
         typer.echo(f"error: {error}", err=True)
@@ -550,6 +555,10 @@ def run_pipeline(
     ],
     title: Annotated[str, typer.Option(help="Player-visible name for the new track.")],
     model: Annotated[str, typer.Option(help="Installed Ollama model name.")],
+    source_track: Annotated[
+        int | None,
+        typer.Option("--source-track", min=0, help="Use this absolute subtitle stream index."),
+    ] = None,
     default_track: Annotated[
         bool,
         typer.Option("--default", help="Mark the new track as default."),
@@ -670,6 +679,7 @@ def run_pipeline(
                 max_batch_cues=batch_size,
                 context_cues=context_cues,
             ),
+            source_stream_index=source_track,
             overwrite=overwrite,
             hash_media_streams=hash_media,
             hash_artifacts=hash_artifacts,

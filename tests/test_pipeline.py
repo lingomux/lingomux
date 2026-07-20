@@ -85,8 +85,9 @@ def test_pipeline_rejects_a_nonrunnable_media_plan(
         *,
         target_language: str,
         source_language: str | None,
+        source_stream_index: int | None,
     ) -> PipelinePlan:
-        del target_language, source_language
+        del target_language, source_language, source_stream_index
         return PipelinePlan(
             media=str(tmp_path / "source.mp4"),
             target_language="fa",

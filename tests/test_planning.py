@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 from pytest import MonkeyPatch
 
+from lingomux.errors import InvalidInputError
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.planning import plan_pipeline
 
@@ -172,3 +173,39 @@ def test_plan_blocks_mov_text_stream_copy_to_matroska(monkeypatch: MonkeyPatch) 
     assert not plan.ready_to_run
     assert "mov_text" in plan.steps[-2].detail
     assert plan.steps[-2].status == "planned"
+
+
+def test_plan_uses_an_explicit_untagged_source_track(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(index=2, kind="subtitle", codec="subrip", language="und"),
+            StreamInfo(index=3, kind="subtitle", codec="subrip", language="deu"),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(
+        Path("film.mkv"),
+        target_language="fa",
+        source_language="en",
+        source_stream_index=2,
+    )
+
+    assert plan.ready_to_run
+    assert plan.source_stream_index == 2
+    assert plan.source_language == "en"
+
+
+def test_plan_rejects_an_explicit_audio_source_track(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles()
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    with pytest.raises(InvalidInputError, match="not a subtitle"):
+        plan_pipeline(
+            Path("film.mkv"),
+            target_language="fa",
+            source_language="en",
+            source_stream_index=1,
+        )

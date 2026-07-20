@@ -54,6 +54,13 @@ Useful automation fields:
 - `ready_to_run` is false when a required stage is not implemented or a source subtitle such as MP4 `mov_text` cannot be copied into Matroska.
 - each step reports `network` and `encodes_media` separately.
 
+When language metadata is missing or wrong, inspect the file and choose an absolute stream index:
+
+```console
+uv run lingomux plan film.mkv --from en --to fa --source-track 2
+uv run lingomux run film.mkv --from en --to fa --source-track 2 --title Persian --model MODEL_NAME --allow-network --output film.fa.mkv
+```
+
 ## Full embedded text run
 
 ```console

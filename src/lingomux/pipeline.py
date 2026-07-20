@@ -62,6 +62,7 @@ def run_embedded_subtitle_pipeline(
     decode_seconds: float = 5.0,
     default: bool = False,
     forced: bool = False,
+    source_stream_index: int | None = None,
 ) -> PipelineResult:
     normalized_source_language = normalize_language_tag(source_language)
     normalized_target_language = normalize_language_tag(target_language)
@@ -84,6 +85,7 @@ def run_embedded_subtitle_pipeline(
         source,
         target_language=normalized_target_language,
         source_language=normalized_source_language,
+        source_stream_index=source_stream_index,
     )
     if plan.already_present:
         raise InvalidInputError(

@@ -135,6 +135,15 @@ uv run lingomux inspect film.mkv --json
 
 The absolute stream index from this output is used by `extract`.
 
+If a usable subtitle is tagged `und` or has incorrect language metadata, select it explicitly:
+
+```console
+uv run lingomux plan film.mkv --from en --to fa --source-track 2
+```
+
+The same `--source-track 2` option is accepted by `run`. The `--from` value becomes the
+source language for translation even when the container tag is missing.
+
 ### 2. Extract source text
 
 ```console

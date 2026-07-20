@@ -43,6 +43,7 @@ def plan_pipeline(
     *,
     target_language: str,
     source_language: str | None = None,
+    source_stream_index: int | None = None,
 ) -> PipelinePlan:
     report = probe_media(media)
     target = normalize_language_tag(target_language)
@@ -85,10 +86,15 @@ def plan_pipeline(
             ],
         )
 
-    source_stream = _select_source(text_streams, requested_source)
+    source_stream = _select_source(
+        report.streams,
+        text_streams,
+        requested_source,
+        source_stream_index,
+    )
     output = _default_output(Path(report.path), target)
     if source_stream is not None:
-        source_tag = _normalized_stream_language(source_stream)
+        source_tag = requested_source or _normalized_stream_language(source_stream)
         incompatible_streams = [
             stream
             for stream in report.streams_of_type("subtitle")
@@ -181,13 +187,29 @@ def plan_pipeline(
 
 
 def _select_source(
-    streams: list[StreamInfo],
+    all_streams: list[StreamInfo],
+    text_streams: list[StreamInfo],
     requested_language: str | None,
+    requested_index: int | None,
 ) -> StreamInfo | None:
-    candidates = streams
+    if requested_index is not None:
+        selected = next((stream for stream in all_streams if stream.index == requested_index), None)
+        if selected is None:
+            raise InvalidInputError(f"Source stream {requested_index} does not exist")
+        if selected.kind != "subtitle":
+            raise InvalidInputError(
+                f"Source stream {requested_index} is {selected.kind}, not a subtitle"
+            )
+        if selected.codec not in TEXT_SUBTITLE_CODECS:
+            raise InvalidInputError(
+                f"Source stream {requested_index} uses {selected.codec}, which requires OCR"
+            )
+        return selected
+
+    candidates = text_streams
     if requested_language:
         candidates = [
-            stream for stream in streams if _same_language(stream.language, requested_language)
+            stream for stream in text_streams if _same_language(stream.language, requested_language)
         ]
     return next((stream for stream in candidates if stream.is_default), None) or next(
         iter(candidates), None
