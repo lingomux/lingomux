@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -45,14 +46,14 @@ def verify_muxed_media(
 ) -> VerificationReport:
     source_report = probe_media(source)
     output_report = probe_media(output)
-    issues = _inventory_issues(source_report, output_report)
+    stream_mapping = _map_streams_by_kind(source_report, output_report)
+    issues = _inventory_issues(source_report, output_report, stream_mapping)
     expected_language = matroska_language_code(language)
-    new_subtitle = _find_subtitle(
-        output_report,
-        expected_language,
-        title,
-        start_position=len(source_report.streams),
-    )
+    new_subtitle = _new_subtitle(source_report, output_report)
+    if new_subtitle is not None and (
+        new_subtitle.language != expected_language or new_subtitle.title != title
+    ):
+        new_subtitle = None
     if new_subtitle is None:
         issues.append(
             VerificationIssue(
@@ -77,10 +78,10 @@ def verify_muxed_media(
 
     hashes_checked = 0
     if hash_media:
-        for position, source_stream in enumerate(source_report.streams):
+        for source_stream, output_stream in stream_mapping:
             if source_stream.kind not in {"video", "audio"}:
                 continue
-            if position >= len(output_report.streams):
+            if output_stream is None:
                 issues.append(
                     VerificationIssue(
                         code="stream-hash-unavailable",
@@ -90,7 +91,6 @@ def verify_muxed_media(
                     )
                 )
                 continue
-            output_stream = output_report.streams[position]
             if (source_stream.kind, source_stream.codec) != (
                 output_stream.kind,
                 output_stream.codec,
@@ -129,19 +129,32 @@ def verify_muxed_media(
     )
 
 
-def _inventory_issues(source: MediaReport, output: MediaReport) -> list[VerificationIssue]:
+def _inventory_issues(
+    source: MediaReport,
+    output: MediaReport,
+    stream_mapping: list[tuple[StreamInfo, StreamInfo | None]],
+) -> list[VerificationIssue]:
     issues: list[VerificationIssue] = []
-    if len(output.streams) != len(source.streams) + 1:
+    source_counts = Counter(stream.kind for stream in source.streams)
+    expected_counts = source_counts.copy()
+    expected_counts["subtitle"] += 1
+    output_counts = Counter(stream.kind for stream in output.streams)
+    if output_counts != expected_counts:
         issues.append(
             VerificationIssue(
                 code="stream-count",
                 message="Output must contain every input stream and exactly one new subtitle",
             )
         )
-    for position, source_stream in enumerate(source.streams):
-        if position >= len(output.streams):
-            break
-        output_stream = output.streams[position]
+    for source_stream, output_stream in stream_mapping:
+        if output_stream is None:
+            issues.append(
+                VerificationIssue(
+                    code="stream-inventory",
+                    message=f"Input stream {source_stream.index} is missing from the output",
+                )
+            )
+            continue
         if (source_stream.kind, source_stream.codec) != (output_stream.kind, output_stream.codec):
             issues.append(
                 VerificationIssue(
@@ -199,22 +212,33 @@ def _inventory_issues(source: MediaReport, output: MediaReport) -> list[Verifica
     return issues
 
 
-def _find_subtitle(
-    report: MediaReport,
-    language: str,
-    title: str,
-    *,
-    start_position: int,
-) -> StreamInfo | None:
-    return next(
-        (
-            stream
-            for stream in report.streams[start_position:]
-            if stream.kind == "subtitle"
-            if stream.language == language and stream.title == title
-        ),
-        None,
-    )
+def _map_streams_by_kind(
+    source: MediaReport,
+    output: MediaReport,
+) -> list[tuple[StreamInfo, StreamInfo | None]]:
+    output_by_kind: dict[str, list[StreamInfo]] = defaultdict(list)
+    for stream in output.streams:
+        output_by_kind[stream.kind].append(stream)
+    positions: Counter[str] = Counter()
+    mapping: list[tuple[StreamInfo, StreamInfo | None]] = []
+    for source_stream in source.streams:
+        position = positions[source_stream.kind]
+        matching_kind = output_by_kind[source_stream.kind]
+        output_stream = matching_kind[position] if position < len(matching_kind) else None
+        mapping.append((source_stream, output_stream))
+        positions[source_stream.kind] += 1
+    return mapping
+
+
+def _new_subtitle(source: MediaReport, output: MediaReport) -> StreamInfo | None:
+    source_counts = Counter(stream.kind for stream in source.streams)
+    expected_counts = source_counts.copy()
+    expected_counts["subtitle"] += 1
+    output_counts = Counter(stream.kind for stream in output.streams)
+    if output_counts != expected_counts:
+        return None
+    subtitles = output.streams_of_type("subtitle")
+    return subtitles[source_counts["subtitle"]]
 
 
 def stream_hash(path: Path, stream_index: int) -> str:

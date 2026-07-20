@@ -136,3 +136,32 @@ def test_hashing_uses_the_matching_output_position(monkeypatch: MonkeyPatch) -> 
         ("source.mkv", 3),
         ("output.mkv", 4),
     ]
+
+
+def test_verification_maps_streams_around_an_attachment(monkeypatch: MonkeyPatch) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(index=1, kind="audio", codec="aac"),
+        StreamInfo(index=2, kind="subtitle", codec="subrip", language="eng", title="English"),
+        StreamInfo(index=3, kind="attachment", codec="ttf", title="font.ttf"),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(index=1, kind="audio", codec="aac"),
+        StreamInfo(index=2, kind="subtitle", codec="subrip", language="eng", title="English"),
+        StreamInfo(index=3, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+        StreamInfo(index=4, kind="attachment", codec="ttf", title="font.ttf"),
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    assert result.passed
+    assert result.subtitle_stream_index == 3

@@ -120,6 +120,57 @@ def test_inspect_extract_mux_and_verify(sample_media: Path, tmp_path: Path) -> N
     assert verification.subtitle_stream_index == 3
 
 
+def test_mux_preserves_an_attachment(sample_media: Path, tmp_path: Path) -> None:
+    attachment = tmp_path / "font-note.txt"
+    attachment.write_text("generated fixture attachment", encoding="utf-8")
+    source = tmp_path / "source-with-attachment.mkv"
+    subprocess.run(
+        (
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-v",
+            "error",
+            "-i",
+            str(sample_media),
+            "-map",
+            "0",
+            "-c",
+            "copy",
+            "-attach",
+            str(attachment),
+            "-metadata:s:t:0",
+            "mimetype=text/plain",
+            str(source),
+        ),
+        check=True,
+    )
+    persian = tmp_path / "persian.srt"
+    persian.write_text(
+        "1\n00:00:00,100 --> 00:00:01,500\nزیرنویس آزمایشی.\n",
+        encoding="utf-8",
+    )
+
+    result = mux_subtitle(
+        source,
+        persian,
+        output=tmp_path / "output-with-attachment.mkv",
+        language="fa",
+        title="Persian",
+    )
+
+    output_report = probe_media(Path(result.output))
+    assert result.verification.passed
+    assert len(output_report.streams_of_type("attachment")) == 1
+    assert [stream.kind for stream in output_report.streams] == [
+        "video",
+        "audio",
+        "subtitle",
+        "subtitle",
+        "attachment",
+    ]
+
+
 def test_run_embedded_pipeline_writes_manifest(sample_media: Path, tmp_path: Path) -> None:
     media_output = tmp_path / "result.fa.mkv"
     subtitle_output = tmp_path / "result.fa.srt"
