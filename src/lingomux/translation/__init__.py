@@ -1,3 +1,10 @@
+from lingomux.translation.capabilities import (
+    LanguageSupportPolicy,
+    ProviderCapabilities,
+    ProviderContractVersions,
+    ProviderOperation,
+    ProviderRequestLimits,
+)
 from lingomux.translation.contracts import (
     TranslationBatch,
     TranslationProvider,
@@ -12,10 +19,18 @@ from lingomux.translation.quality import (
     TranslationQualityReport,
     check_translation_integrity,
 )
+from lingomux.translation.registry import CapabilityProvider, ProviderRegistry
 from lingomux.translation.service import TranslationSettings, translate_document
 
 __all__ = [
     "OllamaProvider",
+    "CapabilityProvider",
+    "LanguageSupportPolicy",
+    "ProviderCapabilities",
+    "ProviderContractVersions",
+    "ProviderOperation",
+    "ProviderRegistry",
+    "ProviderRequestLimits",
     "TranslationBatch",
     "TranslationProvider",
     "TranslationIssue",
