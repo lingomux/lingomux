@@ -1,0 +1,65 @@
+name: Feature proposal
+description: Propose a scoped CLI, library, media, language, or workflow change.
+title: "Feature: "
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Describe the user problem without prescribing an implementation.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - CLI
+        - Python library
+        - Media packaging
+        - Subtitle format
+        - Speech recognition
+        - Translation
+        - Synchronization
+        - Acquisition provider
+        - Review workflow
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Proposed workflow
+      description: Show the command, library call, or sequence a user should be able to run.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance checks
+      description: List observable behavior and failure cases that tests should cover.
+      placeholder: |
+        - The command exits with code 0 for a generated fixture.
+        - Unsupported input fails before an output file is replaced.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Current alternatives
+      description: Explain current commands, libraries, or manual steps and where they fall short.
+  - type: textarea
+    id: external
+    attributes:
+      label: External services or data
+      description: Name any API, model, dataset, license, terms page, credentials, or network access involved.
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope confirmation
+      options:
+        - label: I checked the roadmap and contribution backlog for an existing item.
+          required: true
+        - label: I can provide generated, public-domain, or redistributable fixtures.
