@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from pytest import MonkeyPatch
 
 from lingomux.media.models import MediaReport, StreamInfo
@@ -165,3 +166,70 @@ def test_verification_maps_streams_around_an_attachment(monkeypatch: MonkeyPatch
 
     assert result.passed
     assert result.subtitle_stream_index == 3
+
+
+@pytest.mark.parametrize(
+    ("default", "forced"),
+    [(False, False), (True, False), (False, True), (True, True)],
+)
+def test_verification_checks_new_subtitle_dispositions(
+    monkeypatch: MonkeyPatch,
+    default: bool,
+    forced: bool,
+) -> None:
+    source = report("source.mkv", StreamInfo(index=0, kind="video", codec="h264"))
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(
+            index=1,
+            kind="subtitle",
+            codec="subrip",
+            language="fas",
+            title="Persian",
+            disposition={"default": int(default), "forced": int(forced)},
+        ),
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+        default=default,
+        forced=forced,
+    )
+
+    assert result.passed
+    assert result.subtitle_is_default is default
+    assert result.subtitle_is_forced is forced
+
+
+def test_verification_rejects_wrong_new_subtitle_disposition(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = report("source.mkv", StreamInfo(index=0, kind="video", codec="h264"))
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(
+            index=1,
+            kind="subtitle",
+            codec="subrip",
+            language="fas",
+            title="Persian",
+            disposition={"forced": 1},
+        ),
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    assert not result.passed
+    assert "subtitle-disposition" in {issue.code for issue in result.issues}

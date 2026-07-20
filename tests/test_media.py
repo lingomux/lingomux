@@ -2,7 +2,13 @@ import json
 from pathlib import Path
 from typing import Any, cast
 
+import pytest
+from pytest import MonkeyPatch
+
+from lingomux.errors import InvalidInputError
 from lingomux.media.ffprobe import parse_probe_document
+from lingomux.media.models import MediaReport, StreamInfo
+from lingomux.media.mux import mux_subtitle
 
 
 def test_parse_probe_document() -> None:
@@ -28,3 +34,45 @@ def test_streams_of_type() -> None:
     report = parse_probe_document(Path("sample.mkv"), payload)
 
     assert [stream.index for stream in report.streams_of_type("subtitle")] == [2]
+
+
+def test_mux_rejects_a_second_default_subtitle(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "source.mkv"
+    subtitle = tmp_path / "persian.srt"
+    media.write_bytes(b"media")
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nسلام.\n",
+        encoding="utf-8",
+    )
+
+    def fake_probe(_path: Path) -> MediaReport:
+        return MediaReport(
+            path=str(media),
+            format_name="matroska",
+            streams=[
+                StreamInfo(
+                    index=1,
+                    kind="subtitle",
+                    codec="subrip",
+                    disposition={"default": 1},
+                )
+            ],
+        )
+
+    monkeypatch.setattr(
+        "lingomux.media.mux.probe_media",
+        fake_probe,
+    )
+
+    with pytest.raises(InvalidInputError, match="already default"):
+        mux_subtitle(
+            media,
+            subtitle,
+            output=tmp_path / "output.mkv",
+            language="fa",
+            title="Persian",
+            default=True,
+        )

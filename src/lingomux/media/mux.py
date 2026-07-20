@@ -54,6 +54,10 @@ def mux_subtitle(
     normalized_language = normalize_language_tag(language)
     container_language = matroska_language_code(normalized_language)
     media_report = probe_media(source)
+    if default and any(stream.is_default for stream in media_report.streams_of_type("subtitle")):
+        raise InvalidInputError(
+            "A source subtitle is already default; changing its disposition is not supported"
+        )
     subtitle_position = len(media_report.streams_of_type("subtitle"))
     dispositions = (
         "+".join(name for name, enabled in (("default", default), ("forced", forced)) if enabled)
@@ -100,6 +104,8 @@ def mux_subtitle(
             language=normalized_language,
             title=title.strip(),
             expected_subtitle=sidecar,
+            default=default,
+            forced=forced,
         )
         if not verification.passed:
             detail = "; ".join(issue.message for issue in verification.issues)

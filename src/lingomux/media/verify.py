@@ -25,6 +25,8 @@ class VerificationReport(BaseModel):
     input_stream_count: int
     output_stream_count: int
     subtitle_stream_index: int | None = None
+    subtitle_is_default: bool | None = None
+    subtitle_is_forced: bool | None = None
     issues: list[VerificationIssue] = []
     media_hashes_checked: int = 0
     decoded_seconds: float = 0.0
@@ -41,6 +43,8 @@ def verify_muxed_media(
     language: str,
     title: str,
     expected_subtitle: Path | None = None,
+    default: bool = False,
+    forced: bool = False,
     hash_media: bool = False,
     decode_seconds: float = 0.0,
 ) -> VerificationReport:
@@ -61,20 +65,34 @@ def verify_muxed_media(
                 message=f"No subtitle track has language {expected_language} and title {title!r}",
             )
         )
-    elif expected_subtitle is not None:
-        expected_document = read_srt(expected_subtitle, language=language)
-        actual_document = extract_subtitle_document(output, new_subtitle.index, language=language)
-        expected_cues = [
-            (cue.start_us, cue.end_us, cue.text.strip()) for cue in expected_document.cues
-        ]
-        actual_cues = [(cue.start_us, cue.end_us, cue.text.strip()) for cue in actual_document.cues]
-        if actual_cues != expected_cues:
+    else:
+        if (new_subtitle.is_default, new_subtitle.is_forced) != (default, forced):
             issues.append(
                 VerificationIssue(
-                    code="subtitle-roundtrip",
-                    message="Extracted subtitle text or timing differs from the sidecar",
+                    code="subtitle-disposition",
+                    message=(
+                        "New subtitle default or forced flag does not match the requested value"
+                    ),
                 )
             )
+        if expected_subtitle is not None:
+            expected_document = read_srt(expected_subtitle, language=language)
+            actual_document = extract_subtitle_document(
+                output, new_subtitle.index, language=language
+            )
+            expected_cues = [
+                (cue.start_us, cue.end_us, cue.text.strip()) for cue in expected_document.cues
+            ]
+            actual_cues = [
+                (cue.start_us, cue.end_us, cue.text.strip()) for cue in actual_document.cues
+            ]
+            if actual_cues != expected_cues:
+                issues.append(
+                    VerificationIssue(
+                        code="subtitle-roundtrip",
+                        message="Extracted subtitle text or timing differs from the sidecar",
+                    )
+                )
 
     hashes_checked = 0
     if hash_media:
@@ -123,6 +141,8 @@ def verify_muxed_media(
         input_stream_count=len(source_report.streams),
         output_stream_count=len(output_report.streams),
         subtitle_stream_index=new_subtitle.index if new_subtitle else None,
+        subtitle_is_default=new_subtitle.is_default if new_subtitle else None,
+        subtitle_is_forced=new_subtitle.is_forced if new_subtitle else None,
         issues=issues,
         media_hashes_checked=hashes_checked,
         decoded_seconds=decode_seconds,

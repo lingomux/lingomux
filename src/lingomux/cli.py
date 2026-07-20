@@ -267,6 +267,14 @@ def verify_media(
             help="Expected SRT content for a round-trip check.",
         ),
     ] = None,
+    default_track: Annotated[
+        bool,
+        typer.Option("--default", help="Expect the new track to be default."),
+    ] = False,
+    forced: Annotated[
+        bool,
+        typer.Option(help="Expect the new track to be forced."),
+    ] = False,
     hash_media: Annotated[
         bool,
         typer.Option(help="Compare packet hashes for every original video and audio stream."),
@@ -285,6 +293,8 @@ def verify_media(
             language=language,
             title=title,
             expected_subtitle=expected_subtitle,
+            default=default_track,
+            forced=forced,
             hash_media=hash_media,
             decode_seconds=decode_seconds,
         )

@@ -116,6 +116,7 @@ def test_inspect_extract_mux_and_verify(sample_media: Path, tmp_path: Path) -> N
         output=output,
         language="fa",
         title=" Persian ",
+        forced=True,
     )
     assert mux_result.verification.passed
 
@@ -125,12 +126,15 @@ def test_inspect_extract_mux_and_verify(sample_media: Path, tmp_path: Path) -> N
         language="fa",
         title="Persian",
         expected_subtitle=persian,
+        forced=True,
         hash_media=True,
         decode_seconds=1,
     )
     assert verification.passed
     assert verification.media_hashes_checked == 2
     assert verification.subtitle_stream_index == 3
+    assert verification.subtitle_is_default is False
+    assert verification.subtitle_is_forced is True
 
 
 def test_mux_preserves_an_attachment(sample_media: Path, tmp_path: Path) -> None:

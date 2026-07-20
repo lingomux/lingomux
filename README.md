@@ -233,10 +233,14 @@ Verification checks:
 - original stream count, order, type, and codec
 - original language, title, default flag, and forced flag
 - chapter count, timing, and titles
-- new subtitle language and title
+- new subtitle language, title, default flag, and forced flag
 - extracted subtitle text and timing against the sidecar
 - SHA-256 packet hashes for original video and audio when requested
 - video and audio decoding for the requested duration
+
+`verify` expects both new-track flags to be off unless `--default` or `--forced` is supplied.
+`mux --default` stops if a source subtitle is already default because changing an original
+track's disposition would break stream-preservation guarantees.
 
 ## Job manifest
 
