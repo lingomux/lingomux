@@ -38,6 +38,7 @@ Issues = "https://github.com/lingomux/lingomux/issues"
 
 [dependency-groups]
 dev = [
+  "jsonschema>=4.23,<5",
   "pyright>=1.1.390,<2",
   "pytest>=8.3,<10",
   "pytest-cov>=6,<8",

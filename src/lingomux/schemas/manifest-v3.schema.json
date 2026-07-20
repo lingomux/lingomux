@@ -1,0 +1,393 @@
+{
+  "$defs": {
+    "ArtifactRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "size_bytes": {
+          "title": "Size Bytes",
+          "type": "integer"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "role",
+        "path",
+        "size_bytes"
+      ],
+      "title": "ArtifactRecord",
+      "type": "object"
+    },
+    "ManifestPathMode": {
+      "enum": [
+        "absolute",
+        "relative",
+        "salted"
+      ],
+      "title": "ManifestPathMode",
+      "type": "string"
+    },
+    "ToolRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "name",
+        "required",
+        "available"
+      ],
+      "title": "ToolRecord",
+      "type": "object"
+    },
+    "VerificationIssue": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "VerificationIssue",
+      "type": "object"
+    },
+    "VerificationReport": {
+      "additionalProperties": false,
+      "properties": {
+        "input_stream_count": {
+          "title": "Input Stream Count",
+          "type": "integer"
+        },
+        "output_stream_count": {
+          "title": "Output Stream Count",
+          "type": "integer"
+        },
+        "subtitle_stream_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subtitle Stream Index"
+        },
+        "subtitle_is_default": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subtitle Is Default"
+        },
+        "subtitle_is_forced": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subtitle Is Forced"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/VerificationIssue"
+          },
+          "title": "Issues",
+          "type": "array"
+        },
+        "media_hashes_checked": {
+          "default": 0,
+          "title": "Media Hashes Checked",
+          "type": "integer"
+        },
+        "decoded_seconds": {
+          "default": 0.0,
+          "title": "Decoded Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "input_stream_count",
+        "output_stream_count"
+      ],
+      "title": "VerificationReport",
+      "type": "object"
+    }
+  },
+  "$id": "https://lingomux.github.io/schemas/manifest-v3.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "3",
+      "default": "3",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "operation": {
+      "title": "Operation",
+      "type": "string"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "source_kind": {
+      "title": "Source Kind",
+      "type": "string"
+    },
+    "source_stream_index": {
+      "title": "Source Stream Index",
+      "type": "integer"
+    },
+    "source_language": {
+      "title": "Source Language",
+      "type": "string"
+    },
+    "target_language": {
+      "title": "Target Language",
+      "type": "string"
+    },
+    "subtitle_title": {
+      "title": "Subtitle Title",
+      "type": "string"
+    },
+    "subtitle_default": {
+      "title": "Subtitle Default",
+      "type": "boolean"
+    },
+    "subtitle_forced": {
+      "title": "Subtitle Forced",
+      "type": "boolean"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "prompt_version": {
+      "default": "unspecified",
+      "title": "Prompt Version",
+      "type": "string"
+    },
+    "response_schema_version": {
+      "default": "unspecified",
+      "title": "Response Schema Version",
+      "type": "string"
+    },
+    "dialogue_register": {
+      "title": "Dialogue Register",
+      "type": "string"
+    },
+    "max_batch_cues": {
+      "title": "Max Batch Cues",
+      "type": "integer"
+    },
+    "max_batch_characters": {
+      "default": 12000,
+      "title": "Max Batch Characters",
+      "type": "integer"
+    },
+    "max_batch_bytes": {
+      "default": 48000,
+      "title": "Max Batch Bytes",
+      "type": "integer"
+    },
+    "context_cues": {
+      "title": "Context Cues",
+      "type": "integer"
+    },
+    "scene_gap_us": {
+      "title": "Scene Gap Us",
+      "type": "integer"
+    },
+    "hash_media_streams": {
+      "title": "Hash Media Streams",
+      "type": "boolean"
+    },
+    "hash_artifacts": {
+      "title": "Hash Artifacts",
+      "type": "boolean"
+    },
+    "path_privacy_mode": {
+      "$ref": "#/$defs/ManifestPathMode",
+      "default": "absolute"
+    },
+    "decode_seconds": {
+      "title": "Decode Seconds",
+      "type": "number"
+    },
+    "lingomux_version": {
+      "title": "Lingomux Version",
+      "type": "string"
+    },
+    "python_version": {
+      "title": "Python Version",
+      "type": "string"
+    },
+    "operating_system": {
+      "title": "Operating System",
+      "type": "string"
+    },
+    "glossary_sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Glossary Sha256"
+    },
+    "lint_error_count": {
+      "title": "Lint Error Count",
+      "type": "integer"
+    },
+    "lint_warning_count": {
+      "title": "Lint Warning Count",
+      "type": "integer"
+    },
+    "translation_error_count": {
+      "title": "Translation Error Count",
+      "type": "integer"
+    },
+    "translation_warning_count": {
+      "title": "Translation Warning Count",
+      "type": "integer"
+    },
+    "inputs": {
+      "items": {
+        "$ref": "#/$defs/ArtifactRecord"
+      },
+      "title": "Inputs",
+      "type": "array"
+    },
+    "outputs": {
+      "items": {
+        "$ref": "#/$defs/ArtifactRecord"
+      },
+      "title": "Outputs",
+      "type": "array"
+    },
+    "tools": {
+      "items": {
+        "$ref": "#/$defs/ToolRecord"
+      },
+      "title": "Tools",
+      "type": "array"
+    },
+    "verification": {
+      "$ref": "#/$defs/VerificationReport"
+    },
+    "steps": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Steps",
+      "type": "array"
+    }
+  },
+  "required": [
+    "created_at",
+    "operation",
+    "status",
+    "source_kind",
+    "source_stream_index",
+    "source_language",
+    "target_language",
+    "subtitle_title",
+    "subtitle_default",
+    "subtitle_forced",
+    "provider",
+    "model",
+    "dialogue_register",
+    "max_batch_cues",
+    "context_cues",
+    "scene_gap_us",
+    "hash_media_streams",
+    "hash_artifacts",
+    "decode_seconds",
+    "lingomux_version",
+    "python_version",
+    "operating_system",
+    "lint_error_count",
+    "lint_warning_count",
+    "translation_error_count",
+    "translation_warning_count",
+    "inputs",
+    "outputs",
+    "tools",
+    "verification",
+    "steps"
+  ],
+  "title": "PipelineManifest",
+  "type": "object"
+}

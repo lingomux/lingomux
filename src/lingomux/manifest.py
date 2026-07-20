@@ -55,7 +55,14 @@ ImmutableSteps = Annotated[Sequence[str], AfterValidator(_freeze_sequence)]
 
 
 class PipelineManifest(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={
+            "$id": "https://lingomux.github.io/schemas/manifest-v3.schema.json",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+        },
+    )
 
     schema_version: Literal["3"] = "3"
     created_at: str
