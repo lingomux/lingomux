@@ -1,0 +1,99 @@
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+
+from lingomux.media.models import MediaReport, StreamInfo
+from lingomux.process import CommandResult
+from lingomux.transcription.discovery import PythonModuleRuntime
+from lingomux.transcription.faster_runner import transcribe_media_with_faster_whisper
+
+
+def test_transcribe_media_runs_faster_whisper_worker(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    media = tmp_path / "movie.mkv"
+    media.write_bytes(b"media")
+    python = tmp_path / "python.exe"
+    python.write_bytes(b"python")
+    output = tmp_path / "movie.en.srt"
+    calls: list[tuple[str, ...]] = []
+
+    def fake_probe_media(_path: Path) -> MediaReport:
+        return MediaReport(
+            path=str(media),
+            format_name="matroska",
+            streams=[
+                StreamInfo(
+                    index=1,
+                    kind="audio",
+                    codec="aac",
+                    language="eng",
+                    disposition={"default": 1},
+                )
+            ],
+        )
+
+    monkeypatch.setattr("lingomux.transcription.faster_runner.probe_media", fake_probe_media)
+
+    def fake_discovery(
+        *,
+        module: str,
+        distribution: str,
+        executable: Path | None = None,
+    ) -> PythonModuleRuntime:
+        assert module == "faster_whisper"
+        assert distribution == "faster-whisper"
+        assert executable == python
+        return PythonModuleRuntime(
+            executable=python,
+            python_version="3.12.10",
+            package="faster-whisper",
+            package_version="1.2.1",
+        )
+
+    monkeypatch.setattr(
+        "lingomux.transcription.faster_runner.discover_python_module",
+        fake_discovery,
+    )
+
+    def fake_run(
+        arguments: Sequence[str | Path],
+        *,
+        timeout: float | None = None,
+    ) -> CommandResult:
+        rendered = tuple(str(item) for item in arguments)
+        calls.append(rendered)
+        if rendered[0] == str(python):
+            payload = Path(rendered[3])
+            payload.write_text(
+                '{"model":"base.en","device":"cuda","compute_type":"float16",'
+                '"language":"en","language_probability":0.99,"segments":['
+                '{"start":0.0,"end":1.0,"text":"Hello world","words":['
+                '{"word":"Hello","start":0.0,"end":0.4,"probability":0.9},'
+                '{"word":"world","start":0.5,"end":1.0,"probability":0.8}]}]}',
+                encoding="utf-8",
+            )
+        return CommandResult(args=rendered, stdout="", stderr="")
+
+    monkeypatch.setattr("lingomux.transcription.faster_runner.run_command", fake_run)
+
+    report = transcribe_media_with_faster_whisper(
+        media,
+        output=output,
+        language="en-US",
+        model="base.en",
+        python_executable=python,
+        device="cuda",
+        compute_type="float16",
+    )
+
+    assert output.read_text(encoding="utf-8").endswith("Hello world\n")
+    assert report.language == "en"
+    assert report.language_probability == 0.99
+    assert report.word_count == 2
+    assert report.timed_word_coverage == 1.0
+    assert calls[0][0] == "ffmpeg"
+    assert calls[1][0] == str(python)
+    assert "--language" in calls[1]
