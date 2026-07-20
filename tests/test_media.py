@@ -58,6 +58,22 @@ def test_probe_media_sets_a_command_timeout(
     assert probe_media(media).format_name == "unknown"
 
 
+def test_parse_probe_document_ignores_non_finite_numbers() -> None:
+    report = parse_probe_document(
+        Path("sample.mkv"),
+        {
+            "format": {"duration": "nan"},
+            "streams": [{"index": 0, "duration": "Infinity"}],
+            "chapters": [{"start_time": "-Infinity", "end_time": "nan"}],
+        },
+    )
+
+    assert report.duration_seconds is None
+    assert report.streams[0].duration_seconds is None
+    assert report.chapters[0].start_seconds == 0.0
+    assert report.chapters[0].end_seconds == 0.0
+
+
 def test_mux_rejects_a_second_default_subtitle(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
