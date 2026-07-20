@@ -14,9 +14,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Install uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@v8
         with:
           enable-cache: true
       - name: Install Python
@@ -26,7 +26,7 @@ jobs:
       - name: Install FFmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Check formatting and lint
-        run: uv run ruff check .
+        run: uv run ruff format --check . && uv run ruff check .
       - name: Check types
         run: uv run pyright
       - name: Run tests
@@ -35,13 +35,13 @@ jobs:
   tests:
     strategy:
       matrix:
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.11", "3.13", "3.14"]
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Install uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@v8
       - name: Install Python
         run: uv python install ${{ matrix.python-version }}
       - name: Install dependencies
@@ -50,3 +50,19 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Run tests
         run: uv run --python ${{ matrix.python-version }} pytest
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8
+        with:
+          enable-cache: true
+      - name: Install Python
+        run: uv python install 3.12
+      - name: Install dependencies
+        run: uv sync --locked --all-groups --python 3.12
+      - name: Run Windows tests
+        run: uv run --python 3.12 pytest -m "not integration"
