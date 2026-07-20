@@ -3,6 +3,7 @@ from types import MappingProxyType
 from typing import cast
 
 import pytest
+from pytest import MonkeyPatch
 
 from lingomux.errors import InvalidInputError
 from lingomux.manifest import (
@@ -15,6 +16,7 @@ from lingomux.manifest import (
     write_manifest,
 )
 from lingomux.media.verify import VerificationReport
+from lingomux.paths import promote_outputs
 
 
 def test_artifact_and_glossary_hashes(tmp_path: Path) -> None:
@@ -163,9 +165,57 @@ def test_artifact_rejects_a_salt_for_a_nonsalted_mode(
 
 
 def test_write_manifest_requires_explicit_overwrite(tmp_path: Path) -> None:
+    manifest = manifest_fixture(tmp_path)
+    output = tmp_path / "job.json"
+
+    write_manifest(manifest, output)
+
+    assert manifest.path_privacy_mode is ManifestPathMode.ABSOLUTE
+
+    with pytest.raises(InvalidInputError, match="already exists"):
+        write_manifest(manifest, output)
+
+
+def test_write_manifest_preserves_a_late_output(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    manifest = manifest_fixture(tmp_path)
+    output = tmp_path / "job.json"
+
+    def race_before_promotion(
+        artifacts: tuple[tuple[Path, Path], ...],
+        *,
+        overwrite: bool = False,
+    ) -> None:
+        output.write_text("other process", encoding="utf-8")
+        promote_outputs(artifacts, overwrite=overwrite)
+
+    monkeypatch.setattr("lingomux.manifest.promote_outputs", race_before_promotion)
+
+    with pytest.raises(InvalidInputError, match="appeared while the job was running"):
+        write_manifest(manifest, output)
+
+    assert output.read_text(encoding="utf-8") == "other process"
+    assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
+
+
+def test_write_manifest_overwrite_replaces_an_existing_output(tmp_path: Path) -> None:
+    manifest = manifest_fixture(tmp_path)
+    output = tmp_path / "job.json"
+    output.write_text("old manifest", encoding="utf-8")
+
+    write_manifest(manifest, output, overwrite=True)
+
+    assert '"status": "complete"' in output.read_text(encoding="utf-8")
+    assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
+    assert not list(tmp_path.glob(".*.lingomux.backup.*"))
+
+
+def manifest_fixture(tmp_path: Path) -> PipelineManifest:
     artifact = tmp_path / "input.txt"
     artifact.write_text("input", encoding="utf-8")
-    manifest = PipelineManifest(
+    return PipelineManifest(
         created_at="2026-07-20T00:00:00+00:00",
         operation="test",
         status="complete",
@@ -198,11 +248,3 @@ def test_write_manifest_requires_explicit_overwrite(tmp_path: Path) -> None:
         verification=VerificationReport(input_stream_count=1, output_stream_count=2),
         steps=["test"],
     )
-    output = tmp_path / "job.json"
-
-    write_manifest(manifest, output)
-
-    assert manifest.path_privacy_mode is ManifestPathMode.ABSOLUTE
-
-    with pytest.raises(InvalidInputError, match="already exists"):
-        write_manifest(manifest, output)

@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict
 from lingomux.doctor import ToolStatus
 from lingomux.errors import InvalidInputError
 from lingomux.media.verify import VerificationReport
-from lingomux.paths import prepare_output, temporary_sibling
+from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
 
 
 class ManifestPathMode(StrEnum):
@@ -167,7 +167,11 @@ def write_manifest(
             encoding="utf-8",
             newline="\n",
         )
-        os.replace(temporary, target)
+        promote_outputs(((temporary, target),), overwrite=overwrite)
+    except InvalidInputError:
+        if temporary.exists():
+            temporary.unlink()
+        raise
     except OSError as error:
         if temporary.exists():
             temporary.unlink()
