@@ -93,6 +93,17 @@ Do not combine cleanup with a behavior change unless the cleanup is required for
 Avoid generated file churn. Never commit local output media, model weights, credentials,
 provider responses, coverage files, or editor state.
 
+Manifest schemas are exact-version contracts. Do not overwrite an existing schema after it is
+published. For a new contract, update the manifest version and generator output name, then run:
+
+```console
+uv run python scripts/generate_manifest_schema.py
+uv run pytest tests/test_manifest_schema.py
+```
+
+Commit the model, new schema file, generator change, and compatibility note together. The drift
+test must prove that the generated file matches the model for its version.
+
 ## Write tests around observable behavior
 
 A regression test should fail for the original defect and pass after the fix. Prefer assertions
