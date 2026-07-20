@@ -24,6 +24,29 @@ def test_prepare_output_wraps_parent_creation_errors(tmp_path: Path) -> None:
         prepare_output(parent / "output.srt", suffix=".srt")
 
 
+def test_prepare_output_rejects_input_replacement_and_existing_files(tmp_path: Path) -> None:
+    target = tmp_path / "output.srt"
+    target.write_text("existing", encoding="utf-8")
+
+    with pytest.raises(InvalidInputError, match="cannot replace an input"):
+        prepare_output(target, inputs=(target,), overwrite=True)
+    with pytest.raises(InvalidInputError, match="already exists"):
+        prepare_output(target)
+
+
+def test_promote_outputs_rejects_invalid_artifact_sets(tmp_path: Path) -> None:
+    staged = tmp_path / "staged.txt"
+    target = tmp_path / "target.txt"
+    staged.write_text("content", encoding="utf-8")
+
+    with pytest.raises(InvalidInputError, match="must be unique"):
+        promote_outputs(((staged, target), (staged, target)))
+    with pytest.raises(InvalidInputError, match="does not exist"):
+        promote_outputs(((tmp_path / "missing.txt", target),))
+    with pytest.raises(InvalidInputError, match="cannot equal"):
+        promote_outputs(((staged, staged),))
+
+
 def test_promote_outputs_commits_every_staged_file(tmp_path: Path) -> None:
     staged_one = tmp_path / "staged-one.txt"
     staged_two = tmp_path / "staged-two.txt"

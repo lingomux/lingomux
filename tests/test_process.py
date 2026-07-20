@@ -1,3 +1,4 @@
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -41,3 +42,23 @@ def test_run_command_wraps_launch_errors(monkeypatch: MonkeyPatch) -> None:
 
     with pytest.raises(ExternalToolError, match="Cannot start command tool"):
         run_command(("tool", "--version"))
+
+
+def test_run_command_reports_a_missing_executable(monkeypatch: MonkeyPatch) -> None:
+    def missing(*_args: object, **_kwargs: object) -> None:
+        raise FileNotFoundError
+
+    monkeypatch.setattr("lingomux.process.subprocess.run", missing)
+
+    with pytest.raises(ExternalToolError, match="Required command was not found: tool"):
+        run_command(("tool",))
+
+
+def test_run_command_reports_a_timeout(monkeypatch: MonkeyPatch) -> None:
+    def timeout(*_args: object, **_kwargs: object) -> None:
+        raise subprocess.TimeoutExpired(cmd="tool", timeout=3)
+
+    monkeypatch.setattr("lingomux.process.subprocess.run", timeout)
+
+    with pytest.raises(ExternalToolError, match="timed out after 3 seconds"):
+        run_command(("tool",), timeout=3)
