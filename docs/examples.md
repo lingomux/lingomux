@@ -51,9 +51,10 @@ uv run lingomux plan film.mkv --from en --to fa --json
 Useful automation fields:
 
 - `already_present` tells a caller that no new target track should be added. Existing-track validation is planned.
-- `source_kind` identifies an embedded text source or a missing speech-recognition stage.
+- `source_kind` identifies embedded text or the local speech-recognition path.
 - `source_stream_index` can be passed to `extract`.
-- `ready_to_run` is false when a required stage is not implemented or a source subtitle such as MP4 `mov_text` cannot be copied into Matroska.
+- `source_subtype` distinguishes full dialogue, forced, SDH, commentary, lyrics, and signs tracks.
+- `ready_to_run` describes the one-command `run` path. It remains false for local transcription even though the separate `transcribe` command is ready.
 - each step reports `network` and `encodes_media` separately.
 
 When language metadata is missing or wrong, inspect the file and choose an absolute stream index:
@@ -64,6 +65,43 @@ uv run lingomux run film.mkv --from en --to fa --source-track 2 --title Persian 
 ```
 
 The second command is also a copy-ready PowerShell form because it is on one line.
+
+## Local Whisper transcription
+
+Check that the OpenAI Whisper CLI is visible:
+
+```console
+uv run lingomux doctor
+```
+
+Transcribe a cached model without a network download:
+
+```console
+uv run lingomux transcribe episode-01.mkv \
+  --language en \
+  --model small \
+  --output episode-01.en.srt \
+  --json
+```
+
+The JSON result records the absolute audio stream index, its container language, the selected model, detected or requested language, cue count, duration, lint warning count, and selection reasons.
+
+If the default audio is a dub or the container metadata is unreliable, inspect and select the dialogue stream yourself:
+
+```console
+uv run lingomux inspect episode-01.mkv
+uv run lingomux transcribe episode-01.mkv --audio-track 3 --language ja --model medium --output episode-01.ja.srt
+```
+
+Automatic selection penalizes commentary and audio-description dispositions or titles. An explicit index always wins. The command extracts only the selected stream to temporary 16 kHz mono PCM for Whisper. It does not re-encode the source media.
+
+Whisper can detect the spoken language when `--language` is omitted:
+
+```console
+uv run lingomux transcribe interview.mov --model turbo --output interview.source.srt
+```
+
+The standard Whisper `turbo` model is intended for transcription, not translation to a target language. LingoMux always asks Whisper for source-language transcription. Translate that SRT in the next stage so glossary, context, and target-language checks still apply.
 
 ## Full embedded text run
 
@@ -172,6 +210,40 @@ uv run lingomux mux film.mkv film.fa.srt \
   --default \
   --output film.fa.mkv
 ```
+
+## Subtitle presentation and containers
+
+Create an ASS sidecar with player-facing font, size, color, outline, alignment, and margins:
+
+```console
+uv run lingomux style film.fa.srt \
+  --language fa \
+  --font-name "Vazirmatn" \
+  --font-size 54 \
+  --primary-color "#F7F7F7" \
+  --background-color "#00000080" \
+  --outline 2.5 \
+  --alignment 2 \
+  --margin-vertical 70 \
+  --output film.fa.ass
+```
+
+Mux the styled track into Matroska:
+
+```console
+uv run lingomux mux film.mkv film.fa.ass --language fa --title Persian --output film.fa.mkv
+```
+
+Container behavior:
+
+| Output suffix | New sidecars | New subtitle codec | Important limit |
+| --- | --- | --- | --- |
+| `.mkv` | SRT, ASS, SSA, WebVTT | copied, except WebVTT becomes SRT | Best choice for styled ASS |
+| `.mp4` | SRT, WebVTT | `mov_text` | No ASS or SSA styling, no attachments |
+| `.m4v` | SRT, WebVTT | `mov_text` | Same checks as MP4 |
+| `.mov` | SRT, WebVTT | `mov_text` | Same checks as MP4 |
+
+An MKV can keep an ASS track with its settings, but a player can still override soft-subtitle preferences. For a fixed appearance on every player, subtitles must be burned into video. LingoMux does not provide video burn-in yet because that operation re-encodes video and needs separate quality controls.
 
 ## Deep verification JSON
 
