@@ -51,8 +51,9 @@ Integration tests generate their own short media and require FFmpeg and ffprobe:
 uv run pytest -m integration
 ```
 
-The integration suite covers extraction, muxing, attachments, subtitle round trips, packet
-hashes, decoding, and artifact promotion. A generated demo can also be exercised by following
+The integration suite covers extraction, muxing, attachments, subtitle round trips, hard-sub
+pixels and audio preservation, packet hashes, decoding, and artifact promotion. A generated
+demo can also be exercised by following
 [examples/demo/README.md](../examples/demo/README.md).
 
 Before requesting review for a code change, run the repository checks:
@@ -64,6 +65,10 @@ uv run pyright
 uv run pytest --cov=lingomux --cov-report=term-missing
 uv build
 ```
+
+The configured line-coverage floor is 88 percent. A full coverage run fails below it. Focused
+test commands should omit `--cov` because a single module is not expected to satisfy the
+repository floor.
 
 If a check cannot run in the local environment, state which command was skipped and why. Do
 not describe an unrun check as passing.
