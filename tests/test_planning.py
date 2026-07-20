@@ -6,6 +6,7 @@ from pytest import MonkeyPatch
 from lingomux.errors import InvalidInputError
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.planning import plan_pipeline
+from lingomux.subtitles import SubtitleSubtype
 
 
 def report_with_subtitles(*streams: StreamInfo) -> MediaReport:
@@ -209,3 +210,83 @@ def test_plan_rejects_an_explicit_audio_source_track(monkeypatch: MonkeyPatch) -
             source_language="en",
             source_stream_index=1,
         )
+
+
+def test_plan_does_not_treat_forced_subtitles_as_full_target(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(
+                index=2,
+                kind="subtitle",
+                codec="subrip",
+                language="fas",
+                title="Persian Forced",
+                disposition={"forced": 1},
+            ),
+            StreamInfo(index=3, kind="subtitle", codec="subrip", language="eng"),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="fa", source_language="en")
+
+    assert not plan.already_present
+    assert plan.source_stream_index == 3
+    assert plan.target_subtype is SubtitleSubtype.FULL_DIALOGUE
+
+
+def test_plan_prefers_full_dialogue_over_default_forced_source(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(
+                index=2,
+                kind="subtitle",
+                codec="subrip",
+                language="eng",
+                title="English Forced",
+                disposition={"default": 1, "forced": 1},
+            ),
+            StreamInfo(
+                index=3,
+                kind="subtitle",
+                codec="subrip",
+                language="eng",
+                title="English",
+            ),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="fa", source_language="en")
+
+    assert plan.source_stream_index == 3
+    assert plan.source_subtype is SubtitleSubtype.FULL_DIALOGUE
+
+
+def test_plan_can_request_an_existing_sdh_target(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(
+                index=2,
+                kind="subtitle",
+                codec="subrip",
+                language="fas",
+                title="Persian SDH",
+                disposition={"hearing_impaired": 1},
+            ),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(
+        Path("film.mkv"),
+        target_language="fa",
+        target_subtype=SubtitleSubtype.SDH,
+    )
+
+    assert plan.already_present
+    assert plan.source_subtype is SubtitleSubtype.SDH

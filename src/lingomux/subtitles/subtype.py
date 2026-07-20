@@ -47,6 +47,8 @@ def infer_subtitle_subtype(stream: SubtitleStream) -> SubtitleSubtype:
         return SubtitleSubtype.LYRICS
     if any(phrase in title for phrase in ("foreign parts", "songs and signs")):
         return SubtitleSubtype.SIGNS
-    if words.intersection({"forced", "signs"}):
+    if "forced" in words:
         return SubtitleSubtype.FORCED
+    if "signs" in words:
+        return SubtitleSubtype.SIGNS
     return SubtitleSubtype.FULL_DIALOGUE

@@ -10,6 +10,7 @@ from lingomux.subtitles import SubtitleSubtype, infer_subtitle_subtype
         ("English", {}, SubtitleSubtype.FULL_DIALOGUE),
         ("English Forced", {}, SubtitleSubtype.FORCED),
         ("Songs and Signs", {}, SubtitleSubtype.SIGNS),
+        ("English Signs", {}, SubtitleSubtype.SIGNS),
         ("English SDH", {}, SubtitleSubtype.SDH),
         ("Closed Captions", {}, SubtitleSubtype.SDH),
         ("Director Commentary", {}, SubtitleSubtype.COMMENTARY),

@@ -10,6 +10,7 @@ from lingomux.languages import languages_match, normalize_language_tag, normaliz
 from lingomux.media import probe_media
 from lingomux.media.extract import TEXT_SUBTITLE_CODECS
 from lingomux.media.models import StreamInfo
+from lingomux.subtitles import SubtitleSubtype, infer_subtitle_subtype
 
 MATROSKA_STREAM_COPY_INCOMPATIBLE_SUBTITLE_CODECS = frozenset({"mov_text"})
 
@@ -32,6 +33,8 @@ class PipelinePlan(BaseModel):
     source_kind: str
     source_stream_index: int | None = None
     source_language: str | None = None
+    source_subtype: SubtitleSubtype | None = None
+    target_subtype: SubtitleSubtype = SubtitleSubtype.FULL_DIALOGUE
     output: str | None = None
     already_present: bool = False
     ready_to_run: bool
@@ -44,6 +47,7 @@ def plan_pipeline(
     target_language: str,
     source_language: str | None = None,
     source_stream_index: int | None = None,
+    target_subtype: SubtitleSubtype = SubtitleSubtype.FULL_DIALOGUE,
 ) -> PipelinePlan:
     report = probe_media(media)
     target = normalize_translation_target(target_language)
@@ -54,7 +58,12 @@ def plan_pipeline(
         if stream.codec in TEXT_SUBTITLE_CODECS
     ]
     target_stream = next(
-        (stream for stream in text_streams if languages_match(stream.language, target)),
+        (
+            stream
+            for stream in text_streams
+            if languages_match(stream.language, target)
+            and infer_subtitle_subtype(stream) is target_subtype
+        ),
         None,
     )
     inspect_step = PlanStep(
@@ -69,6 +78,8 @@ def plan_pipeline(
             source_kind="embedded-target",
             source_stream_index=target_stream.index,
             source_language=target,
+            source_subtype=infer_subtitle_subtype(target_stream),
+            target_subtype=target_subtype,
             already_present=True,
             ready_to_run=False,
             steps=[
@@ -95,6 +106,7 @@ def plan_pipeline(
     output = _default_output(Path(report.path), target)
     if source_stream is not None:
         source_tag = requested_source or _normalized_stream_language(source_stream)
+        source_subtype = infer_subtitle_subtype(source_stream)
         incompatible_streams = [
             stream
             for stream in report.streams_of_type("subtitle")
@@ -114,13 +126,18 @@ def plan_pipeline(
             source_kind="embedded-text",
             source_stream_index=source_stream.index,
             source_language=source_tag,
+            source_subtype=source_subtype,
+            target_subtype=target_subtype,
             output=str(output),
             ready_to_run=can_stream_copy,
             steps=[
                 inspect_step,
                 PlanStep(
                     name="extract",
-                    detail=f"Extract text subtitle stream {source_stream.index} as UTF-8 SRT",
+                    detail=(
+                        f"Extract {source_subtype.value} text subtitle stream "
+                        f"{source_stream.index} as UTF-8 SRT"
+                    ),
                     status="ready",
                 ),
                 PlanStep(
@@ -152,6 +169,7 @@ def plan_pipeline(
         target_language=target,
         source_kind="speech-recognition",
         source_language=requested_source,
+        target_subtype=target_subtype,
         output=str(output),
         ready_to_run=False,
         steps=[
@@ -213,9 +231,32 @@ def _select_source(
             for stream in text_streams
             if languages_match(stream.language, requested_language)
         ]
-    return next((stream for stream in candidates if stream.is_default), None) or next(
-        iter(candidates), None
-    )
+    candidates = [
+        stream
+        for stream in candidates
+        if infer_subtitle_subtype(stream)
+        in {SubtitleSubtype.FULL_DIALOGUE, SubtitleSubtype.SDH, SubtitleSubtype.UNKNOWN}
+    ]
+    return max(candidates, key=_source_score, default=None)
+
+
+def _source_score(stream: StreamInfo) -> tuple[int, int]:
+    subtype_score = {
+        SubtitleSubtype.FULL_DIALOGUE: 100,
+        SubtitleSubtype.SDH: 70,
+        SubtitleSubtype.UNKNOWN: 30,
+    }.get(infer_subtitle_subtype(stream), -100)
+    codec_score = {
+        "subrip": 20,
+        "text": 20,
+        "webvtt": 20,
+        "ass": 15,
+        "ssa": 15,
+        "mov_text": 10,
+        "eia_608": 5,
+    }.get(stream.codec, 0)
+    default_score = 15 if stream.is_default else 0
+    return subtype_score + codec_score + default_score, -stream.index
 
 
 def _normalized_stream_language(stream: StreamInfo) -> str:
