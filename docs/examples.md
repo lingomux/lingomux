@@ -179,7 +179,11 @@ The JSON result includes separate `translation_quality` and `lint` reports. Tran
 
 ```console
 uv run lingomux lint film.fa.srt --language fa --strict --json
+uv run lingomux lint film.fa.srt --language fa --profile streaming --strict --json
 ```
+
+The JSON `profile` field is `default` when no named profile is selected. Named profiles make the
+threshold choice explicit for repeatable distribution checks.
 
 Exit codes:
 

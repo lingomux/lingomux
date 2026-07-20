@@ -316,7 +316,12 @@ Before writing a translated file, LingoMux checks that cue IDs and timing stayed
 
 ```console
 uv run lingomux lint film.fa.srt --language fa --strict
+uv run lingomux lint film.fa.srt --language fa --profile broadcast --strict
 ```
+
+Without `--profile`, lint keeps the original default thresholds. Named `general`, `broadcast`, and
+`streaming` profiles apply distribution thresholds plus language-specific reading speed and line
+width overrides.
 
 The generic rules cover:
 
