@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import secrets
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -138,7 +139,7 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def glossary_sha256(glossary: dict[str, str]) -> str | None:
+def glossary_sha256(glossary: Mapping[str, str]) -> str | None:
     if not glossary:
         return None
     content = json.dumps(

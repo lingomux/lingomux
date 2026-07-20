@@ -88,7 +88,7 @@ def build_chat_request(model: str, batch: TranslationBatch) -> JsonObject:
         "source_language": batch.source_language,
         "target_language": batch.target_language,
         "register": batch.dialogue_register,
-        "glossary": batch.glossary,
+        "glossary": dict(batch.glossary),
         "context_before": [item.model_dump(mode="json") for item in batch.context_before],
         "cues_to_translate": [item.model_dump(mode="json") for item in batch.cues],
         "context_after": [item.model_dump(mode="json") for item in batch.context_after],

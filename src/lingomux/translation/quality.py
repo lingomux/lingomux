@@ -3,9 +3,11 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Mapping, Sequence
+from typing import Annotated
 
 import regex
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_serializer
 
 from lingomux.subtitles import Severity, TimedDocument
 
@@ -26,11 +28,26 @@ class TranslationIssue(BaseModel):
     cue_id: str | None = None
 
 
+def _freeze_translation_issues(
+    value: Sequence[TranslationIssue],
+) -> Sequence[TranslationIssue]:
+    return tuple(value)
+
+
+ImmutableTranslationIssues = Annotated[
+    Sequence[TranslationIssue], AfterValidator(_freeze_translation_issues)
+]
+
+
 class TranslationQualityReport(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     cue_count: int
-    issues: list[TranslationIssue] = Field(default_factory=list[TranslationIssue])
+    issues: ImmutableTranslationIssues = Field(default_factory=tuple, validate_default=True)
+
+    @field_serializer("issues")
+    def serialize_issues(self, value: Sequence[TranslationIssue]) -> list[TranslationIssue]:
+        return list(value)
 
     @property
     def error_count(self) -> int:
@@ -56,7 +73,7 @@ def check_translation_integrity(
     source: TimedDocument,
     target: TimedDocument,
     *,
-    glossary: dict[str, str] | None = None,
+    glossary: Mapping[str, str] | None = None,
 ) -> TranslationQualityReport:
     issues: list[TranslationIssue] = []
     source_by_id = {cue.id: cue for cue in source.cues}

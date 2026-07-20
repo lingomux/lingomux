@@ -1,3 +1,6 @@
+import json
+from typing import cast
+
 import pytest
 
 from lingomux.errors import InvalidInputError, ProviderResponseError
@@ -87,7 +90,74 @@ def test_batches_stop_at_scene_boundaries() -> None:
 
     assert len(batches) == 3
     assert [item.cue_id for item in batches[0].context_after] == ["2"]
-    assert batches[2].context_before == []
+    assert batches[2].context_before == ()
+
+
+def test_translation_contracts_copy_and_freeze_collections() -> None:
+    glossary = {"Captain": "kapitan"}
+    cue_list = [TranslationText(cue_id="1", text="Translate me")]
+    batch = TranslationBatch(
+        source_language="en",
+        target_language="fa",
+        glossary=glossary,
+        cues=cue_list,
+    )
+    result = TranslationResult(translations=cue_list)
+    settings = TranslationSettings(
+        source_language="en",
+        target_language="fa",
+        glossary=glossary,
+    )
+    glossary["Captain"] = "changed"
+    cue_list.append(TranslationText(cue_id="2", text="Later"))
+
+    assert batch.glossary == {"Captain": "kapitan"}
+    assert settings.glossary == {"Captain": "kapitan"}
+    assert len(batch.cues) == 1
+    assert len(result.translations) == 1
+
+    mutable_batch_glossary = cast(dict[str, str], batch.glossary)
+    mutable_settings_glossary = cast(dict[str, str], settings.glossary)
+    with pytest.raises(TypeError):
+        mutable_batch_glossary["Station"] = "istgah"
+    with pytest.raises(AttributeError):
+        mutable_batch_glossary.update({"Station": "istgah"})
+    with pytest.raises(AttributeError):
+        mutable_settings_glossary.pop("Captain")
+    assert not isinstance(batch.glossary, dict)
+    with pytest.raises(AttributeError):
+        cast(list[TranslationText], batch.cues).append(TranslationText(cue_id="2", text="Later"))
+    with pytest.raises(AttributeError):
+        cast(list[TranslationText], result.translations).clear()
+
+
+def test_translation_models_keep_json_collection_shapes() -> None:
+    cue = TranslationText(cue_id="1", text="Translate me")
+    batch = TranslationBatch(
+        source_language="en",
+        target_language="fa",
+        glossary={"Captain": "kapitan"},
+        context_before=[TranslationText(cue_id="0", text="Earlier")],
+        cues=[cue],
+        context_after=[TranslationText(cue_id="2", text="Later")],
+    )
+    result = TranslationResult(translations=[cue])
+    settings = TranslationSettings(
+        source_language="en",
+        target_language="fa",
+        glossary={"Captain": "kapitan"},
+    )
+
+    batch_json = json.loads(batch.model_dump_json())
+    result_json = json.loads(result.model_dump_json())
+    settings_json = json.loads(settings.model_dump_json())
+
+    assert isinstance(batch_json["glossary"], dict)
+    assert isinstance(batch_json["context_before"], list)
+    assert isinstance(batch_json["cues"], list)
+    assert isinstance(batch_json["context_after"], list)
+    assert isinstance(result_json["translations"], list)
+    assert settings_json["glossary"] == {"Captain": "kapitan"}
 
 
 def test_translation_preserves_ids_and_timing() -> None:

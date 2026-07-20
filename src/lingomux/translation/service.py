@@ -1,11 +1,14 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from collections.abc import Mapping
+
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 from lingomux.errors import InvalidInputError, ProviderResponseError
 from lingomux.languages import languages_match, normalize_language_tag, normalize_translation_target
 from lingomux.subtitles import Severity, SubtitleCue, TimedDocument, lint_document
 from lingomux.translation.contracts import (
+    ImmutableStringDictionary,
     TranslationBatch,
     TranslationProvider,
     TranslationResult,
@@ -19,10 +22,14 @@ class TranslationSettings(BaseModel):
     source_language: str
     target_language: str
     dialogue_register: str = "natural dialogue"
-    glossary: dict[str, str] = Field(default_factory=dict)
+    glossary: ImmutableStringDictionary = Field(default_factory=dict, validate_default=True)
     max_batch_cues: int = Field(default=16, ge=1, le=100)
     context_cues: int = Field(default=3, ge=0, le=20)
     scene_gap_us: int = Field(default=8_000_000, ge=0)
+
+    @field_serializer("glossary")
+    def serialize_glossary(self, value: Mapping[str, str]) -> dict[str, str]:
+        return dict(value)
 
 
 def translate_document(
@@ -87,7 +94,7 @@ def build_batches(
     source_language: str,
     target_language: str,
     dialogue_register: str,
-    glossary: dict[str, str],
+    glossary: Mapping[str, str],
     max_batch_cues: int,
     context_cues: int,
     scene_gap_us: int,
@@ -141,7 +148,9 @@ def _translate_with_fallback(
         )
         left_result = _translate_with_fallback(provider, left)
         right_result = _translate_with_fallback(provider, right)
-        return TranslationResult(translations=left_result.translations + right_result.translations)
+        return TranslationResult(
+            translations=tuple(left_result.translations) + tuple(right_result.translations)
+        )
 
 
 def _validate_result(batch: TranslationBatch, result: TranslationResult) -> None:

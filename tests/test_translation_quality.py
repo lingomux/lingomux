@@ -1,5 +1,14 @@
-from lingomux.subtitles import SubtitleCue, TimedDocument
-from lingomux.translation import check_translation_integrity
+import json
+from typing import cast
+
+import pytest
+
+from lingomux.subtitles import Severity, SubtitleCue, TimedDocument
+from lingomux.translation import (
+    TranslationIssue,
+    TranslationQualityReport,
+    check_translation_integrity,
+)
 
 
 def document(language: str, texts: list[str]) -> TimedDocument:
@@ -27,7 +36,28 @@ def test_accepts_equivalent_digits_and_glossary_value() -> None:
         glossary={"Captain": "کاپیتان"},
     )
 
-    assert report.issues == []
+    assert report.issues == ()
+
+
+def test_translation_quality_report_freezes_issues_and_keeps_json_shape() -> None:
+    issue_list = [
+        TranslationIssue(
+            severity=Severity.WARNING,
+            code="translation-review",
+            message="Review this cue",
+            cue_id="1",
+        )
+    ]
+    report = TranslationQualityReport(cue_count=1, issues=issue_list)
+    issue_list.clear()
+
+    assert len(report.issues) == 1
+    with pytest.raises(AttributeError):
+        cast(list[TranslationIssue], report.issues).append(report.issues[0])
+
+    payload = json.loads(report.model_dump_json())
+    assert isinstance(payload["issues"], list)
+    assert payload["issues"][0]["code"] == "translation-review"
 
 
 def test_blocks_number_and_glossary_loss() -> None:
