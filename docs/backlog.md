@@ -16,6 +16,8 @@ Priorities:
 Statuses:
 
 - Ready: the expected behavior and test boundary are clear
+- In progress: part of the acceptance test is implemented
+- Complete: the acceptance test is covered by code and tests
 - Design: a contract or product decision must be written before implementation
 - Blocked: a listed dependency is not complete
 - Later: valid work that is outside the next product milestone
@@ -46,7 +48,7 @@ Product work with a defined boundary:
 
 Specialist work:
 
-- speech recognition: `ASR-001` through `ASR-009`
+- speech recognition: `ASR-001` through `ASR-010`
 - bitmap subtitle OCR: `OCR-001` through `OCR-006`
 - synchronization research: `SYNC-001` through `SYNC-006`
 - Persian benchmark and cue fitting: `TRANS-008` through `TRANS-013`
@@ -61,7 +63,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
 | CORE-001 | P0 | Ready | Validate an existing target track | None | A `validate` command extracts the selected track, runs subtitle and media checks, emits JSON, and exits with code 2 when checks reject it |
-| CORE-002 | P0 | Design | Score source subtitle candidates | `LANG-001` | Ranking considers language, subtype, codec, title, default flag, and user override; ties are reported instead of silently choosing the first track |
+| CORE-002 | P0 | In progress | Score source subtitle candidates | `LANG-001` | Ranking considers language, subtype, codec, title, default flag, and user override; ties are reported instead of silently choosing the first track |
 | CORE-003 | P0 | Ready | Detect bitmap target tracks before planning a new track | None | A target-language PGS or VobSub stream is reported as existing and is not treated as a missing target |
 | CORE-004 | P1 | Design | Define a reusable stage contract | None | Inspect, acquire, transcribe, align, translate, fit, lint, package, and verify stages share typed input, output, evidence, progress, and failure records |
 | CORE-005 | P1 | Blocked | Save resumable job state | `CORE-004`, `MAN-002` | An interrupted job resumes after the last verified stage without repeating provider or media work |
@@ -89,14 +91,15 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
 | ASR-001 | P1 | Design | Define word timing and confidence records | `CORE-004` | Every word distinguishes aligned, interpolated, and unknown timing and can record confidence and speaker identity |
-| ASR-002 | P1 | Design | Select an audio source track | None | Planning scores language, channels, commentary, descriptive audio, title, and default flag; ambiguous choices require an override |
-| ASR-003 | P1 | Blocked | Add a deterministic audio downmix plan | `ASR-002` | Generated FFmpeg arguments record track, channel mapping, sample rate, and normalization decisions |
+| ASR-002 | P1 | In progress | Select an audio source track | None | Planning scores language, channels, commentary, descriptive audio, title, and default flag; ambiguous choices require an override |
+| ASR-003 | P1 | In progress | Add a deterministic audio downmix plan | `ASR-002` | Generated FFmpeg arguments record track, channel mapping, sample rate, and normalization decisions |
 | ASR-004 | P1 | Blocked | Add a faster-whisper adapter | `ASR-001`, `ASR-003` | Local transcription produces source cues and word records, reports model revision, and passes a licensed or generated audio test |
 | ASR-005 | P1 | Blocked | Add VAD and confidence policy | `ASR-004` | Silence, music-only spans, low-confidence words, and repeated hallucinated text are reported using configurable thresholds |
-| ASR-006 | P1 | Blocked | Add language detection with an explicit override | `ASR-004` | Detection confidence is retained, low confidence blocks continuation, and an override is recorded |
+| ASR-006 | P1 | In progress | Add language detection with an explicit override | `ASR-004` | Detection confidence is retained, low confidence blocks continuation, and an override is recorded |
 | ASR-007 | P1 | Design | Add model cache, checksum, and license records | `MAN-003` | Downloads resume safely, revisions are pinned, checksums are verified, and missing license metadata blocks an automated run |
 | ASR-008 | P2 | Blocked | Add optional WhisperX alignment | `ASR-001`, `ASR-004` | Missing language models and partial alignment produce explicit coverage instead of invented word times |
 | ASR-009 | P2 | Blocked | Build an ASR benchmark runner | `ASR-004` | Reports include WER, word-boundary error, memory, runtime, and difficult-audio categories on licensed fixtures |
+| ASR-010 | P1 | Complete | Add an installed OpenAI Whisper CLI adapter | None | A cached model produces checked SRT from a selected audio stream, missing tools or models fail clearly, and model downloads require an explicit flag |
 
 ## Bitmap subtitle OCR
 
@@ -125,15 +128,16 @@ request limits, attribution rules, and tests that do not contact the live servic
 
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
-| LANG-001 | P0 | Design | Model subtitle subtype | None | Full dialogue, forced, signs, SDH, commentary, lyrics, and unknown are distinct typed values |
-| LANG-002 | P0 | Blocked | Include subtype in target-presence decisions | `LANG-001` | A forced target track does not satisfy a request for full dialogue, and the reverse is also rejected |
+| LANG-001 | P0 | Complete | Model subtitle subtype | None | Full dialogue, forced, signs, SDH, commentary, lyrics, and unknown are distinct typed values |
+| LANG-002 | P0 | Complete | Include subtype in target-presence decisions | `LANG-001` | A forced target track does not satisfy a request for full dialogue, and the reverse is also rejected |
 | LANG-003 | P1 | Design | Add configurable language lint profiles | None | Reading speed, line count, line width, gaps, duration, script, and punctuation rules can vary by language and distribution profile |
-| LANG-004 | P1 | Ready | Preserve qualified BCP 47 tags in Matroska | None | Script and region tags survive through IETF language metadata while legacy tags remain compatible |
+| LANG-004 | P1 | Complete | Preserve qualified BCP 47 tags in Matroska | None | Script and region tags survive through IETF language metadata while legacy tags remain compatible |
 | LANG-005 | P1 | Blocked | Preserve SDH and speaker semantics | `LANG-001` | Speaker labels, sound descriptions, music markers, positioning, and style spans survive translation or produce warnings |
-| LANG-006 | P2 | Design | Add ASS and WebVTT document adapters | None | Round-trip tests cover style spans, positioning, voice tags, notes, and unsupported-feature warnings |
-| LANG-007 | P2 | Blocked | Add an MP4 packaging adapter | `LANG-004` | Supported text converts to `mov_text`, incompatible features are reported, and original media preservation is verified |
+| LANG-006 | P2 | In progress | Add ASS and WebVTT document adapters | None | Round-trip tests cover style spans, positioning, voice tags, notes, and unsupported-feature warnings |
+| LANG-007 | P2 | Complete | Add an MP4 packaging adapter | `LANG-004` | Supported text converts to `mov_text`, incompatible features are reported, and original media preservation is verified |
 | LANG-008 | P1 | Design | Test RTL rendering in supported players | None | Published results cover VLC, mpv, Jellyfin, and browser WebVTT with Persian, numbers, punctuation, markup, and mixed scripts |
 | LANG-009 | P1 | Blocked, GFI | Add language-profile fixture packs | `LANG-003` | Each profile has passing and failing samples with expected issue codes |
+| LANG-010 | P2 | Complete | Write validated ASS presentation settings | None | Font, size, colors, emphasis, outline, shadow, alignment, margins, and script resolution are tested in generated ASS output |
 
 ## Translation providers and quality
 
