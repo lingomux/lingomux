@@ -963,6 +963,10 @@ def sync_subtitle_to_reference(
     ] = 750,
     overwrite: Annotated[bool, typer.Option(help="Replace an existing output file.")] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+    include_anchors: Annotated[
+        bool,
+        typer.Option(help="Include sampled cue IDs and times in JSON output."),
+    ] = False,
 ) -> None:
     """Align an SRT file to a known-timed SRT using matching text cues."""
     try:
@@ -992,6 +996,8 @@ def sync_subtitle_to_reference(
         raise typer.Exit(code=1) from error
     if as_json:
         payload = report.model_dump(mode="json")
+        if not include_anchors:
+            payload.pop("sampled_anchors", None)
         payload["output"] = str(result)
         typer.echo(json.dumps(payload, indent=2))
     else:

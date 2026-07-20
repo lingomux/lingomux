@@ -549,6 +549,49 @@ def test_sync_rejects_nonfinite_minimum_coverage(tmp_path: Path) -> None:
     assert "finite number from 0 to 1" in result.stderr
 
 
+def test_sync_json_can_include_sampled_anchors(tmp_path: Path) -> None:
+    subtitle_text = (
+        "1\n00:00:01,000 --> 00:00:02,000\nFirst line\n\n"
+        "2\n00:00:03,000 --> 00:00:04,000\nSecond line\n\n"
+        "3\n00:00:05,000 --> 00:00:06,000\nThird line\n"
+    )
+    reference = tmp_path / "reference.srt"
+    candidate = tmp_path / "candidate.srt"
+    reference.write_text(subtitle_text, encoding="utf-8")
+    candidate.write_text(subtitle_text, encoding="utf-8")
+
+    hidden = runner.invoke(
+        app,
+        [
+            "sync",
+            str(reference),
+            str(candidate),
+            "--output",
+            str(tmp_path / "hidden.srt"),
+            "--json",
+        ],
+    )
+    included = runner.invoke(
+        app,
+        [
+            "sync",
+            str(reference),
+            str(candidate),
+            "--output",
+            str(tmp_path / "included.srt"),
+            "--json",
+            "--include-anchors",
+        ],
+    )
+
+    assert hidden.exit_code == 0
+    assert included.exit_code == 0
+    assert "sampled_anchors" not in json.loads(hidden.stdout)
+    anchors = json.loads(included.stdout)["sampled_anchors"]
+    assert [anchor["candidate_cue_id"] for anchor in anchors] == ["1", "2", "3"]
+    assert "text" not in anchors[0]
+
+
 def test_transcribe_reports_audio_selection(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
