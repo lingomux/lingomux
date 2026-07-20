@@ -57,6 +57,8 @@ class PipelineManifest(BaseModel):
     subtitle_forced: bool
     provider: str
     model: str
+    prompt_version: str = "unspecified"
+    response_schema_version: str = "unspecified"
     dialogue_register: str
     max_batch_cues: int
     max_batch_characters: int = 12_000

@@ -38,6 +38,7 @@ from lingomux.translation import (
     TranslationQualityReport,
     TranslationSettings,
     check_translation_integrity,
+    provider_contract_versions,
     translate_document,
 )
 
@@ -98,6 +99,7 @@ def run_embedded_subtitle_pipeline(
             f"Unknown manifest path privacy mode: {manifest_path_privacy}"
         ) from error
     path_salt = _manifest_path_salt(normalized_path_privacy, manifest_path_salt)
+    prompt_version, response_schema_version = provider_contract_versions(provider)
 
     source = media.resolve()
     plan = plan_pipeline(
@@ -221,6 +223,8 @@ def run_embedded_subtitle_pipeline(
                 subtitle_forced=forced,
                 provider=provider.name,
                 model=model_name,
+                prompt_version=prompt_version,
+                response_schema_version=response_schema_version,
                 dialogue_register=settings.dialogue_register,
                 max_batch_cues=settings.max_batch_cues,
                 max_batch_characters=settings.max_batch_characters,

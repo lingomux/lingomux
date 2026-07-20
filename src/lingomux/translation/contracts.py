@@ -3,7 +3,18 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Annotated, Protocol
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_serializer
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_serializer,
+    model_validator,
+)
+
+BIDI_CONTROLS = frozenset(
+    "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
+)
 
 
 class _FrozenStringMapping(Mapping[str, str]):
@@ -72,9 +83,28 @@ class TranslationResult(BaseModel):
 
     translations: ImmutableTranslationTexts
 
+    @model_validator(mode="after")
+    def reject_blocked_controls(self) -> TranslationResult:
+        for translation in self.translations:
+            if any(_is_blocked_provider_character(character) for character in translation.text):
+                raise ValueError(
+                    f"translation {translation.cue_id} contains a blocked control character"
+                )
+        return self
+
     @field_serializer("translations")
     def serialize_translations(self, value: Sequence[TranslationText]) -> list[TranslationText]:
         return list(value)
+
+
+def _is_blocked_provider_character(character: str) -> bool:
+    codepoint = ord(character)
+    return (
+        (codepoint < 0x20 and character not in {"\t", "\n"})
+        or 0x7F <= codepoint <= 0x9F
+        or 0xD800 <= codepoint <= 0xDFFF
+        or character in BIDI_CONTROLS
+    )
 
 
 class TranslationProvider(Protocol):
@@ -82,3 +112,17 @@ class TranslationProvider(Protocol):
     def name(self) -> str: ...
 
     def translate(self, batch: TranslationBatch) -> TranslationResult: ...
+
+
+def provider_contract_versions(provider: TranslationProvider) -> tuple[str, str]:
+    return (
+        _provider_version(provider, "prompt_version"),
+        _provider_version(provider, "response_schema_version"),
+    )
+
+
+def _provider_version(provider: object, attribute: str) -> str:
+    value = getattr(provider, attribute, None)
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return "unspecified"

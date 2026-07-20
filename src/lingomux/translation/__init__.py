@@ -3,6 +3,7 @@ from lingomux.translation.contracts import (
     TranslationProvider,
     TranslationResult,
     TranslationText,
+    provider_contract_versions,
 )
 from lingomux.translation.glossary import read_glossary
 from lingomux.translation.ollama import OllamaProvider
@@ -23,6 +24,7 @@ __all__ = [
     "TranslationSettings",
     "TranslationText",
     "check_translation_integrity",
+    "provider_contract_versions",
     "read_glossary",
     "translate_document",
 ]

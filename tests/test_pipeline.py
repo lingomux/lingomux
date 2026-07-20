@@ -12,6 +12,7 @@ from lingomux.translation import (
     TranslationResult,
     TranslationSettings,
     TranslationText,
+    provider_contract_versions,
 )
 
 
@@ -37,6 +38,15 @@ class ReplacingProvider:
                 TranslationText(cue_id=cue.cue_id, text="translated") for cue in batch.cues
             ]
         )
+
+
+def test_provider_contract_versions_read_optional_metadata() -> None:
+    class VersionedProvider(UnusedProvider):
+        prompt_version = " prompt-v2 "
+        response_schema_version = "result-v3"
+
+    assert provider_contract_versions(VersionedProvider()) == ("prompt-v2", "result-v3")
+    assert provider_contract_versions(UnusedProvider()) == ("unspecified", "unspecified")
 
 
 def test_pipeline_rejects_an_empty_manifest_path_salt(tmp_path: Path) -> None:
