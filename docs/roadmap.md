@@ -19,6 +19,11 @@ Status: implemented and under test
 - versioned provenance manifest with optional artifact hashes
 - source-to-target number, timing, markup, glossary, and repetition checks
 - transactional media, sidecar, and manifest promotion with rollback
+- installed OpenAI Whisper CLI adapter with deliberate model downloads
+- audio language selection with commentary and description penalties
+- full, forced, SDH, commentary, lyrics, and signs track classification
+- MKV, MP4, M4V, and MOV standalone mux output
+- ASS presentation settings and SRT, ASS, SSA, or WebVTT sidecar input
 
 Exit gate: generated integration media passes on Windows and GitHub Actions across supported Python versions.
 
@@ -36,15 +41,31 @@ Exit gate: a fluent Persian reviewer accepts the benchmark criteria and model ch
 
 ## Local speech recognition
 
-Status: planned
+Status: staged command available, pipeline work planned
 
-- faster-whisper adapter with VAD and word confidence
-- audio track selection and downmix plan
-- source-language detection with an explicit override
+- installed OpenAI Whisper CLI adapter with JSON segment parsing
+- audio track selection, explicit override, and temporary mono PCM extraction
+- source-language detection with an explicit language override
+- optional faster-whisper adapter with VAD and confidence data
 - WhisperX alignment as an optional adapter
-- resumable model cache and job state
+- resumable job state and model provenance in the manifest
+- one-command connection from transcription through translation and muxing
 
 Exit gate: word timing, WER, memory use, and difficult movie-audio cases are measured on licensed fixtures.
+
+## Subtitle presentation and packaging
+
+Status: soft-subtitle path available, more compatibility work planned
+
+- validated ASS style output with font, color, outline, alignment, margins, and script resolution
+- styled ASS preservation in Matroska
+- `mov_text` conversion for MP4, M4V, and MOV
+- container-specific language metadata and stream inventory checks
+- font attachment support for Matroska
+- explicit WebVTT feature-loss reporting
+- burn-in as a separate video-encoding operation with quality settings
+
+Exit gate: each supported sidecar and container pair has a real FFmpeg round-trip fixture, and unsupported style conversions fail before output replacement.
 
 ## Synchronization
 
