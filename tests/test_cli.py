@@ -31,7 +31,11 @@ from lingomux.subtitles import (
     TimedDocument,
 )
 from lingomux.subtitles.quality import SubtitleIssue
-from lingomux.transcription import WhisperTranscriptionReport
+from lingomux.transcription import (
+    FasterWhisperTranscriptionReport,
+    WhisperTranscriptionReport,
+    parse_faster_whisper_payload,
+)
 from lingomux.translation import OllamaProvider, TranslationQualityReport, TranslationSettings
 
 runner = CliRunner()
@@ -710,6 +714,74 @@ def test_transcribe_json_contract(
     payload = json.loads(result.stdout)
     assert payload["audio_stream_index"] == 1
     assert payload["model"] == "turbo"
+
+
+def test_transcribe_fast_reports_word_timing(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "movie.mkv"
+    output = tmp_path / "movie.en.srt"
+    python = tmp_path / "python.exe"
+    media.write_bytes(b"media")
+    python.write_bytes(b"python")
+    faster_result = parse_faster_whisper_payload(
+        {
+            "model": "base.en",
+            "device": "cuda",
+            "compute_type": "float16",
+            "language": "en",
+            "language_probability": 0.99,
+            "segments": [{"start": 0, "end": 1, "text": "Hello"}],
+        }
+    )
+
+    def fake_transcribe_fast(_media: Path, **_options: object) -> FasterWhisperTranscriptionReport:
+        return FasterWhisperTranscriptionReport(
+            output=str(output),
+            language="en",
+            language_probability=0.99,
+            audio_stream_index=1,
+            audio_track_language="eng",
+            model="base.en",
+            model_revision=None,
+            device="cuda",
+            compute_type="float16",
+            python_executable=str(python),
+            python_version="3.12.10",
+            package_version="1.2.1",
+            cue_count=1,
+            word_count=1,
+            timed_word_coverage=1.0,
+            duration_us=1_000_000,
+            warning_count=0,
+            selection_reasons=("default audio track",),
+            result=faster_result,
+        )
+
+    monkeypatch.setattr("lingomux.cli.transcribe_media_with_faster_whisper", fake_transcribe_fast)
+
+    result = runner.invoke(
+        app,
+        [
+            "transcribe-fast",
+            str(media),
+            "--output",
+            str(output),
+            "--python-executable",
+            str(python),
+            "--model",
+            "base.en",
+            "--device",
+            "cuda",
+            "--compute-type",
+            "float16",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "faster-whisper 1.2.1" in result.stdout
+    assert "timed 100.0%" in result.stdout
 
 
 def speech_pipeline_result(

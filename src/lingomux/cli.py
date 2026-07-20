@@ -38,7 +38,10 @@ from lingomux.subtitles import (
     write_ass,
     write_srt,
 )
-from lingomux.transcription import transcribe_media_with_whisper
+from lingomux.transcription import (
+    transcribe_media_with_faster_whisper,
+    transcribe_media_with_whisper,
+)
 from lingomux.translation import (
     OllamaProvider,
     TranslationSettings,
@@ -934,6 +937,106 @@ def transcribe_media(
     typer.echo(f"cues        {report.cue_count} ({report.warning_count} warnings)")
     for reason in report.selection_reasons:
         typer.echo(f"selection   {reason}")
+
+
+@app.command("transcribe-fast")
+def transcribe_media_fast(
+    media: InputFile,
+    output: OutputFile,
+    language: Annotated[
+        str | None,
+        typer.Option("--language", "-l", help="Spoken BCP 47 language. Omit for detection."),
+    ] = None,
+    audio_track: Annotated[
+        int | None,
+        typer.Option("--audio-track", min=0, help="Absolute audio stream index."),
+    ] = None,
+    model: Annotated[
+        str, typer.Option(help="faster-whisper model name or local path.")
+    ] = "large-v3",
+    python_executable: Annotated[
+        Path | None,
+        typer.Option(
+            "--python-executable",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            resolve_path=True,
+            help="Python executable containing faster-whisper.",
+        ),
+    ] = None,
+    model_directory: Annotated[
+        Path | None,
+        typer.Option(file_okay=False, dir_okay=True, resolve_path=True),
+    ] = None,
+    device: Annotated[
+        str, typer.Option(help="Inference device such as auto, cuda, or cpu.")
+    ] = "auto",
+    compute_type: Annotated[
+        str,
+        typer.Option(help="CTranslate2 compute type such as default, float16, or int8."),
+    ] = "default",
+    threads: Annotated[int, typer.Option(min=0, help="CPU inference threads.")] = 0,
+    beam_size: Annotated[int, typer.Option(min=1, max=20, help="Decoding beam size.")] = 5,
+    initial_prompt: Annotated[
+        str | None,
+        typer.Option(help="Names or terms expected in this media."),
+    ] = None,
+    vad_filter: Annotated[bool, typer.Option(help="Filter non-speech regions.")] = True,
+    condition_on_previous_text: Annotated[
+        bool,
+        typer.Option(help="Use earlier decoded text as context."),
+    ] = True,
+    allow_model_download: Annotated[
+        bool,
+        typer.Option(help="Permit a missing model to be downloaded."),
+    ] = False,
+    timeout: Annotated[
+        float,
+        typer.Option(min=1, help="Maximum transcription runtime in seconds."),
+    ] = 21_600.0,
+    overwrite: Annotated[bool, typer.Option(help="Replace an existing SRT file.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Create an SRT with an installed faster-whisper Python package."""
+    try:
+        report = transcribe_media_with_faster_whisper(
+            media,
+            output=output,
+            language=language,
+            audio_stream_index=audio_track,
+            model=model,
+            model_directory=model_directory,
+            python_executable=python_executable,
+            device=device,
+            compute_type=compute_type,
+            threads=threads,
+            beam_size=beam_size,
+            initial_prompt=initial_prompt,
+            vad_filter=vad_filter,
+            condition_on_previous_text=condition_on_previous_text,
+            allow_model_download=allow_model_download,
+            timeout_seconds=timeout,
+            overwrite=overwrite,
+        )
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(report.model_dump_json(indent=2, exclude={"result"}))
+        return
+    typer.echo(f"output      {report.output}")
+    typer.echo(f"language    {report.language} ({report.language_probability or 0:.1%})")
+    typer.echo(f"audio track {report.audio_stream_index} ({report.audio_track_language})")
+    typer.echo(f"model       {report.model} on {report.device} {report.compute_type}")
+    typer.echo(
+        f"engine      faster-whisper {report.package_version} on Python {report.python_version}"
+    )
+    typer.echo(
+        f"cues        {report.cue_count}; words {report.word_count}; "
+        f"timed {report.timed_word_coverage:.1%}"
+    )
 
 
 @app.command("speech")
