@@ -47,7 +47,12 @@ def verify_muxed_media(
     output_report = probe_media(output)
     issues = _inventory_issues(source_report, output_report)
     expected_language = matroska_language_code(language)
-    new_subtitle = _find_subtitle(output_report, expected_language, title)
+    new_subtitle = _find_subtitle(
+        output_report,
+        expected_language,
+        title,
+        start_position=len(source_report.streams),
+    )
     if new_subtitle is None:
         issues.append(
             VerificationIssue(
@@ -72,10 +77,34 @@ def verify_muxed_media(
 
     hashes_checked = 0
     if hash_media:
-        for source_stream in source_report.streams:
+        for position, source_stream in enumerate(source_report.streams):
             if source_stream.kind not in {"video", "audio"}:
                 continue
-            output_stream = output_report.streams[source_stream.index]
+            if position >= len(output_report.streams):
+                issues.append(
+                    VerificationIssue(
+                        code="stream-hash-unavailable",
+                        message=(
+                            f"Cannot hash missing output for input stream {source_stream.index}"
+                        ),
+                    )
+                )
+                continue
+            output_stream = output_report.streams[position]
+            if (source_stream.kind, source_stream.codec) != (
+                output_stream.kind,
+                output_stream.codec,
+            ):
+                issues.append(
+                    VerificationIssue(
+                        code="stream-hash-unavailable",
+                        message=(
+                            f"Cannot compare packet hashes for changed input stream "
+                            f"{source_stream.index}"
+                        ),
+                    )
+                )
+                continue
             source_hash = stream_hash(source, source_stream.index)
             output_hash = stream_hash(output, output_stream.index)
             hashes_checked += 1
@@ -102,11 +131,11 @@ def verify_muxed_media(
 
 def _inventory_issues(source: MediaReport, output: MediaReport) -> list[VerificationIssue]:
     issues: list[VerificationIssue] = []
-    if len(output.streams) < len(source.streams) + 1:
+    if len(output.streams) != len(source.streams) + 1:
         issues.append(
             VerificationIssue(
                 code="stream-count",
-                message="Output does not contain every input stream plus the new subtitle",
+                message="Output must contain every input stream and exactly one new subtitle",
             )
         )
     for position, source_stream in enumerate(source.streams):
@@ -170,11 +199,18 @@ def _inventory_issues(source: MediaReport, output: MediaReport) -> list[Verifica
     return issues
 
 
-def _find_subtitle(report: MediaReport, language: str, title: str) -> StreamInfo | None:
+def _find_subtitle(
+    report: MediaReport,
+    language: str,
+    title: str,
+    *,
+    start_position: int,
+) -> StreamInfo | None:
     return next(
         (
             stream
-            for stream in report.streams_of_type("subtitle")
+            for stream in report.streams[start_position:]
+            if stream.kind == "subtitle"
             if stream.language == language and stream.title == title
         ),
         None,
