@@ -1,18 +1,12 @@
-import json
-from importlib.resources import files
-from typing import cast
-
 import jsonschema
 import pytest
 
-from lingomux.manifest import PipelineManifest, ToolRecord
+from lingomux.manifest import PipelineManifest, ToolRecord, read_manifest_schema
 from lingomux.media.verify import VerificationReport
 
 
 def published_schema() -> dict[str, object]:
-    resource = files("lingomux.schemas").joinpath("manifest-v3.schema.json")
-    value = json.loads(resource.read_text(encoding="utf-8"))
-    return cast(dict[str, object], value)
+    return read_manifest_schema()
 
 
 def manifest_fixture() -> PipelineManifest:

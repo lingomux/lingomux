@@ -7,8 +7,9 @@ import secrets
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
+from importlib.resources import files
 from pathlib import Path
-from typing import Annotated, Literal, TypeVar
+from typing import Annotated, Literal, TypeVar, cast
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, field_serializer
 
@@ -106,6 +107,14 @@ class PipelineManifest(BaseModel):
     @field_serializer("inputs", "outputs", "tools", "steps")
     def serialize_sequences(self, value: Sequence[object]) -> list[object]:
         return list(value)
+
+
+def read_manifest_schema() -> dict[str, object]:
+    resource = files("lingomux.schemas").joinpath("manifest-v3.schema.json")
+    value = json.loads(resource.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise RuntimeError("Packaged manifest schema must be a JSON object")
+    return cast(dict[str, object], value)
 
 
 def new_manifest_timestamp() -> str:
