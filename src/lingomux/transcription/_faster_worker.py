@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import sys
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Protocol, cast
@@ -76,14 +77,28 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = build_parser().parse_args(argv)
-    module = importlib.import_module("faster_whisper")
-    factory = cast(ModelFactory, module.WhisperModel)
+    factory = load_model_factory()
     payload = transcribe(arguments, factory=factory)
     arguments.output.write_text(
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
     return 0
+
+
+def load_model_factory() -> ModelFactory:
+    original_paths = sys.path.copy()
+    sys.path[:] = external_import_paths(original_paths)
+    try:
+        module = importlib.import_module("faster_whisper")
+    finally:
+        sys.path[:] = original_paths
+    return cast(ModelFactory, module.WhisperModel)
+
+
+def external_import_paths(paths: Sequence[str]) -> list[str]:
+    worker_directory = Path(__file__).resolve().parent
+    return [entry for entry in paths if entry and Path(entry).resolve() != worker_directory]
 
 
 def transcribe(arguments: argparse.Namespace, *, factory: ModelFactory) -> dict[str, object]:

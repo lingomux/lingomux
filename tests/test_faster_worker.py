@@ -2,7 +2,7 @@ from argparse import Namespace
 from pathlib import Path
 from typing import cast
 
-from lingomux.transcription._faster_worker import ModelFactory, transcribe
+from lingomux.transcription._faster_worker import ModelFactory, external_import_paths, transcribe
 
 
 class FakeWord:
@@ -87,3 +87,14 @@ def test_faster_worker_serializes_engine_result(tmp_path: Path) -> None:
     segments = payload["segments"]
     assert isinstance(segments, list)
     assert segments[0]["words"][0]["probability"] == 0.91
+
+
+def test_worker_import_paths_exclude_internal_parser() -> None:
+    worker_directory = Path(__file__).parents[1] / "src" / "lingomux" / "transcription"
+    other_directory = worker_directory.parent
+
+    paths = external_import_paths((str(worker_directory), str(other_directory), ""))
+
+    assert str(worker_directory) not in paths
+    assert str(other_directory) in paths
+    assert "" not in paths
