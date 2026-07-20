@@ -61,7 +61,7 @@ def test_plan_selects_requested_source_language(monkeypatch: MonkeyPatch) -> Non
     assert not any(step.encodes_media for step in plan.steps)
 
 
-def test_plan_reports_missing_transcription_stage(monkeypatch: MonkeyPatch) -> None:
+def test_plan_reports_available_transcription_stage(monkeypatch: MonkeyPatch) -> None:
     def fake_probe(_path: Path) -> MediaReport:
         return report_with_subtitles()
 
@@ -74,7 +74,8 @@ def test_plan_reports_missing_transcription_stage(monkeypatch: MonkeyPatch) -> N
 
     assert not plan.ready_to_run
     assert plan.source_kind == "speech-recognition"
-    assert plan.steps[1].status == "planned"
+    assert plan.steps[1].status == "ready"
+    assert "installed Whisper" in plan.steps[1].detail
 
 
 def test_plan_does_not_treat_conflicting_scripts_as_the_target(

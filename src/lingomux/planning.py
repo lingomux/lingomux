@@ -176,8 +176,8 @@ def plan_pipeline(
             inspect_step,
             PlanStep(
                 name="transcribe",
-                detail="Create source text and word timing from the selected audio",
-                status="planned",
+                detail="Create source SRT from the selected audio with installed Whisper",
+                status="ready",
             ),
             PlanStep(
                 name="translate",
