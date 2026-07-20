@@ -2,8 +2,10 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
+from pytest import MonkeyPatch
 
 from lingomux.errors import SubtitleParseError
+from lingomux.paths import promote_outputs
 from lingomux.subtitles import (
     SubtitleCue,
     TimedDocument,
@@ -58,6 +60,40 @@ def test_write_srt_is_explicit_about_overwrite(tmp_path: Path) -> None:
 
     with pytest.raises(SubtitleParseError, match="already exists"):
         write_srt(document, output)
+
+
+def test_write_srt_preserves_a_late_output(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    document = parse_srt(SAMPLE)
+    output = tmp_path / "sample.srt"
+
+    def race_before_promotion(
+        artifacts: tuple[tuple[Path, Path], ...],
+        *,
+        overwrite: bool = False,
+    ) -> None:
+        output.write_text("other process", encoding="utf-8")
+        promote_outputs(artifacts, overwrite=overwrite)
+
+    monkeypatch.setattr("lingomux.subtitles.srt.promote_outputs", race_before_promotion)
+
+    with pytest.raises(SubtitleParseError, match="appeared while the job was running"):
+        write_srt(document, output)
+
+    assert output.read_text(encoding="utf-8") == "other process"
+    assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
+
+
+def test_write_srt_overwrite_replaces_an_existing_output(tmp_path: Path) -> None:
+    document = parse_srt(SAMPLE)
+    output = tmp_path / "sample.srt"
+    output.write_text("old subtitle", encoding="utf-8")
+
+    write_srt(document, output, overwrite=True)
+
+    assert read_srt(output).cues == document.cues
 
 
 def test_write_srt_requires_srt_extension(tmp_path: Path) -> None:

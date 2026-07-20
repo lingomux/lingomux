@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-import os
 import re
-import uuid
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from lingomux.errors import InvalidInputError, SubtitleParseError
-from lingomux.paths import prepare_output
+from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
 from lingomux.subtitles.models import SubtitleCue, TimedDocument
 
 TIMING_LINE = re.compile(
@@ -98,10 +96,14 @@ def write_srt(
         target = prepare_output(path, inputs=inputs, overwrite=overwrite, suffix=".srt")
     except InvalidInputError as error:
         raise SubtitleParseError(str(error)) from error
-    temporary = target.with_name(f".{target.name}.lingomux.tmp.{uuid.uuid4().hex}")
+    temporary = temporary_sibling(target)
     try:
         temporary.write_text(render_srt(document), encoding="utf-8", newline="\n")
-        os.replace(temporary, target)
+        promote_outputs(((temporary, target),), overwrite=overwrite)
+    except InvalidInputError as error:
+        if temporary.exists():
+            temporary.unlink()
+        raise SubtitleParseError(str(error)) from error
     except OSError as error:
         if temporary.exists():
             temporary.unlink()
