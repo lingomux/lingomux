@@ -210,3 +210,55 @@ def test_progress_event_is_frozen_and_bounds_its_message() -> None:
             state=ProgressState.STARTED,
             message="x" * 241,
         )
+
+
+@pytest.mark.parametrize("message", ["", "   ", "two\nlines", "unsafe\x00text"])
+def test_progress_event_rejects_unsafe_messages(message: str) -> None:
+    with pytest.raises(ValidationError):
+        ProgressEvent(
+            stage=PipelineStage.INSPECT,
+            state=ProgressState.WARNING,
+            message=message,
+        )
+
+
+def test_progress_event_records_bounded_units() -> None:
+    event = ProgressEvent(
+        stage=PipelineStage.TRANSLATE,
+        state=ProgressState.PROGRESS,
+        message="Translated source cues",
+        current=12,
+        total=20,
+    )
+
+    assert event.current == 12
+    assert event.total == 20
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"current": 1},
+        {"total": 1},
+        {"current": 2, "total": 1},
+    ],
+)
+def test_progress_event_rejects_invalid_units(values: dict[str, int]) -> None:
+    with pytest.raises(ValidationError):
+        ProgressEvent(
+            stage=PipelineStage.TRANSLATE,
+            state=ProgressState.PROGRESS,
+            message="Translated source cues",
+            **values,
+        )
+
+
+def test_progress_units_require_progress_state() -> None:
+    with pytest.raises(ValidationError, match="require the progress state"):
+        ProgressEvent(
+            stage=PipelineStage.TRANSLATE,
+            state=ProgressState.COMPLETED,
+            message="Translated source cues",
+            current=1,
+            total=1,
+        )
