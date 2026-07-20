@@ -10,6 +10,7 @@ from lingomux.translation import (
     TranslationBatch,
     TranslationResult,
     TranslationSettings,
+    TranslationText,
 )
 
 
@@ -19,6 +20,22 @@ class UnusedProvider:
     def translate(self, batch: TranslationBatch) -> TranslationResult:
         del batch
         raise AssertionError("Provider must not run for invalid pipeline settings")
+
+
+class ReplacingProvider:
+    name = "replacing"
+
+    def __init__(self, source: Path, replacement: Path) -> None:
+        self.source = source
+        self.replacement = replacement
+
+    def translate(self, batch: TranslationBatch) -> TranslationResult:
+        self.replacement.replace(self.source)
+        return TranslationResult(
+            translations=[
+                TranslationText(cue_id=cue.cue_id, text="translated") for cue in batch.cues
+            ]
+        )
 
 
 @pytest.mark.parametrize("decode_seconds", [float("nan"), float("inf"), float("-inf"), -1.0])
@@ -166,6 +183,8 @@ def test_pipeline_lints_source_before_provider_work(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
 ) -> None:
+    (tmp_path / "source.mkv").write_bytes(b"media")
+
     def fake_plan(
         _media: Path,
         *,
@@ -214,3 +233,65 @@ def test_pipeline_lints_source_before_provider_work(
             model_name="unused",
             settings=TranslationSettings(source_language="en", target_language="fa"),
         )
+
+
+def test_pipeline_rejects_source_replacement_after_extraction(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = tmp_path / "source.mkv"
+    replacement = tmp_path / "replacement.mkv"
+    source.write_bytes(b"original media")
+    replacement.write_bytes(b"replacement media")
+
+    def fake_plan(
+        _media: Path,
+        *,
+        target_language: str,
+        source_language: str | None,
+        source_stream_index: int | None,
+    ) -> PipelinePlan:
+        del target_language, source_language, source_stream_index
+        return PipelinePlan(
+            media=str(source),
+            target_language="fa",
+            source_kind="embedded-text",
+            source_stream_index=2,
+            source_language="en",
+            output=str(tmp_path / "output.mkv"),
+            ready_to_run=True,
+            steps=[],
+        )
+
+    def fake_extract(
+        _media: Path,
+        *,
+        stream_index: int,
+        output: Path,
+    ) -> Path:
+        assert stream_index == 2
+        output.write_text(
+            "1\n00:00:00,000 --> 00:00:01,000\nOriginal dialogue\n",
+            encoding="utf-8",
+        )
+        return output
+
+    monkeypatch.setattr("lingomux.pipeline.plan_pipeline", fake_plan)
+    monkeypatch.setattr("lingomux.pipeline.extract_subtitle", fake_extract)
+
+    with pytest.raises(InvalidInputError, match="Source media changed"):
+        run_embedded_subtitle_pipeline(
+            source,
+            output=tmp_path / "output.mkv",
+            subtitle_output=tmp_path / "output.srt",
+            manifest_output=tmp_path / "output.json",
+            source_language="en",
+            target_language="fa",
+            title="Persian",
+            provider=ReplacingProvider(source, replacement),
+            model_name="test",
+            settings=TranslationSettings(source_language="en", target_language="fa"),
+        )
+
+    assert source.read_bytes() == b"replacement media"
+    assert not (tmp_path / "output.mkv").exists()

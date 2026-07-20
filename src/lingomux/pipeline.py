@@ -22,7 +22,13 @@ from lingomux.manifest import (
 from lingomux.media import extract_subtitle, mux_subtitle, verify_muxed_media
 from lingomux.media.mux import validate_subtitle_title
 from lingomux.media.verify import VerificationReport
-from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
+from lingomux.paths import (
+    FileIdentity,
+    file_identity,
+    prepare_output,
+    promote_outputs,
+    temporary_sibling,
+)
 from lingomux.planning import PipelinePlan, plan_pipeline
 from lingomux.subtitles import LintReport, lint_document, read_srt, write_srt
 from lingomux.translation import (
@@ -101,6 +107,7 @@ def run_embedded_subtitle_pipeline(
     if not plan.ready_to_run:
         planned_step = next(step for step in plan.steps if step.status == "planned")
         raise InvalidInputError(f"Pipeline plan is not runnable: {planned_step.detail}")
+    source_identity = file_identity(source)
 
     media_target = prepare_output(output, inputs=(source,), overwrite=overwrite, suffix=".mkv")
     subtitle_target = prepare_output(
@@ -130,6 +137,7 @@ def run_embedded_subtitle_pipeline(
                 stream_index=plan.source_stream_index,
                 output=work / "source.srt",
             )
+            _require_unchanged_source(source, source_identity)
             source_document = read_srt(extracted, language=normalized_source_language)
             source_lint = lint_document(source_document)
             if source_lint.error_count:
@@ -137,6 +145,7 @@ def run_embedded_subtitle_pipeline(
                     f"Source subtitle has {source_lint.error_count} blocking lint errors"
                 )
             translated = translate_document(source_document, provider, settings)
+            _require_unchanged_source(source, source_identity)
             translation_report = check_translation_integrity(
                 source_document,
                 translated,
@@ -152,6 +161,7 @@ def run_embedded_subtitle_pipeline(
                     f"Translated subtitle has {lint_report.error_count} blocking lint errors"
                 )
             translated_temporary = write_srt(translated, work / "translated.srt")
+            _require_unchanged_source(source, source_identity)
             mux_subtitle(
                 source,
                 translated_temporary,
@@ -161,6 +171,7 @@ def run_embedded_subtitle_pipeline(
                 default=default,
                 forced=forced,
             )
+            _require_unchanged_source(source, source_identity)
             verification = verify_muxed_media(
                 source,
                 media_temporary,
@@ -172,10 +183,13 @@ def run_embedded_subtitle_pipeline(
                 hash_media=hash_media_streams,
                 decode_seconds=decode_seconds,
             )
+            _require_unchanged_source(source, source_identity)
             if not verification.passed:
                 detail = "; ".join(issue.message for issue in verification.issues)
                 raise InvalidInputError(f"Pipeline verification failed: {detail}")
             write_srt(translated, subtitle_temporary)
+            source_record = artifact_record(source, role="media", include_hash=hash_artifacts)
+            _require_unchanged_source(source, source_identity)
 
             manifest = PipelineManifest(
                 created_at=new_manifest_timestamp(),
@@ -205,7 +219,7 @@ def run_embedded_subtitle_pipeline(
                 lint_warning_count=lint_report.warning_count,
                 translation_error_count=translation_report.error_count,
                 translation_warning_count=translation_report.warning_count,
-                inputs=[artifact_record(source, role="media", include_hash=hash_artifacts)],
+                inputs=[source_record],
                 outputs=[
                     artifact_record(
                         media_temporary,
@@ -225,12 +239,14 @@ def run_embedded_subtitle_pipeline(
                 steps=["inspect", "extract", "translate", "lint", "mux", "verify"],
             )
             write_manifest(manifest, manifest_temporary)
+            _require_unchanged_source(source, source_identity)
             promote_outputs(
                 (
                     (media_temporary, media_target),
                     (subtitle_temporary, subtitle_target),
                     (manifest_temporary, manifest_target),
-                )
+                ),
+                overwrite=overwrite,
             )
     finally:
         for temporary in (media_temporary, subtitle_temporary, manifest_temporary):
@@ -246,3 +262,12 @@ def run_embedded_subtitle_pipeline(
         lint=lint_report,
         verification=verification,
     )
+
+
+def _require_unchanged_source(source: Path, expected: FileIdentity) -> None:
+    try:
+        current = file_identity(source)
+    except InvalidInputError as error:
+        raise InvalidInputError("Source media changed while the pipeline was running") from error
+    if current != expected:
+        raise InvalidInputError("Source media changed while the pipeline was running")
