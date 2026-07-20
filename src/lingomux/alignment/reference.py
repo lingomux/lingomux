@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import statistics
+from collections import Counter
 from difflib import SequenceMatcher
 
 import regex
@@ -97,13 +98,16 @@ def _text_anchors(
 ) -> list[tuple[int, int]]:
     reference_text = [_normalized_text(cue.text) for cue in reference.cues]
     candidate_text = [_normalized_text(cue.text) for cue in candidate.cues]
+    reference_counts = Counter(reference_text)
+    candidate_counts = Counter(candidate_text)
     matcher = SequenceMatcher(a=candidate_text, b=reference_text, autojunk=False)
     anchors: list[tuple[int, int]] = []
     for block in matcher.get_matching_blocks():
         for offset in range(block.size):
             candidate_cue = candidate.cues[block.a + offset]
             reference_cue = reference.cues[block.b + offset]
-            if candidate_text[block.a + offset]:
+            text = candidate_text[block.a + offset]
+            if text and reference_counts[text] == 1 and candidate_counts[text] == 1:
                 anchors.append((_midpoint(candidate_cue), _midpoint(reference_cue)))
     return anchors
 

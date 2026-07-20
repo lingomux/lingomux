@@ -106,3 +106,37 @@ def test_affine_alignment_returns_millisecond_timestamps() -> None:
     assert report.mode == "affine"
     assert all(cue.start_us % 1_000 == 0 for cue in aligned.cues)
     assert all(cue.end_us % 1_000 == 0 for cue in aligned.cues)
+
+
+def test_repeated_dialogue_cannot_prove_an_offset() -> None:
+    reference = document(
+        [100_000_000, 110_000_000, 120_000_000],
+        ["Yes", "Yes", "Yes"],
+    )
+    candidate = document(
+        [90_000_000, 100_000_000, 110_000_000, 120_000_000],
+        ["Yes", "Yes", "Yes", "Yes"],
+    )
+
+    with pytest.raises(InvalidInputError, match="text anchors"):
+        align_to_reference(reference, candidate)
+
+
+def test_unique_dialogue_anchors_ignore_a_repeated_line() -> None:
+    reference = document(
+        [10_000_000, 20_000_000, 30_000_000, 40_000_000],
+        ["Yes", "First unique line", "Second unique line", "Third unique line"],
+    )
+    candidate = document(
+        [5_000_000, 10_000_000, 20_000_000, 30_000_000, 40_000_000],
+        ["Yes", "Yes", "First unique line", "Second unique line", "Third unique line"],
+    )
+
+    aligned, report = align_to_reference(reference, candidate)
+
+    assert report.offset_us == 0
+    assert [cue.start_us for cue in aligned.cues[-3:]] == [
+        20_000_000,
+        30_000_000,
+        40_000_000,
+    ]
