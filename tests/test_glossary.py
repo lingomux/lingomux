@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from lingomux.errors import InvalidInputError
-from lingomux.translation.glossary import read_glossary
+from lingomux.translation.glossary import MAXIMUM_GLOSSARY_BYTES, read_glossary
 
 
 def test_read_glossary(tmp_path: Path) -> None:
@@ -33,4 +33,13 @@ def test_reject_casefolded_source_term_collisions(tmp_path: Path) -> None:
     path.write_text('{"Captain": "فرمانده", "captain": "سروان"}', encoding="utf-8")
 
     with pytest.raises(InvalidInputError, match="unique after Unicode case folding"):
+        read_glossary(path)
+
+
+def test_reject_oversized_glossary(tmp_path: Path) -> None:
+    path = tmp_path / "glossary.json"
+    with path.open("wb") as output:
+        output.truncate(MAXIMUM_GLOSSARY_BYTES + 1)
+
+    with pytest.raises(InvalidInputError, match="1 MB input limit"):
         read_glossary(path)

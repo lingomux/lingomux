@@ -7,9 +7,13 @@ from typing import cast
 
 from lingomux.errors import InvalidInputError
 
+MAXIMUM_GLOSSARY_BYTES = 1_000_000
+
 
 def read_glossary(path: Path) -> dict[str, str]:
     try:
+        if path.stat().st_size > MAXIMUM_GLOSSARY_BYTES:
+            raise InvalidInputError("Glossary exceeds the 1 MB input limit")
         parsed: object = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise InvalidInputError(f"Cannot read glossary JSON: {path}") from error
