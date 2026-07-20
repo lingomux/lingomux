@@ -3,10 +3,12 @@ from types import MappingProxyType
 from typing import cast
 
 import pytest
+from pydantic import BaseModel, ValidationError
 from pytest import MonkeyPatch
 
 from lingomux.errors import InvalidInputError
 from lingomux.manifest import (
+    ArtifactRecord,
     ManifestPathMode,
     PipelineManifest,
     ToolRecord,
@@ -30,6 +32,12 @@ def test_artifact_and_glossary_hashes(tmp_path: Path) -> None:
     assert glossary_sha256({"Captain": "کاپیتان"}) is not None
     assert glossary_sha256(MappingProxyType({"Captain": "kapitan"})) is not None
     assert glossary_sha256({}) is None
+
+
+@pytest.mark.parametrize("model", [ArtifactRecord, ToolRecord, PipelineManifest])
+def test_manifest_models_reject_unknown_fields(model: type[BaseModel]) -> None:
+    with pytest.raises(ValidationError, match="extra_field"):
+        model.model_validate({"extra_field": True})
 
 
 def test_artifact_can_record_a_final_path_for_staged_content(tmp_path: Path) -> None:

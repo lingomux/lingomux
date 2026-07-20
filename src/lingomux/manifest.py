@@ -24,7 +24,7 @@ class ManifestPathMode(StrEnum):
 
 
 class ArtifactRecord(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     role: str
     path: str
@@ -33,7 +33,7 @@ class ArtifactRecord(BaseModel):
 
 
 class ToolRecord(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: str
     required: bool
@@ -42,7 +42,7 @@ class ToolRecord(BaseModel):
 
 
 class PipelineManifest(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     schema_version: str = "3"
     created_at: str
