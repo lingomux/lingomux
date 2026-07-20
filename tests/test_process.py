@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from pytest import MonkeyPatch
 
 from lingomux.errors import ExternalToolError
 from lingomux.process import run_command
@@ -30,3 +31,13 @@ def test_run_command_truncates_large_error_output() -> None:
 
     assert "[truncated]" in str(captured.value)
     assert len(str(captured.value)) < 2_200
+
+
+def test_run_command_wraps_launch_errors(monkeypatch: MonkeyPatch) -> None:
+    def deny_launch(*_args: object, **_kwargs: object) -> None:
+        raise PermissionError("fixture denied")
+
+    monkeypatch.setattr("lingomux.process.subprocess.run", deny_launch)
+
+    with pytest.raises(ExternalToolError, match="Cannot start command tool"):
+        run_command(("tool", "--version"))

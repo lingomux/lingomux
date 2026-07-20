@@ -41,6 +41,8 @@ def run_command(
         )
     except FileNotFoundError as error:
         raise ExternalToolError(f"Required command was not found: {command[0]}") from error
+    except OSError as error:
+        raise ExternalToolError(f"Cannot start command {command[0]}: {error}") from error
     except subprocess.TimeoutExpired as error:
         raise ExternalToolError(
             f"Command timed out after {timeout:g} seconds: {command[0]}"
