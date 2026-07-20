@@ -20,6 +20,8 @@ class StreamInfo(FrozenModel):
     bit_rate: int | None = None
     width: int | None = None
     height: int | None = None
+    pixel_format: str | None = None
+    sample_rate: int | None = None
     channels: int | None = None
     channel_layout: str | None = None
     frame_rate: str | None = None

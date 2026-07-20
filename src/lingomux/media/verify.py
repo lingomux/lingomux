@@ -278,6 +278,17 @@ def _inventory_issues(
                 )
             )
             continue
+        codec_parameter_changes = _codec_parameter_changes(source_stream, output_stream)
+        if codec_parameter_changes:
+            issues.append(
+                VerificationIssue(
+                    code="stream-codec-parameters",
+                    message=(
+                        f"Codec parameters changed for input stream {source_stream.index}: "
+                        f"{'; '.join(codec_parameter_changes)}"
+                    ),
+                )
+            )
         if (source_stream.language, source_stream.title) != (
             output_stream.language,
             output_stream.title,
@@ -366,6 +377,43 @@ def _changed_disposition_fields(
             if source.disposition.get(field, 0) != output.disposition.get(field, 0)
         )
     )
+
+
+def _codec_parameter_changes(source: StreamInfo, output: StreamInfo) -> tuple[str, ...]:
+    if source.kind not in {"video", "audio", "subtitle", "data"}:
+        return ()
+    parameters: list[tuple[str, object | None, object | None]] = [
+        ("profile", source.profile, output.profile),
+    ]
+    if source.kind == "video":
+        parameters.extend(
+            (
+                ("width", source.width, output.width),
+                ("height", source.height, output.height),
+                ("pixel format", source.pixel_format, output.pixel_format),
+            )
+        )
+    elif source.kind == "audio":
+        parameters.extend(
+            (
+                ("sample rate", source.sample_rate, output.sample_rate),
+                ("channels", source.channels, output.channels),
+                ("channel layout", source.channel_layout, output.channel_layout),
+            )
+        )
+    return tuple(
+        f"{name} changed from {source_value!r} to {output_value!r}"
+        for name, source_value, output_value in parameters
+        if _known_parameter_changed(source_value, output_value)
+    )
+
+
+def _known_parameter_changed(source: object | None, output: object | None) -> bool:
+    if source is None or output is None:
+        return False
+    if isinstance(source, str) and isinstance(output, str):
+        return source.casefold() != output.casefold()
+    return source != output
 
 
 def _stream_timing_changes(source: StreamInfo, output: StreamInfo) -> tuple[str, ...]:

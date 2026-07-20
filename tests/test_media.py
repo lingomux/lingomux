@@ -102,6 +102,37 @@ def test_parse_probe_document_reads_stream_timing() -> None:
     assert report.streams[0].duration_seconds == 8.75
 
 
+def test_parse_probe_document_reads_codec_parameters() -> None:
+    report = parse_probe_document(
+        Path("sample.mkv"),
+        {
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "video",
+                    "codec_name": "h264",
+                    "profile": "High",
+                    "width": 1920,
+                    "height": 1080,
+                    "pix_fmt": "yuv420p",
+                },
+                {
+                    "index": 1,
+                    "codec_type": "audio",
+                    "codec_name": "aac",
+                    "profile": "LC",
+                    "sample_rate": "48000",
+                    "channels": 2,
+                    "channel_layout": "stereo",
+                },
+            ]
+        },
+    )
+
+    assert report.streams[0].pixel_format == "yuv420p"
+    assert report.streams[1].sample_rate == 48_000
+
+
 def test_parse_probe_document_ignores_non_finite_numbers() -> None:
     report = parse_probe_document(
         Path("sample.mkv"),

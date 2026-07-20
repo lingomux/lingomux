@@ -467,6 +467,149 @@ def test_verification_accepts_exact_timing_tolerance(
     assert result.passed
 
 
+def test_verification_reports_video_and_audio_codec_parameter_changes(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(
+            index=0,
+            kind="video",
+            codec="h264",
+            profile="High",
+            width=1920,
+            height=1080,
+            pixel_format="yuv420p",
+        ),
+        StreamInfo(
+            index=1,
+            kind="audio",
+            codec="aac",
+            profile="LC",
+            sample_rate=48_000,
+            channels=2,
+            channel_layout="stereo",
+        ),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(
+            index=0,
+            kind="video",
+            codec="h264",
+            profile="Main",
+            width=1280,
+            height=720,
+            pixel_format="yuv444p",
+        ),
+        StreamInfo(
+            index=1,
+            kind="audio",
+            codec="aac",
+            profile="HE-AAC",
+            sample_rate=44_100,
+            channels=1,
+            channel_layout="mono",
+        ),
+        StreamInfo(index=2, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    parameter_issues = [
+        issue for issue in result.issues if issue.code == "stream-codec-parameters"
+    ]
+    assert len(parameter_issues) == 2
+    assert "width" in parameter_issues[0].message
+    assert "pixel format" in parameter_issues[0].message
+    assert "sample rate" in parameter_issues[1].message
+    assert "channel layout" in parameter_issues[1].message
+
+
+def test_verification_ignores_unknown_codec_parameter_values(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(
+            index=0,
+            kind="video",
+            codec="h264",
+            profile="High",
+            width=1920,
+            height=1080,
+            pixel_format="yuv420p",
+        ),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="video", codec="h264", profile="high"),
+        StreamInfo(index=1, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    assert result.passed
+
+
+def test_verification_reports_subtitle_and_data_profile_changes(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(
+            index=2,
+            kind="subtitle",
+            codec="subrip",
+            profile="text",
+            language="eng",
+            title="English",
+        ),
+        StreamInfo(index=4, kind="data", codec="bin_data", profile="binary"),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(
+            index=1,
+            kind="subtitle",
+            codec="subrip",
+            profile="styled",
+            language="eng",
+            title="English",
+        ),
+        StreamInfo(index=2, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+        StreamInfo(index=8, kind="data", codec="bin_data", profile="metadata"),
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    parameter_issues = [
+        issue for issue in result.issues if issue.code == "stream-codec-parameters"
+    ]
+    assert [issue.message.split(":", maxsplit=1)[0] for issue in parameter_issues] == [
+        "Codec parameters changed for input stream 2",
+        "Codec parameters changed for input stream 4",
+    ]
+
+
 def test_verification_maps_streams_around_an_attachment(monkeypatch: MonkeyPatch) -> None:
     source = report(
         "source.mkv",

@@ -152,6 +152,62 @@ def test_inspect_extract_mux_and_verify(sample_media: Path, tmp_path: Path) -> N
     assert Path(replacement.output) == output.resolve()
 
 
+def test_verification_rejects_changed_video_dimensions(
+    sample_media: Path,
+    tmp_path: Path,
+) -> None:
+    persian = tmp_path / "persian.srt"
+    persian.write_text(
+        "1\n00:00:00,100 --> 00:00:01,500\n\u0622\u0632\u0645\u0627\u06cc\u0634.\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "resized-video.mkv"
+    subprocess.run(
+        (
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-v",
+            "error",
+            "-i",
+            str(sample_media),
+            "-i",
+            str(persian),
+            "-map",
+            "0",
+            "-map",
+            "1:0",
+            "-c",
+            "copy",
+            "-c:v",
+            "mpeg4",
+            "-q:v",
+            "5",
+            "-vf",
+            "scale=128:72",
+            "-metadata:s:s:1",
+            "language=fa",
+            "-metadata:s:s:1",
+            "title=Persian",
+            "-disposition:s:1",
+            "0",
+            str(output),
+        ),
+        check=True,
+    )
+
+    report = verify_muxed_media(
+        sample_media,
+        output,
+        language="fa",
+        title="Persian",
+    )
+
+    issue = next(issue for issue in report.issues if issue.code == "stream-codec-parameters")
+    assert "width changed from 160 to 128" in issue.message
+    assert "height changed from 90 to 72" in issue.message
+
+
 def test_mux_preserves_an_attachment(sample_media: Path, tmp_path: Path) -> None:
     attachment = tmp_path / "font-note.txt"
     attachment.write_text("generated fixture attachment", encoding="utf-8")

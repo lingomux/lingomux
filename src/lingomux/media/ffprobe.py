@@ -97,6 +97,8 @@ def _parse_stream(raw: Mapping[str, object]) -> StreamInfo:
         bit_rate=_int(raw.get("bit_rate")),
         width=_int(raw.get("width")),
         height=_int(raw.get("height")),
+        pixel_format=_string(raw.get("pix_fmt")),
+        sample_rate=_int(raw.get("sample_rate")),
         channels=_int(raw.get("channels")),
         channel_layout=_string(raw.get("channel_layout")),
         frame_rate=_frame_rate(raw),
