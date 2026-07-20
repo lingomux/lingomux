@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from lingomux.errors import InvalidInputError
+from lingomux.manifest import ManifestPathMode, artifact_record
 from lingomux.media import extract_subtitle, mux_subtitle, probe_media, verify_muxed_media
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
@@ -333,6 +335,45 @@ def test_run_embedded_pipeline_writes_manifest(sample_media: Path, tmp_path: Pat
     assert '"path"' not in manifest_text.split('"tools":', maxsplit=1)[1]
     assert "fixture-model" in manifest_text
     assert "Test" not in manifest_text
+
+
+def test_run_embedded_pipeline_salts_manifest_paths(sample_media: Path, tmp_path: Path) -> None:
+    media_output = tmp_path / "private-result.fa.mkv"
+    subtitle_output = tmp_path / "private-result.fa.srt"
+    manifest_output = tmp_path / "private-result.fa.lingomux.json"
+    path_salt = b"fixture path salt"
+
+    run_embedded_subtitle_pipeline(
+        sample_media,
+        output=media_output,
+        subtitle_output=subtitle_output,
+        manifest_output=manifest_output,
+        source_language="en",
+        target_language="fa",
+        title="Persian",
+        provider=PersianProvider(),
+        model_name="fixture-model",
+        settings=TranslationSettings(source_language="en", target_language="fa"),
+        decode_seconds=0,
+        manifest_path_privacy=ManifestPathMode.SALTED,
+        manifest_path_salt=path_salt,
+    )
+
+    manifest = json.loads(manifest_output.read_text(encoding="utf-8"))
+    expected_input = artifact_record(
+        sample_media,
+        role="media",
+        include_hash=True,
+        path_mode=ManifestPathMode.SALTED,
+        path_salt=path_salt,
+    )
+    recorded_paths = [item["path"] for item in manifest["inputs"] + manifest["outputs"]]
+
+    assert manifest["path_privacy_mode"] == "salted"
+    assert manifest["inputs"][0]["path"] == expected_input.path
+    assert all(path.startswith("sha256:") for path in recorded_paths)
+    assert sample_media.name not in manifest_output.read_text(encoding="utf-8")
+    assert path_salt.hex() not in manifest_output.read_text(encoding="utf-8")
 
 
 def test_pipeline_rejects_wrong_target_script(sample_media: Path, tmp_path: Path) -> None:
