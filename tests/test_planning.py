@@ -291,3 +291,117 @@ def test_plan_can_request_an_existing_sdh_target(monkeypatch: MonkeyPatch) -> No
 
     assert plan.already_present
     assert plan.source_subtype is SubtitleSubtype.SDH
+
+
+def test_plan_rejects_an_ambiguous_source_tie(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(index=2, kind="subtitle", codec="subrip", language="eng"),
+            StreamInfo(index=3, kind="subtitle", codec="subrip", language="eng"),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    with pytest.raises(InvalidInputError, match="ambiguous between streams 2, 3"):
+        plan_pipeline(Path("film.mkv"), target_language="fa", source_language="en")
+
+
+def test_plan_uses_an_explicit_track_to_resolve_a_tie(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(index=2, kind="subtitle", codec="subrip", language="eng"),
+            StreamInfo(index=3, kind="subtitle", codec="subrip", language="eng"),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(
+        Path("film.mkv"),
+        target_language="fa",
+        source_language="en",
+        source_stream_index=3,
+    )
+
+    assert plan.source_stream_index == 3
+
+
+def test_plan_prefers_an_exact_regional_source_language(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(index=2, kind="subtitle", codec="subrip", language="en"),
+            StreamInfo(index=3, kind="subtitle", codec="subrip", language="en-GB"),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="fa", source_language="en-GB")
+
+    assert plan.source_stream_index == 3
+
+
+def test_plan_prefers_a_named_full_dialogue_source(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(index=2, kind="subtitle", codec="subrip", language="eng"),
+            StreamInfo(
+                index=3,
+                kind="subtitle",
+                codec="subrip",
+                language="eng",
+                title="English Full Dialogue",
+            ),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="fa", source_language="en")
+
+    assert plan.source_stream_index == 3
+
+
+def test_plan_prefers_a_known_language_without_an_override(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(index=2, kind="subtitle", codec="subrip", language="und"),
+            StreamInfo(index=3, kind="subtitle", codec="subrip", language="eng"),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="fa")
+
+    assert plan.source_stream_index == 3
+
+
+def test_plan_prefers_a_default_source(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(index=2, kind="subtitle", codec="subrip", language="eng"),
+            StreamInfo(
+                index=3,
+                kind="subtitle",
+                codec="subrip",
+                language="eng",
+                disposition={"default": 1},
+            ),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="fa", source_language="en")
+
+    assert plan.source_stream_index == 3
+
+
+def test_plan_prefers_a_higher_scored_text_codec(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(index=2, kind="subtitle", codec="mov_text", language="eng"),
+            StreamInfo(index=3, kind="subtitle", codec="subrip", language="eng"),
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="fa", source_language="en")
+
+    assert plan.source_stream_index == 3

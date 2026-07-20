@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -237,10 +238,20 @@ def _select_source(
         if infer_subtitle_subtype(stream)
         in {SubtitleSubtype.FULL_DIALOGUE, SubtitleSubtype.SDH, SubtitleSubtype.UNKNOWN}
     ]
-    return max(candidates, key=_source_score, default=None)
+    if not candidates:
+        return None
+    scored = [(stream, _source_score(stream, requested_language)) for stream in candidates]
+    best_score = max(score for _, score in scored)
+    best_streams = [stream for stream, score in scored if score == best_score]
+    if len(best_streams) > 1:
+        indexes = ", ".join(str(stream.index) for stream in best_streams)
+        raise InvalidInputError(
+            f"Source subtitle selection is ambiguous between streams {indexes}; pass --source-track"
+        )
+    return best_streams[0]
 
 
-def _source_score(stream: StreamInfo) -> tuple[int, int]:
+def _source_score(stream: StreamInfo, requested_language: str | None) -> int:
     subtype_score = {
         SubtitleSubtype.FULL_DIALOGUE: 100,
         SubtitleSubtype.SDH: 70,
@@ -256,7 +267,22 @@ def _source_score(stream: StreamInfo) -> tuple[int, int]:
         "eia_608": 5,
     }.get(stream.codec, 0)
     default_score = 15 if stream.is_default else 0
-    return subtype_score + codec_score + default_score, -stream.index
+    language_score = _source_language_score(stream, requested_language)
+    title_words = set(re.split(r"\W+", (stream.title or "").casefold()))
+    title_score = 10 if title_words.intersection({"complete", "dialogue", "full"}) else 0
+    return subtype_score + codec_score + default_score + language_score + title_score
+
+
+def _source_language_score(stream: StreamInfo, requested_language: str | None) -> int:
+    try:
+        language = normalize_language_tag(stream.language)
+    except InvalidInputError:
+        return -20
+    if requested_language is None:
+        return 0 if language == "und" else 10
+    if language == requested_language:
+        return 30
+    return 20 if languages_match(language, requested_language) else -100
 
 
 def _normalized_stream_language(stream: StreamInfo) -> str:
