@@ -24,6 +24,8 @@ def test_transcription_package_exports_word_evidence() -> None:
 
     assert transcription.WordTiming is WordTiming
     assert transcription.WordTimingStatus is WordTimingStatus
+    assert transcription.SegmentEvidence is SegmentEvidence
+    assert "SegmentEvidence" in transcription.__all__
     assert "WordTiming" in transcription.__all__
     assert "WordTimingStatus" in transcription.__all__
 
