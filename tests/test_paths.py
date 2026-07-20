@@ -5,7 +5,15 @@ import pytest
 from pytest import MonkeyPatch
 
 from lingomux.errors import InvalidInputError
-from lingomux.paths import promote_outputs
+from lingomux.paths import prepare_output, promote_outputs
+
+
+def test_prepare_output_rejects_an_existing_directory(tmp_path: Path) -> None:
+    target = tmp_path / "output.srt"
+    target.mkdir()
+
+    with pytest.raises(InvalidInputError, match="not a regular file"):
+        prepare_output(target, overwrite=True, suffix=".srt")
 
 
 def test_promote_outputs_commits_every_staged_file(tmp_path: Path) -> None:

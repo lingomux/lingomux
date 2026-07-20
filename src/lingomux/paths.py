@@ -20,6 +20,8 @@ def prepare_output(
     resolved_inputs = {item.resolve() for item in inputs}
     if target in resolved_inputs:
         raise InvalidInputError("Output path cannot replace an input file")
+    if target.exists() and not target.is_file():
+        raise InvalidInputError(f"Output path is not a regular file: {target}")
     if target.exists() and not overwrite:
         raise InvalidInputError(f"Output already exists: {target}")
     target.parent.mkdir(parents=True, exist_ok=True)
