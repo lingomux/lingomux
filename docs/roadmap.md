@@ -20,10 +20,13 @@ Status: implemented and under test
 - source-to-target number, timing, markup, glossary, and repetition checks
 - transactional media, sidecar, and manifest promotion with rollback
 - installed OpenAI Whisper CLI adapter with deliberate model downloads
+- one-command installed Whisper, translation, lint, mux, and verification path
 - audio language selection with commentary and description penalties
 - full, forced, SDH, commentary, lyrics, and signs track classification
 - MKV, MP4, M4V, and MOV standalone mux output
 - ASS presentation settings and SRT, ASS, SSA, or WebVTT sidecar input
+- direct bounded WebVTT parsing and strict loss-aware ASS or SSA parsing
+- manifest JSON Schema and artifact verification command
 
 Exit gate: generated integration media passes on Windows and GitHub Actions across supported Python versions.
 
@@ -41,7 +44,7 @@ Exit gate: a fluent Persian reviewer accepts the benchmark criteria and model ch
 
 ## Local speech recognition
 
-Status: staged command available, pipeline work planned
+Status: installed Whisper command and one-command pipeline available, deeper adapters planned
 
 - installed OpenAI Whisper CLI adapter with JSON segment parsing
 - audio track selection, explicit override, and temporary mono PCM extraction
@@ -49,7 +52,7 @@ Status: staged command available, pipeline work planned
 - optional faster-whisper adapter with VAD and confidence data
 - WhisperX alignment as an optional adapter
 - resumable job state and model provenance in the manifest
-- one-command connection from transcription through translation and muxing
+- structured word timing, confidence, speaker, and VAD records
 
 Exit gate: word timing, WER, memory use, and difficult movie-audio cases are measured on licensed fixtures.
 
@@ -83,11 +86,12 @@ Exit gate: median and tail boundary errors are reported, and every accepted sync
 
 ## Provider acquisition and OCR
 
-Status: later
+Status: provider foundations available, live adapters and OCR later
 
-- opt-in subtitle API adapters
-- candidate ranking by media identity and release metadata
-- download quarantine and archive limits
+- typed media identity and provider contracts
+- explained candidate ranking by media identity and release metadata
+- ZIP download quarantine, archive limits, and transactional extraction
+- opt-in subtitle API adapters with explicit network consent
 - image subtitle extraction and OCR review
 - provenance, attribution, and removal records
 
