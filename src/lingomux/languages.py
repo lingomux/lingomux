@@ -54,6 +54,8 @@ def normalize_language_tag(value: str) -> str:
     candidate = value.strip().replace("_", "-")
     if not candidate:
         raise InvalidInputError("Language tag cannot be empty")
+    if not candidate.isascii():
+        raise InvalidInputError(f"Invalid BCP 47 language tag: {value}")
     grandfathered = GRANDFATHERED_ALIASES.get(candidate.lower())
     if grandfathered:
         return grandfathered

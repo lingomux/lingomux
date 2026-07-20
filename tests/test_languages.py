@@ -36,7 +36,17 @@ def test_reject_invalid_language_tag() -> None:
 
 @pytest.mark.parametrize(
     "value",
-    ["sl-rozaj-rozaj", "en-u-ca-u-nu-arab", "en-u", "x", "en--US"],
+    [
+        "sl-rozaj-rozaj",
+        "en-u-ca-u-nu-arab",
+        "en-u",
+        "x",
+        "en--US",
+        "éé",
+        "en-１２３",
+        "el-αβγδε",
+        "fa-x-خصوصی",
+    ],
 )
 def test_reject_malformed_or_duplicate_subtags(value: str) -> None:
     with pytest.raises(InvalidInputError):
