@@ -1,8 +1,11 @@
 import json
 from typing import cast
 
+import pytest
+
+from lingomux.errors import ExternalToolError
 from lingomux.translation import OllamaProvider, TranslationBatch, TranslationText
-from lingomux.translation.ollama import JsonObject, build_chat_request
+from lingomux.translation.ollama import JsonObject, build_chat_request, post_json
 
 
 def test_chat_request_uses_schema_and_context() -> None:
@@ -42,3 +45,33 @@ def test_provider_parses_structured_response() -> None:
     result = provider.translate(batch)
 
     assert result.translations[0].text == "ترجمه"
+
+
+@pytest.mark.parametrize(
+    ("base_url", "message"),
+    [
+        ("http://user:placeholder@localhost:11434", "credentials"),
+        ("http://localhost:11434?setting=value", "query"),
+        ("http://localhost:11434#settings", "fragment"),
+        ("http://localhost:not-a-port", "valid port"),
+    ],
+)
+def test_provider_rejects_unsafe_base_urls(base_url: str, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        OllamaProvider(model="test-model", base_url=base_url)
+
+
+@pytest.mark.parametrize("timeout", [0.0, -1.0, float("inf"), float("nan")])
+def test_provider_rejects_invalid_timeouts(timeout: float) -> None:
+    with pytest.raises(ValueError, match="greater than zero"):
+        OllamaProvider(model="test-model", timeout_seconds=timeout)
+
+
+def test_post_json_wraps_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    def time_out(*_args: object, **_kwargs: object) -> None:
+        raise TimeoutError
+
+    monkeypatch.setattr("urllib.request.urlopen", time_out)
+
+    with pytest.raises(ExternalToolError, match="timed out after 2 seconds"):
+        post_json("http://localhost:11434/api/chat", {}, 2.0)

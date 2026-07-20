@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -35,11 +36,22 @@ class OllamaProvider:
     ) -> None:
         if not model.strip():
             raise ValueError("Ollama model cannot be empty")
-        parsed_url = urllib.parse.urlparse(base_url)
+        normalized_base_url = base_url.strip().rstrip("/")
+        parsed_url = urllib.parse.urlparse(normalized_base_url)
         if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
             raise ValueError("Ollama base URL must be an HTTP or HTTPS address")
+        try:
+            _ = parsed_url.port
+        except ValueError as error:
+            raise ValueError("Ollama base URL must contain a valid port") from error
+        if parsed_url.username is not None or parsed_url.password is not None:
+            raise ValueError("Ollama base URL cannot contain credentials")
+        if parsed_url.params or parsed_url.query or parsed_url.fragment:
+            raise ValueError("Ollama base URL cannot contain parameters, a query, or a fragment")
+        if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
+            raise ValueError("Ollama timeout must be greater than zero")
         self.model = model.strip()
-        self.base_url = base_url.rstrip("/")
+        self.base_url = normalized_base_url
         self.timeout_seconds = timeout_seconds
         self._transport = transport or post_json
 
@@ -107,7 +119,11 @@ def post_json(url: str, payload: JsonObject, timeout: float) -> JsonObject:
         detail = error.read(501).decode("utf-8", errors="replace")[:500]
         raise ExternalToolError(f"Ollama returned HTTP {error.code}: {detail}") from error
     except urllib.error.URLError as error:
-        raise ExternalToolError(f"Cannot reach Ollama at {url}: {error.reason}") from error
+        raise ExternalToolError(
+            f"Cannot reach Ollama at {_display_url(url)}: {error.reason}"
+        ) from error
+    except TimeoutError as error:
+        raise ExternalToolError(f"Ollama request timed out after {timeout:g} seconds") from error
     if len(raw_body) > 5_000_000:
         raise ProviderResponseError("Ollama response exceeds the 5 MB limit")
     try:
@@ -122,3 +138,12 @@ def post_json(url: str, payload: JsonObject, timeout: float) -> JsonObject:
         raise ProviderResponseError("Ollama returned an unexpected response")
     raw = cast(dict[object, object], parsed)
     return {str(key): value for key, value in raw.items()}
+
+
+def _display_url(url: str) -> str:
+    parsed = urllib.parse.urlsplit(url)
+    hostname = parsed.hostname or "unknown-host"
+    if ":" in hostname:
+        hostname = f"[{hostname}]"
+    port = f":{parsed.port}" if parsed.port is not None else ""
+    return urllib.parse.urlunsplit((parsed.scheme, f"{hostname}{port}", parsed.path, "", ""))
