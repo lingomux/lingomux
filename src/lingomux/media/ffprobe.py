@@ -27,6 +27,8 @@ def probe_media(path: Path) -> MediaReport:
             "-show_format",
             "-show_streams",
             "-show_chapters",
+            "-show_data_hash",
+            "sha256",
             "-of",
             "json",
             source,
@@ -97,6 +99,7 @@ def _parse_stream(raw: Mapping[str, object]) -> StreamInfo:
         channels=_int(raw.get("channels")),
         channel_layout=_string(raw.get("channel_layout")),
         frame_rate=_frame_rate(raw),
+        extradata_hash=_string(raw.get("extradata_hash")),
         disposition=_int_mapping(raw.get("disposition")),
         tags=tags,
     )

@@ -51,12 +51,32 @@ def test_probe_media_sets_a_command_timeout(
         timeout: float | None = None,
     ) -> CommandResult:
         assert args[0] == "ffprobe"
+        data_hash_position = args.index("-show_data_hash")
+        assert args[data_hash_position + 1] == "sha256"
         assert timeout == FFPROBE_TIMEOUT_SECONDS
         return CommandResult(args=("ffprobe",), stdout="{}", stderr="")
 
     monkeypatch.setattr("lingomux.media.ffprobe.run_command", fake_run_command)
 
     assert probe_media(media).format_name == "unknown"
+
+
+def test_parse_probe_document_reads_attachment_hash() -> None:
+    report = parse_probe_document(
+        Path("sample.mkv"),
+        {
+            "streams": [
+                {
+                    "index": 3,
+                    "codec_type": "attachment",
+                    "codec_name": "ttf",
+                    "extradata_hash": "SHA256:0123456789abcdef",
+                }
+            ]
+        },
+    )
+
+    assert report.streams[0].extradata_hash == "SHA256:0123456789abcdef"
 
 
 def test_parse_probe_document_ignores_non_finite_numbers() -> None:

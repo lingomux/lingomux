@@ -22,6 +22,7 @@ class StreamInfo(FrozenModel):
     channels: int | None = None
     channel_layout: str | None = None
     frame_rate: str | None = None
+    extradata_hash: str | None = None
     disposition: dict[str, int] = Field(default_factory=dict)
     tags: dict[str, str] = Field(default_factory=dict)
 

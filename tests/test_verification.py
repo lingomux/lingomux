@@ -158,7 +158,13 @@ def test_verification_maps_streams_around_an_attachment(monkeypatch: MonkeyPatch
         StreamInfo(index=0, kind="video", codec="h264"),
         StreamInfo(index=1, kind="audio", codec="aac"),
         StreamInfo(index=2, kind="subtitle", codec="subrip", language="eng", title="English"),
-        StreamInfo(index=3, kind="attachment", codec="ttf", title="font.ttf"),
+        StreamInfo(
+            index=3,
+            kind="attachment",
+            codec="ttf",
+            title="font.ttf",
+            extradata_hash="SHA256:attachment",
+        ),
     )
     output = report(
         "output.mkv",
@@ -166,7 +172,13 @@ def test_verification_maps_streams_around_an_attachment(monkeypatch: MonkeyPatch
         StreamInfo(index=1, kind="audio", codec="aac"),
         StreamInfo(index=2, kind="subtitle", codec="subrip", language="eng", title="English"),
         StreamInfo(index=3, kind="subtitle", codec="subrip", language="fas", title="Persian"),
-        StreamInfo(index=4, kind="attachment", codec="ttf", title="font.ttf"),
+        StreamInfo(
+            index=4,
+            kind="attachment",
+            codec="ttf",
+            title="font.ttf",
+            extradata_hash="sha256:ATTACHMENT",
+        ),
     )
     use_reports(monkeypatch, source, output)
 
@@ -179,6 +191,64 @@ def test_verification_maps_streams_around_an_attachment(monkeypatch: MonkeyPatch
 
     assert result.passed
     assert result.subtitle_stream_index == 3
+
+
+def test_verification_rejects_a_changed_attachment_payload(monkeypatch: MonkeyPatch) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(
+            index=1,
+            kind="attachment",
+            codec="ttf",
+            extradata_hash="SHA256:original",
+        ),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(index=1, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+        StreamInfo(
+            index=2,
+            kind="attachment",
+            codec="ttf",
+            extradata_hash="SHA256:replacement",
+        ),
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    assert "attachment-hash" in {issue.code for issue in result.issues}
+
+
+def test_verification_rejects_an_attachment_without_hashes(monkeypatch: MonkeyPatch) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(index=1, kind="attachment", codec="ttf"),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(index=1, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+        StreamInfo(index=2, kind="attachment", codec="ttf"),
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    assert "attachment-hash-unavailable" in {issue.code for issue in result.issues}
 
 
 @pytest.mark.parametrize(

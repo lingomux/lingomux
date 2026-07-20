@@ -235,6 +235,26 @@ def _inventory_issues(
                     ),
                 )
             )
+        if source_stream.kind == "attachment":
+            if source_stream.extradata_hash is None or output_stream.extradata_hash is None:
+                issues.append(
+                    VerificationIssue(
+                        code="attachment-hash-unavailable",
+                        message=(
+                            f"Cannot compare payload hashes for input attachment "
+                            f"stream {source_stream.index}"
+                        ),
+                    )
+                )
+            elif source_stream.extradata_hash.casefold() != output_stream.extradata_hash.casefold():
+                issues.append(
+                    VerificationIssue(
+                        code="attachment-hash",
+                        message=(
+                            f"Payload changed for input attachment stream {source_stream.index}"
+                        ),
+                    )
+                )
     if len(source.chapters) != len(output.chapters):
         issues.append(
             VerificationIssue(
