@@ -10,6 +10,9 @@ from lingomux.subtitles.models import SubtitleCue, TimedDocument
 from lingomux.subtitles.persian import persian_text_issues
 
 MARKUP = re.compile(r"<[^>]+>|\{[^}]+\}")
+PERSIAN_SCRIPT_LETTER = re.compile(r"[\u0620-\u063f\u0641-\u064a\u066e-\u06d3\u06fa-\u06ff]")
+MINIMUM_DOCUMENT_LETTERS_FOR_SCRIPT_CHECK = 12
+MINIMUM_PERSIAN_SCRIPT_RATIO = 0.3
 
 
 class Severity(StrEnum):
@@ -96,6 +99,7 @@ def lint_document(
                 )
         issues.extend(_cue_issues(cue, rules, document.language))
         previous = cue
+    issues.extend(_document_issues(document))
     return LintReport(cue_count=len(document.cues), issues=issues)
 
 
@@ -145,11 +149,40 @@ def _cue_issues(cue: SubtitleCue, profile: LintProfile, language: str) -> list[S
             )
         )
 
-    if language.split("-", maxsplit=1)[0] == "fa":
+    if _uses_persian_script_rules(language):
         for code, message in persian_text_issues(cue):
             severity = Severity.ERROR if code == "fa-bidi-control" else Severity.WARNING
             issues.append(_issue(severity, code, message, cue))
     return issues
+
+
+def _document_issues(document: TimedDocument) -> list[SubtitleIssue]:
+    if not _uses_persian_script_rules(document.language):
+        return []
+    visible = _visible_text("\n".join(cue.text for cue in document.cues))
+    letters = [character for character in visible if character.isalpha()]
+    if len(letters) < MINIMUM_DOCUMENT_LETTERS_FOR_SCRIPT_CHECK:
+        return []
+    persian_script_count = sum(
+        PERSIAN_SCRIPT_LETTER.fullmatch(character) is not None for character in letters
+    )
+    if persian_script_count / len(letters) >= MINIMUM_PERSIAN_SCRIPT_RATIO:
+        return []
+    return [
+        SubtitleIssue(
+            severity=Severity.ERROR,
+            code="fa-document-script",
+            message="Subtitle marked as Persian has too little Persian-script text",
+        )
+    ]
+
+
+def _uses_persian_script_rules(language: str) -> bool:
+    parts = language.split("-")
+    if parts[0] != "fa":
+        return False
+    script = next((part for part in parts[1:] if len(part) == 4 and part.isalpha()), None)
+    return script in {None, "Arab"}
 
 
 def _visible_text(text: str) -> str:

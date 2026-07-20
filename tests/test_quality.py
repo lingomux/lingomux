@@ -54,3 +54,56 @@ def test_clean_persian_cues_pass() -> None:
     report = lint_document(document)
 
     assert report.issues == []
+
+
+def test_wrong_script_is_a_blocking_document_error() -> None:
+    document = TimedDocument(
+        language="fa",
+        cues=[
+            SubtitleCue(
+                id="1",
+                start_us=0,
+                end_us=3_000_000,
+                text="This is still English.",
+            )
+        ],
+    )
+
+    report = lint_document(document)
+
+    assert "fa-document-script" in {issue.code for issue in report.issues}
+    assert report.error_count == 1
+
+
+def test_persian_document_allows_an_english_name() -> None:
+    document = TimedDocument(
+        language="fa",
+        cues=[
+            SubtitleCue(id="1", start_us=0, end_us=2_000_000, text="John Smith"),
+            SubtitleCue(id="2", start_us=2_100_000, end_us=4_000_000, text="منتظر ما بمان."),
+        ],
+    )
+
+    report = lint_document(document)
+
+    assert report.error_count == 0
+    assert "fa-script" in {issue.code for issue in report.issues}
+
+
+def test_persian_latin_transliteration_skips_arabic_script_rules() -> None:
+    document = TimedDocument(
+        language="fa-Latn",
+        cues=[
+            SubtitleCue(
+                id="1",
+                start_us=0,
+                end_us=3_000_000,
+                text="In zirnevis be Farsi ast.",
+            )
+        ],
+    )
+
+    report = lint_document(document)
+
+    assert report.error_count == 0
+    assert "fa-script" not in {issue.code for issue in report.issues}

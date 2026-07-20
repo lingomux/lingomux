@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from lingomux.errors import InvalidInputError
 from lingomux.media import extract_subtitle, mux_subtitle, probe_media, verify_muxed_media
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.translation import (
@@ -24,6 +25,18 @@ class PersianProvider:
     def translate(self, batch: TranslationBatch) -> TranslationResult:
         return TranslationResult(
             translations=[TranslationText(cue_id=cue.cue_id, text="آزمایش.") for cue in batch.cues]
+        )
+
+
+class WrongLanguageProvider:
+    name = "wrong-language-provider"
+
+    def translate(self, batch: TranslationBatch) -> TranslationResult:
+        return TranslationResult(
+            translations=[
+                TranslationText(cue_id=cue.cue_id, text="This is still English.")
+                for cue in batch.cues
+            ]
         )
 
 
@@ -203,3 +216,27 @@ def test_run_embedded_pipeline_writes_manifest(sample_media: Path, tmp_path: Pat
     assert '"sha256":' in manifest_text
     assert "fixture-model" in manifest_text
     assert "Test" not in manifest_text
+
+
+def test_pipeline_rejects_wrong_target_script(sample_media: Path, tmp_path: Path) -> None:
+    media_output = tmp_path / "wrong-language.mkv"
+    subtitle_output = tmp_path / "wrong-language.srt"
+    manifest_output = tmp_path / "wrong-language.json"
+
+    with pytest.raises(InvalidInputError, match="blocking lint errors"):
+        run_embedded_subtitle_pipeline(
+            sample_media,
+            output=media_output,
+            subtitle_output=subtitle_output,
+            manifest_output=manifest_output,
+            source_language="en",
+            target_language="fa",
+            title="Persian",
+            provider=WrongLanguageProvider(),
+            model_name="fixture-model",
+            settings=TranslationSettings(source_language="en", target_language="fa"),
+        )
+
+    assert not media_output.exists()
+    assert not subtitle_output.exists()
+    assert not manifest_output.exists()
