@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from pytest import MonkeyPatch
 
-from lingomux.errors import ExternalToolError
+from lingomux.errors import ExternalToolError, InvalidInputError
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.media.verify import stream_hashes, verify_muxed_media
 from lingomux.process import CommandResult
@@ -23,6 +23,18 @@ def use_reports(
         return source if path.name == "source.mkv" else output
 
     monkeypatch.setattr("lingomux.media.verify.probe_media", fake_probe)
+
+
+@pytest.mark.parametrize("decode_seconds", [float("nan"), float("inf"), float("-inf"), -1.0])
+def test_verification_rejects_invalid_decode_seconds(decode_seconds: float) -> None:
+    with pytest.raises(InvalidInputError, match="finite nonnegative"):
+        verify_muxed_media(
+            Path("source.mkv"),
+            Path("output.mkv"),
+            language="fa",
+            title="Persian",
+            decode_seconds=decode_seconds,
+        )
 
 
 def test_hashing_reports_a_missing_output_stream(monkeypatch: MonkeyPatch) -> None:

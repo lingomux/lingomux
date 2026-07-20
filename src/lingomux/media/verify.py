@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import math
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from lingomux.errors import ExternalToolError
+from lingomux.errors import ExternalToolError, InvalidInputError
 from lingomux.languages import matroska_language_code
 from lingomux.media.ffprobe import probe_media
 from lingomux.media.models import MediaReport, StreamInfo
@@ -49,6 +50,8 @@ def verify_muxed_media(
     hash_media: bool = False,
     decode_seconds: float = 0.0,
 ) -> VerificationReport:
+    if not math.isfinite(decode_seconds) or decode_seconds < 0:
+        raise InvalidInputError("Decode seconds must be a finite nonnegative number")
     source_report = probe_media(source)
     output_report = probe_media(output)
     stream_mapping = _map_streams_by_kind(source_report, output_report)
