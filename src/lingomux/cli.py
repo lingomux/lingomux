@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Annotated
 
@@ -44,6 +45,20 @@ OutputFile = Annotated[
     Path,
     typer.Option("--output", "-o", file_okay=True, dir_okay=False, resolve_path=True),
 ]
+
+
+def configure_console_encoding() -> None:
+    if sys.platform != "win32":
+        return
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8", errors="strict")
+
+
+def run() -> None:
+    configure_console_encoding()
+    app()
 
 
 def version_callback(value: bool) -> None:

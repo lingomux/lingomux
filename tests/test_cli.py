@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from pathlib import Path
 
 from pytest import MonkeyPatch
@@ -174,3 +176,44 @@ def test_run_cannot_replace_its_glossary(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert "cannot replace an input" in result.stderr
     assert glossary.read_text(encoding="utf-8") == "{}"
+
+
+def test_module_cli_writes_a_unicode_output_path(tmp_path: Path) -> None:
+    subtitle_text = """1
+00:00:01,000 --> 00:00:02,000
+First line
+
+2
+00:00:03,000 --> 00:00:04,000
+Second line
+
+3
+00:00:05,000 --> 00:00:06,000
+Third line
+"""
+    reference = tmp_path / "reference.srt"
+    candidate = tmp_path / "candidate.srt"
+    output = tmp_path / "زیرنویس.srt"
+    reference.write_text(subtitle_text, encoding="utf-8")
+    candidate.write_text(subtitle_text, encoding="utf-8")
+
+    result = subprocess.run(
+        (
+            sys.executable,
+            "-m",
+            "lingomux",
+            "sync",
+            str(reference),
+            str(candidate),
+            "--output",
+            str(output),
+        ),
+        capture_output=True,
+        check=False,
+        encoding="utf-8",
+        errors="strict",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert str(output.resolve()) in result.stdout
+    assert output.is_file()

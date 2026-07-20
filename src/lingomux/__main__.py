@@ -1,3 +1,3 @@
-from lingomux.cli import app
+from lingomux.cli import run
 
-app()
+run()

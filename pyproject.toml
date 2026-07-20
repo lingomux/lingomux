@@ -28,7 +28,7 @@ dependencies = [
 ]
 
 [project.scripts]
-lingomux = "lingomux.cli:app"
+lingomux = "lingomux.cli:run"
 
 [project.urls]
 Homepage = "https://lingomux.github.io"
