@@ -111,6 +111,36 @@ def test_translate_rejects_an_empty_subtitle_without_writing(tmp_path: Path) -> 
     assert not output.exists()
 
 
+def test_translate_lints_source_before_provider_work(tmp_path: Path) -> None:
+    subtitle = tmp_path / "overlap.srt"
+    output = tmp_path / "translated.srt"
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:02,000\nFirst\n\n2\n00:00:01,000 --> 00:00:03,000\nSecond\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "translate",
+            str(subtitle),
+            "--output",
+            str(output),
+            "--from",
+            "en",
+            "--to",
+            "fa",
+            "--model",
+            "unused",
+            "--allow-network",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "Source subtitle has 1 blocking lint errors" in result.stderr
+    assert not output.exists()
+
+
 def test_translate_cannot_overwrite_media_output(tmp_path: Path) -> None:
     subtitle = tmp_path / "source.srt"
     output = tmp_path / "movie.mkv"

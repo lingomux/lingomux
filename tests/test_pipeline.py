@@ -160,3 +160,57 @@ def test_pipeline_rejects_a_nonrunnable_media_plan(
             model_name="unused",
             settings=TranslationSettings(source_language="en", target_language="fa"),
         )
+
+
+def test_pipeline_lints_source_before_provider_work(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    def fake_plan(
+        _media: Path,
+        *,
+        target_language: str,
+        source_language: str | None,
+        source_stream_index: int | None,
+    ) -> PipelinePlan:
+        del target_language, source_language, source_stream_index
+        return PipelinePlan(
+            media=str(tmp_path / "source.mkv"),
+            target_language="fa",
+            source_kind="embedded-text",
+            source_stream_index=2,
+            source_language="en",
+            output=str(tmp_path / "output.mkv"),
+            ready_to_run=True,
+            steps=[],
+        )
+
+    def fake_extract(
+        _media: Path,
+        *,
+        stream_index: int,
+        output: Path,
+    ) -> Path:
+        assert stream_index == 2
+        output.write_text(
+            "1\n00:00:00,000 --> 00:00:02,000\nFirst\n\n2\n00:00:01,000 --> 00:00:03,000\nSecond\n",
+            encoding="utf-8",
+        )
+        return output
+
+    monkeypatch.setattr("lingomux.pipeline.plan_pipeline", fake_plan)
+    monkeypatch.setattr("lingomux.pipeline.extract_subtitle", fake_extract)
+
+    with pytest.raises(InvalidInputError, match="Source subtitle has 1 blocking"):
+        run_embedded_subtitle_pipeline(
+            tmp_path / "source.mkv",
+            output=tmp_path / "output.mkv",
+            subtitle_output=tmp_path / "output.srt",
+            manifest_output=tmp_path / "output.json",
+            source_language="en",
+            target_language="fa",
+            title="Persian",
+            provider=UnusedProvider(),
+            model_name="unused",
+            settings=TranslationSettings(source_language="en", target_language="fa"),
+        )

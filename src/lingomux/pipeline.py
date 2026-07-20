@@ -131,6 +131,11 @@ def run_embedded_subtitle_pipeline(
                 output=work / "source.srt",
             )
             source_document = read_srt(extracted, language=normalized_source_language)
+            source_lint = lint_document(source_document)
+            if source_lint.error_count:
+                raise InvalidInputError(
+                    f"Source subtitle has {source_lint.error_count} blocking lint errors"
+                )
             translated = translate_document(source_document, provider, settings)
             translation_report = check_translation_integrity(
                 source_document,

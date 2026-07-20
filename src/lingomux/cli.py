@@ -382,6 +382,11 @@ def translate_subtitle(
         prepare_output(output, inputs=protected_inputs, overwrite=overwrite, suffix=".srt")
         glossary = read_glossary(glossary_file) if glossary_file else {}
         document = read_srt(subtitle, language=source_language)
+        source_lint = lint_document(document)
+        if source_lint.error_count:
+            raise LingoMuxError(
+                f"Source subtitle has {source_lint.error_count} blocking lint errors"
+            )
         provider = OllamaProvider(
             model=model,
             base_url=base_url,
