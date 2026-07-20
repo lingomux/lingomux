@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from lingomux.errors import InvalidInputError, LingoMuxError
 from lingomux.media.ffprobe import probe_media
-from lingomux.paths import prepare_output, temporary_sibling
+from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
 from lingomux.process import run_command
 from lingomux.subtitles import read_srt
 
@@ -63,7 +62,7 @@ def extract_subtitle(
         document = read_srt(temporary, language=stream.language)
         if not document.cues:
             raise InvalidInputError(f"Stream {stream_index} produced no subtitle cues")
-        os.replace(temporary, target)
+        promote_outputs(((temporary, target),), overwrite=overwrite)
     except (LingoMuxError, OSError):
         if temporary.exists():
             temporary.unlink()

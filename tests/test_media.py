@@ -6,9 +6,11 @@ import pytest
 from pytest import MonkeyPatch
 
 from lingomux.errors import InvalidInputError
+from lingomux.media.extract import extract_subtitle
 from lingomux.media.ffprobe import FFPROBE_TIMEOUT_SECONDS, parse_probe_document, probe_media
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.media.mux import mux_subtitle, validate_subtitle_title
+from lingomux.paths import promote_outputs
 from lingomux.process import CommandResult
 from lingomux.subtitles import SubtitleCue, TimedDocument
 
@@ -310,3 +312,81 @@ def test_mp4_mux_rejects_styled_ass(
             language="en",
             title="English",
         )
+
+
+def test_extract_preserves_a_late_output(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "source.mkv"
+    output = tmp_path / "output.srt"
+    media.write_bytes(b"media")
+    report = MediaReport(
+        path=str(media),
+        format_name="matroska",
+        streams=[StreamInfo(index=2, kind="subtitle", codec="subrip", language="eng")],
+    )
+
+    def fake_run(args: tuple[object, ...], *, timeout: float | None = None) -> CommandResult:
+        del timeout
+        temporary = Path(str(args[-1]))
+        temporary.write_text(
+            "1\n00:00:00,000 --> 00:00:01,000\nSubtitle text.\n",
+            encoding="utf-8",
+        )
+        return CommandResult(args=("ffmpeg",), stdout="", stderr="")
+
+    def race_before_promotion(
+        artifacts: tuple[tuple[Path, Path], ...],
+        *,
+        overwrite: bool = False,
+    ) -> None:
+        output.write_text("other process", encoding="utf-8")
+        promote_outputs(artifacts, overwrite=overwrite)
+
+    def fake_probe(_path: Path) -> MediaReport:
+        return report
+
+    monkeypatch.setattr("lingomux.media.extract.probe_media", fake_probe)
+    monkeypatch.setattr("lingomux.media.extract.run_command", fake_run)
+    monkeypatch.setattr("lingomux.media.extract.promote_outputs", race_before_promotion)
+
+    with pytest.raises(InvalidInputError, match="appeared while the job was running"):
+        extract_subtitle(media, stream_index=2, output=output)
+
+    assert output.read_text(encoding="utf-8") == "other process"
+    assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
+
+
+def test_extract_overwrite_replaces_an_existing_output(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "source.mkv"
+    output = tmp_path / "output.srt"
+    media.write_bytes(b"media")
+    output.write_text("old subtitle", encoding="utf-8")
+    report = MediaReport(
+        path=str(media),
+        format_name="matroska",
+        streams=[StreamInfo(index=2, kind="subtitle", codec="subrip", language="eng")],
+    )
+
+    def fake_run(args: tuple[object, ...], *, timeout: float | None = None) -> CommandResult:
+        del timeout
+        temporary = Path(str(args[-1]))
+        temporary.write_text(
+            "1\n00:00:00,000 --> 00:00:01,000\nNew subtitle.\n",
+            encoding="utf-8",
+        )
+        return CommandResult(args=("ffmpeg",), stdout="", stderr="")
+
+    def fake_probe(_path: Path) -> MediaReport:
+        return report
+
+    monkeypatch.setattr("lingomux.media.extract.probe_media", fake_probe)
+    monkeypatch.setattr("lingomux.media.extract.run_command", fake_run)
+
+    extract_subtitle(media, stream_index=2, output=output, overwrite=True)
+
+    assert "New subtitle." in output.read_text(encoding="utf-8")
