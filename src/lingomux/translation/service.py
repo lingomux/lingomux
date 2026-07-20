@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from lingomux.errors import ProviderResponseError
+from lingomux.errors import InvalidInputError, ProviderResponseError
 from lingomux.languages import normalize_language_tag, normalize_translation_target
-from lingomux.subtitles import SubtitleCue, TimedDocument
+from lingomux.subtitles import Severity, SubtitleCue, TimedDocument, lint_document
 from lingomux.translation.contracts import (
     TranslationBatch,
     TranslationProvider,
@@ -32,6 +32,16 @@ def translate_document(
 ) -> TimedDocument:
     source_language = normalize_language_tag(settings.source_language)
     target_language = normalize_translation_target(settings.target_language)
+    source_lint = lint_document(document)
+    timing_errors = [
+        issue
+        for issue in source_lint.issues
+        if issue.severity is Severity.ERROR
+        and issue.code in {"cue-order", "cue-overlap", "empty-document"}
+    ]
+    if timing_errors:
+        codes = ", ".join(sorted({issue.code for issue in timing_errors}))
+        raise InvalidInputError(f"Source subtitle has blocking timing errors: {codes}")
     batches = build_batches(
         document,
         source_language=source_language,

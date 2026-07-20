@@ -1,4 +1,6 @@
-from lingomux.errors import ProviderResponseError
+import pytest
+
+from lingomux.errors import InvalidInputError, ProviderResponseError
 from lingomux.subtitles import SubtitleCue, TimedDocument
 from lingomux.translation import (
     TranslationBatch,
@@ -49,6 +51,15 @@ class MeasuredSplitProvider:
         return TranslationResult(
             translations=[TranslationText(cue_id=cue.cue_id, text=f"fa:{cue.text}")]
         )
+
+
+class CountingProvider(EchoProvider):
+    def __init__(self) -> None:
+        self.call_count = 0
+
+    def translate(self, batch: TranslationBatch) -> TranslationResult:
+        self.call_count += 1
+        return super().translate(batch)
 
 
 def sample_document() -> TimedDocument:
@@ -118,3 +129,56 @@ def test_fallback_requests_shrink_with_each_split() -> None:
     )
 
     assert provider.request_text_counts == [3, 1, 2, 1, 1]
+
+
+def test_translation_rejects_source_timing_errors_before_provider_call() -> None:
+    provider = CountingProvider()
+    source = TimedDocument(
+        language="en",
+        cues=[
+            SubtitleCue(id="1", start_us=0, end_us=2_000_000, text="First cue"),
+            SubtitleCue(id="2", start_us=1_000_000, end_us=3_000_000, text="Second cue"),
+        ],
+    )
+
+    with pytest.raises(InvalidInputError, match="cue-overlap"):
+        translate_document(
+            source,
+            provider,
+            TranslationSettings(source_language="en", target_language="fa"),
+        )
+
+    assert provider.call_count == 0
+
+
+def test_translation_rejects_empty_source_before_provider_call() -> None:
+    provider = CountingProvider()
+
+    with pytest.raises(InvalidInputError, match="empty-document"):
+        translate_document(
+            TimedDocument(language="en"),
+            provider,
+            TranslationSettings(source_language="en", target_language="fa"),
+        )
+
+    assert provider.call_count == 0
+
+
+def test_translation_rejects_out_of_order_source_before_provider_call() -> None:
+    provider = CountingProvider()
+    source = TimedDocument(
+        language="en",
+        cues=[
+            SubtitleCue(id="1", start_us=2_000_000, end_us=3_000_000, text="Later cue"),
+            SubtitleCue(id="2", start_us=1_000_000, end_us=1_500_000, text="Earlier cue"),
+        ],
+    )
+
+    with pytest.raises(InvalidInputError, match="cue-order"):
+        translate_document(
+            source,
+            provider,
+            TranslationSettings(source_language="en", target_language="fa"),
+        )
+
+    assert provider.call_count == 0
