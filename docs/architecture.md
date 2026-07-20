@@ -88,6 +88,12 @@ Before replacing the destination, the hard-sub verifier checks that one video st
 
 The embedded text pipeline writes a versioned JSON record after verification. It stores artifact paths, sizes, optional SHA-256 hashes, selected source stream, language tags, provider and model names, tool versions, translation and lint counts, and verification results.
 
+Schema version 3 is published as `lingomux/schemas/manifest-v3.schema.json` in the wheel and
+at the project schema URL recorded in `$id`. It uses JSON Schema 2020-12, rejects unknown
+fields, and requires the exact `schema_version` value `3`. Version 3 is frozen: adding,
+removing, renaming, or changing the type of a field requires a new schema version. Readers
+should select a schema by `schema_version` and reject versions they do not support.
+
 The manifest excludes subtitle text, glossary contents, provider request bodies, endpoint URLs, and credentials. The glossary is represented by a canonical content hash. Saved stage state and interrupted-job resumption are planned separately.
 
 ## Trust boundaries
