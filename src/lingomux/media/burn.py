@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import math
-import os
 import re
 import tempfile
 from pathlib import Path
@@ -12,7 +11,7 @@ from lingomux.errors import InvalidInputError, LingoMuxError
 from lingomux.media.ffprobe import probe_media
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.media.verify import decode_media
-from lingomux.paths import prepare_output, temporary_sibling
+from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
 from lingomux.process import run_command
 from lingomux.subtitles import AssStyle, lint_document, read_subtitle, write_ass
 
@@ -162,7 +161,7 @@ def burn_subtitle(
             audio_encoder=effective_audio_encoder,
             verify_seconds=verify_seconds,
         )
-        os.replace(temporary, target)
+        promote_outputs(((temporary, target),), overwrite=overwrite)
     except LingoMuxError:
         temporary.unlink(missing_ok=True)
         raise

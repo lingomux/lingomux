@@ -107,6 +107,20 @@ def test_burn_subtitle_draws_text_and_keeps_audio_tracks(tmp_path: Path) -> None
     assert len(frame_hashes) == 2
     assert frame_hashes[0] != frame_hashes[1]
 
+    replacement = burn_subtitle(
+        source,
+        subtitle,
+        output=output,
+        language="fa",
+        style=AssStyle(font_size=54, opaque_box=True, margin_vertical=36),
+        preset="ultrafast",
+        crf=28,
+        verify_seconds=1,
+        overwrite=True,
+    )
+    assert replacement.verification.video_codec == "h264"
+    assert Path(replacement.output) == output.resolve()
+
 
 def test_burn_command_runs_end_to_end_on_one_line(tmp_path: Path) -> None:
     if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:

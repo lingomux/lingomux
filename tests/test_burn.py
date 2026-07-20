@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from lingomux.media.burn import (
     verify_burned_media,
 )
 from lingomux.media.models import ChapterInfo, MediaReport, StreamInfo
+from lingomux.paths import promote_outputs
 from lingomux.process import CommandResult
 from lingomux.subtitles import AssStyle
 
@@ -109,6 +111,7 @@ def test_burn_subtitle_builds_and_verifies_a_quick_mp4(
     output = tmp_path / "burned.mp4"
     fonts = tmp_path / "fonts"
     media.write_bytes(b"media")
+    output.write_bytes(b"old output")
     fonts.mkdir()
     subtitle.write_text(
         "1\n00:00:00,200 --> 00:00:01,500\nسلام دنیا.\n",
@@ -168,6 +171,7 @@ def test_burn_subtitle_builds_and_verifies_a_quick_mp4(
         quick=True,
         verify_seconds=1.5,
         timeout_seconds=300,
+        overwrite=True,
     )
 
     command = commands[0]
@@ -177,13 +181,73 @@ def test_burn_subtitle_builds_and_verifies_a_quick_mp4(
     assert result.crf == 23
     assert result.cue_count == 1
     assert result.style.font_size == 58
-    assert result.verification.duration_difference_seconds == pytest.approx(0.02)
+    assert result.verification.duration_difference_seconds is not None
+    assert math.isclose(result.verification.duration_difference_seconds, 0.02)
     assert command[command.index("-map") + 1] == "0:0"
     assert command[command.index("-c:a") + 1] == "aac"
     assert "handler_name=Main" in command
     assert command[command.index("-threads:v") + 1] == "4"
     assert "fontsdir=" in command[command.index("-vf") + 1]
     assert decoded and decoded[0][1] == 1.5
+    assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
+    assert not list(tmp_path.glob(".*.lingomux.backup.*"))
+
+
+def test_burn_subtitle_preserves_a_late_output(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "source.mkv"
+    subtitle = tmp_path / "source.srt"
+    output = tmp_path / "burned.mkv"
+    media.write_bytes(b"media")
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nSubtitle text.\n",
+        encoding="utf-8",
+    )
+    source_report = MediaReport(
+        path=str(media),
+        format_name="matroska",
+        duration_seconds=1.0,
+        streams=[StreamInfo(index=0, kind="video", codec="mpeg4")],
+    )
+    output_report = MediaReport(
+        path=str(output),
+        format_name="matroska",
+        duration_seconds=1.0,
+        streams=[StreamInfo(index=0, kind="video", codec="h264")],
+    )
+
+    def fake_probe(path: Path) -> MediaReport:
+        return source_report if path.resolve() == media.resolve() else output_report
+
+    def fake_run_command(
+        args: Sequence[str | Path],
+        *,
+        timeout: float | None = None,
+    ) -> CommandResult:
+        del timeout
+        command = tuple(str(item) for item in args)
+        Path(command[-1]).write_bytes(b"encoded")
+        return CommandResult(args=command, stdout="", stderr="")
+
+    def race_before_promotion(
+        artifacts: tuple[tuple[Path, Path], ...],
+        *,
+        overwrite: bool = False,
+    ) -> None:
+        output.write_bytes(b"other process")
+        promote_outputs(artifacts, overwrite=overwrite)
+
+    monkeypatch.setattr("lingomux.media.burn.probe_media", fake_probe)
+    monkeypatch.setattr("lingomux.media.burn.run_command", fake_run_command)
+    monkeypatch.setattr("lingomux.media.burn.promote_outputs", race_before_promotion)
+
+    with pytest.raises(InvalidInputError, match="appeared while the job was running"):
+        burn_subtitle(media, subtitle, output=output, verify_seconds=0)
+
+    assert output.read_bytes() == b"other process"
+    assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
 
 
 @pytest.mark.parametrize(
