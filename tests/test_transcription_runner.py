@@ -75,6 +75,7 @@ def test_transcribe_media_runs_installed_whisper(
         model_directory=model_directory,
         device="cpu",
         threads=4,
+        initial_prompt="Captain Acme",
     )
 
     assert result.language == "en-US"
@@ -87,6 +88,7 @@ def test_transcribe_media_runs_installed_whisper(
     assert whisper_arguments[whisper_arguments.index("--language") + 1] == "en"
     assert whisper_arguments[whisper_arguments.index("--device") + 1] == "cpu"
     assert whisper_arguments[whisper_arguments.index("--threads") + 1] == "4"
+    assert whisper_arguments[whisper_arguments.index("--initial_prompt") + 1] == "Captain Acme"
 
 
 def test_transcribe_media_requires_a_cached_model(
@@ -124,3 +126,41 @@ def test_transcribe_media_requires_the_whisper_cli(
             output=tmp_path / "movie.en.srt",
             language="en",
         )
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("model", "model cannot be empty"),
+        ("timeout", "timeout must be"),
+        ("threads", "thread count"),
+        ("device", "device cannot be empty"),
+        ("prompt-empty", "prompt cannot be empty"),
+        ("prompt-long", "prompt cannot exceed"),
+        ("prompt-control", "prompt cannot contain control"),
+    ],
+)
+def test_transcribe_media_validates_runtime_options(
+    tmp_path: Path,
+    case: str,
+    message: str,
+) -> None:
+    media = tmp_path / "movie.mkv"
+    media.write_bytes(b"media")
+    output = tmp_path / "movie.en.srt"
+
+    with pytest.raises(InvalidInputError, match=message):
+        if case == "model":
+            transcribe_media_with_whisper(media, output=output, model=" ")
+        elif case == "timeout":
+            transcribe_media_with_whisper(media, output=output, timeout_seconds=float("nan"))
+        elif case == "threads":
+            transcribe_media_with_whisper(media, output=output, threads=-1)
+        elif case == "device":
+            transcribe_media_with_whisper(media, output=output, device=" ")
+        elif case == "prompt-empty":
+            transcribe_media_with_whisper(media, output=output, initial_prompt=" ")
+        elif case == "prompt-long":
+            transcribe_media_with_whisper(media, output=output, initial_prompt="x" * 2_001)
+        else:
+            transcribe_media_with_whisper(media, output=output, initial_prompt="bad\ncontrol")

@@ -58,3 +58,20 @@ def test_read_subtitle_rejects_an_unknown_format(tmp_path: Path) -> None:
 
     with pytest.raises(SubtitleParseError, match="must use"):
         read_subtitle(subtitle)
+
+
+def test_read_subtitle_reports_a_missing_convertible_file(tmp_path: Path) -> None:
+    with pytest.raises(SubtitleParseError, match="Cannot read subtitle"):
+        read_subtitle(tmp_path / "missing.ass")
+
+
+def test_read_subtitle_enforces_the_conversion_size_limit(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    subtitle = tmp_path / "source.vtt"
+    subtitle.write_text("WEBVTT\n", encoding="utf-8")
+    monkeypatch.setattr("lingomux.subtitles.io.MAXIMUM_SRT_BYTES", 1)
+
+    with pytest.raises(SubtitleParseError, match="input limit"):
+        read_subtitle(subtitle)
