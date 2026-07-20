@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import math
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ProviderOperation(StrEnum):
@@ -23,6 +24,24 @@ class ProviderRequestLimits(BaseModel):
     max_utf8_bytes: int | None = Field(default=None, gt=0)
 
 
+class ProviderRetryPolicy(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    max_attempts: int = Field(ge=1, le=10)
+    initial_delay_seconds: float = Field(ge=0)
+    max_delay_seconds: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_delay_cap(self) -> ProviderRetryPolicy:
+        if not math.isfinite(self.initial_delay_seconds) or not math.isfinite(
+            self.max_delay_seconds
+        ):
+            raise ValueError("Retry delays must be finite")
+        if self.max_delay_seconds < self.initial_delay_seconds:
+            raise ValueError("Retry delay cap cannot be below the initial delay")
+        return self
+
+
 class ProviderContractVersions(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -38,5 +57,6 @@ class ProviderCapabilities(BaseModel):
     structured_output: bool
     language_support: LanguageSupportPolicy
     request_limits: ProviderRequestLimits = ProviderRequestLimits()
+    retry_policy: ProviderRetryPolicy | None = None
     requires_network_consent: bool
     contracts: ProviderContractVersions

@@ -11,6 +11,7 @@ from lingomux.translation import (
     ProviderOperation,
     ProviderRegistry,
     ProviderRequestLimits,
+    ProviderRetryPolicy,
     TranslationBatch,
     TranslationResult,
 )
@@ -53,6 +54,11 @@ def test_ollama_reports_accurate_capabilities() -> None:
     assert capabilities.structured_output
     assert capabilities.language_support is LanguageSupportPolicy.MODEL_DEPENDENT
     assert capabilities.request_limits == ProviderRequestLimits()
+    assert capabilities.retry_policy == ProviderRetryPolicy(
+        max_attempts=3,
+        initial_delay_seconds=0.25,
+        max_delay_seconds=2.0,
+    )
     assert capabilities.requires_network_consent
     assert capabilities.contracts.prompt_version == "ollama-subtitle-v2"
     assert capabilities.contracts.response_schema_version == "translation-result-v1"
@@ -70,6 +76,25 @@ def test_capabilities_and_limits_are_frozen() -> None:
 def test_request_limits_reject_nonpositive_values() -> None:
     with pytest.raises(ValidationError):
         ProviderRequestLimits(max_cues=0)
+
+
+def test_retry_policy_rejects_delay_above_cap() -> None:
+    with pytest.raises(ValidationError, match="delay cap"):
+        ProviderRetryPolicy(
+            max_attempts=3,
+            initial_delay_seconds=2.0,
+            max_delay_seconds=1.0,
+        )
+
+
+@pytest.mark.parametrize("delay", [float("nan"), float("inf")])
+def test_retry_policy_rejects_nonfinite_delays(delay: float) -> None:
+    with pytest.raises(ValidationError):
+        ProviderRetryPolicy(
+            max_attempts=3,
+            initial_delay_seconds=delay,
+            max_delay_seconds=delay,
+        )
 
 
 def test_registry_preserves_order_and_supports_lookup() -> None:

@@ -48,6 +48,10 @@ class ExternalToolError(LingoMuxError):
     """An external media tool was missing or returned an error."""
 
 
+class RetryableProviderError(ExternalToolError):
+    """A provider transport failed in a way that may succeed on retry."""
+
+
 class InvalidInputError(LingoMuxError):
     """A supplied file or option cannot be used for the requested operation."""
 

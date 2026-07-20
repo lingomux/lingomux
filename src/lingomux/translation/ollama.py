@@ -3,6 +3,7 @@ from __future__ import annotations
 import http.client
 import json
 import math
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -11,26 +12,35 @@ from typing import cast
 
 from pydantic import ValidationError
 
-from lingomux.errors import ExternalToolError, ProviderResponseError, sanitize_external_text
+from lingomux.errors import ExternalToolError, ProviderResponseError, RetryableProviderError
 from lingomux.translation.capabilities import (
     LanguageSupportPolicy,
     ProviderCapabilities,
     ProviderContractVersions,
     ProviderOperation,
     ProviderRequestLimits,
+    ProviderRetryPolicy,
 )
 from lingomux.translation.contracts import TranslationBatch, TranslationResult
 
 JsonObject = dict[str, object]
 Transport = Callable[[str, JsonObject, float], JsonObject]
+Delay = Callable[[float], None]
 PROMPT_VERSION = "ollama-subtitle-v2"
 RESPONSE_SCHEMA_VERSION = "translation-result-v1"
+RETRYABLE_HTTP_STATUS_CODES = frozenset({500, 502, 503, 504})
+OLLAMA_RETRY_POLICY = ProviderRetryPolicy(
+    max_attempts=3,
+    initial_delay_seconds=0.25,
+    max_delay_seconds=2.0,
+)
 OLLAMA_CAPABILITIES = ProviderCapabilities(
     name="ollama",
     operation=ProviderOperation.LOCAL,
     structured_output=True,
     language_support=LanguageSupportPolicy.MODEL_DEPENDENT,
     request_limits=ProviderRequestLimits(),
+    retry_policy=OLLAMA_RETRY_POLICY,
     requires_network_consent=True,
     contracts=ProviderContractVersions(
         prompt_version=PROMPT_VERSION,
@@ -57,7 +67,9 @@ class OllamaProvider:
         model: str,
         base_url: str = "http://127.0.0.1:11434",
         timeout_seconds: float = 120.0,
+        max_attempts: int = OLLAMA_RETRY_POLICY.max_attempts,
         transport: Transport | None = None,
+        delay: Delay = time.sleep,
     ) -> None:
         if not model.strip():
             raise ValueError("Ollama model cannot be empty")
@@ -75,10 +87,17 @@ class OllamaProvider:
             raise ValueError("Ollama base URL cannot contain parameters, a query, or a fragment")
         if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ValueError("Ollama timeout must be greater than zero")
+        retry_policy = ProviderRetryPolicy(
+            max_attempts=max_attempts,
+            initial_delay_seconds=OLLAMA_RETRY_POLICY.initial_delay_seconds,
+            max_delay_seconds=OLLAMA_RETRY_POLICY.max_delay_seconds,
+        )
         self.model = model.strip()
         self.base_url = normalized_base_url
         self.timeout_seconds = timeout_seconds
         self._transport = transport or post_json
+        self._delay = delay
+        self._capabilities = OLLAMA_CAPABILITIES.model_copy(update={"retry_policy": retry_policy})
 
     @property
     def name(self) -> str:
@@ -94,15 +113,11 @@ class OllamaProvider:
 
     @property
     def capabilities(self) -> ProviderCapabilities:
-        return OLLAMA_CAPABILITIES
+        return self._capabilities
 
     def translate(self, batch: TranslationBatch) -> TranslationResult:
         payload = build_chat_request(self.model, batch)
-        response = self._transport(
-            f"{self.base_url}/api/chat",
-            payload,
-            self.timeout_seconds,
-        )
+        response = self._request_with_retries(payload)
         message = response.get("message")
         if not isinstance(message, dict):
             raise ProviderResponseError("Ollama response has no message object")
@@ -116,6 +131,23 @@ class OllamaProvider:
             raise ProviderResponseError(
                 "Ollama returned an invalid translation document"
             ) from error
+
+    def _request_with_retries(self, payload: JsonObject) -> JsonObject:
+        retry_policy = self.capabilities.retry_policy
+        if retry_policy is None:
+            return self._transport(f"{self.base_url}/api/chat", payload, self.timeout_seconds)
+        for attempt in range(1, retry_policy.max_attempts + 1):
+            try:
+                return self._transport(f"{self.base_url}/api/chat", payload, self.timeout_seconds)
+            except RetryableProviderError:
+                if attempt == retry_policy.max_attempts:
+                    raise
+                delay_seconds = min(
+                    retry_policy.initial_delay_seconds * (2 ** (attempt - 1)),
+                    retry_policy.max_delay_seconds,
+                )
+                self._delay(delay_seconds)
+        raise AssertionError("Ollama retry loop ended without a result")
 
 
 def build_chat_request(model: str, batch: TranslationBatch) -> JsonObject:
@@ -155,19 +187,18 @@ def post_json(url: str, payload: JsonObject, timeout: float) -> JsonObject:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             raw_body = response.read(5_000_001)
     except urllib.error.HTTPError as error:
-        try:
-            detail = sanitize_external_text(error.read(501), limit=500)
-        except (OSError, http.client.HTTPException) as read_error:
-            raise ExternalToolError(f"Ollama returned HTTP {error.code}") from read_error
-        raise ExternalToolError(f"Ollama returned HTTP {error.code}: {detail}") from error
+        message = f"Ollama returned HTTP {error.code}"
+        if error.code in RETRYABLE_HTTP_STATUS_CODES:
+            raise RetryableProviderError(message) from error
+        raise ExternalToolError(message) from error
     except urllib.error.URLError as error:
-        raise ExternalToolError(
-            f"Cannot reach Ollama at {_display_url(url)}: {error.reason}"
-        ) from error
+        raise RetryableProviderError(f"Cannot reach Ollama at {_display_url(url)}") from error
     except TimeoutError as error:
-        raise ExternalToolError(f"Ollama request timed out after {timeout:g} seconds") from error
+        raise RetryableProviderError(
+            f"Ollama request timed out after {timeout:g} seconds"
+        ) from error
     except (OSError, http.client.HTTPException) as error:
-        raise ExternalToolError(f"Ollama connection failed at {_display_url(url)}") from error
+        raise RetryableProviderError(f"Ollama connection failed at {_display_url(url)}") from error
     if len(raw_body) > 5_000_000:
         raise ProviderResponseError("Ollama response exceeds the 5 MB limit")
     try:

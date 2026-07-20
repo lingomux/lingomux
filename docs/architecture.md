@@ -52,7 +52,7 @@ A provider receives:
 - dialogue register
 - preferred glossary entries
 
-The response is validated against a JSON schema and must contain the exact requested ID set. The Ollama adapter uses structured output with temperature zero. The service splits a malformed batch and retries smaller groups. Connection failures are not retried recursively.
+The response is validated against a JSON schema and must contain the exact requested ID set. The Ollama adapter uses structured output with temperature zero. Selected temporary transport failures use the attempt count and capped backoff declared by provider capabilities. HTTP 4xx and malformed responses are not retried. The service still splits a malformed batch and tries smaller groups.
 
 The integrity gate compares the translated document with its source before linting. Changed cue order or timing, lost numbers, and missed glossary values are blocking errors. Unchanged source text and repeated output are warnings for review.
 

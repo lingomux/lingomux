@@ -4,6 +4,7 @@ from lingomux.translation.capabilities import (
     ProviderContractVersions,
     ProviderOperation,
     ProviderRequestLimits,
+    ProviderRetryPolicy,
 )
 from lingomux.translation.contracts import (
     TranslationBatch,
@@ -31,6 +32,7 @@ __all__ = [
     "ProviderOperation",
     "ProviderRegistry",
     "ProviderRequestLimits",
+    "ProviderRetryPolicy",
     "TranslationBatch",
     "TranslationProvider",
     "TranslationIssue",
