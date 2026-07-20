@@ -102,7 +102,7 @@ def test_inspect_extract_mux_and_verify(sample_media: Path, tmp_path: Path) -> N
         persian,
         output=output,
         language="fa",
-        title="Persian",
+        title=" Persian ",
     )
     assert mux_result.verification.passed
 

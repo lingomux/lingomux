@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 
 from lingomux.doctor import collect_tool_status
 from lingomux.errors import InvalidInputError
+from lingomux.languages import normalize_language_tag
 from lingomux.manifest import (
     PipelineManifest,
     artifact_record,
@@ -58,11 +59,27 @@ def run_embedded_subtitle_pipeline(
     hash_artifacts: bool = True,
     decode_seconds: float = 5.0,
 ) -> PipelineResult:
+    normalized_source_language = normalize_language_tag(source_language)
+    normalized_target_language = normalize_language_tag(target_language)
+    settings_source_language = normalize_language_tag(settings.source_language)
+    settings_target_language = normalize_language_tag(settings.target_language)
+    if settings_source_language != normalized_source_language:
+        raise InvalidInputError(
+            "Translation settings source language does not match the pipeline source language"
+        )
+    if settings_target_language != normalized_target_language:
+        raise InvalidInputError(
+            "Translation settings target language does not match the pipeline target language"
+        )
+    normalized_title = title.strip()
+    if not normalized_title:
+        raise InvalidInputError("Subtitle title cannot be empty")
+
     source = media.resolve()
     plan = plan_pipeline(
         source,
-        target_language=target_language,
-        source_language=source_language,
+        target_language=normalized_target_language,
+        source_language=normalized_source_language,
     )
     if plan.already_present:
         raise InvalidInputError(
@@ -100,7 +117,7 @@ def run_embedded_subtitle_pipeline(
                 stream_index=plan.source_stream_index,
                 output=work / "source.srt",
             )
-            source_document = read_srt(extracted, language=source_language)
+            source_document = read_srt(extracted, language=normalized_source_language)
             translated = translate_document(source_document, provider, settings)
             translation_report = check_translation_integrity(
                 source_document,
@@ -121,14 +138,14 @@ def run_embedded_subtitle_pipeline(
                 source,
                 translated_temporary,
                 output=media_temporary,
-                language=target_language,
-                title=title,
+                language=normalized_target_language,
+                title=normalized_title,
             )
             verification = verify_muxed_media(
                 source,
                 media_temporary,
-                language=target_language,
-                title=title,
+                language=normalized_target_language,
+                title=normalized_title,
                 expected_subtitle=translated_temporary,
                 hash_media=hash_media_streams,
                 decode_seconds=decode_seconds,
@@ -145,8 +162,8 @@ def run_embedded_subtitle_pipeline(
             status="complete",
             source_kind=plan.source_kind,
             source_stream_index=plan.source_stream_index,
-            source_language=settings.source_language,
-            target_language=settings.target_language,
+            source_language=normalized_source_language,
+            target_language=normalized_target_language,
             provider=provider.name,
             model=model_name,
             dialogue_register=settings.dialogue_register,
