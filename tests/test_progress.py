@@ -1,0 +1,212 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+from pytest import MonkeyPatch
+
+from lingomux.doctor import ToolStatus
+from lingomux.errors import ProviderResponseError
+from lingomux.media import MuxResult
+from lingomux.media.verify import VerificationReport
+from lingomux.pipeline import PipelineResult, run_embedded_subtitle_pipeline
+from lingomux.planning import PipelinePlan
+from lingomux.progress import PipelineStage, ProgressCallback, ProgressEvent, ProgressState
+from lingomux.translation import (
+    TranslationBatch,
+    TranslationProvider,
+    TranslationResult,
+    TranslationSettings,
+    TranslationText,
+)
+
+
+class PersianProvider:
+    name = "fixture-provider"
+
+    def translate(self, batch: TranslationBatch) -> TranslationResult:
+        return TranslationResult(
+            translations=[TranslationText(cue_id=cue.cue_id, text="ترجمه.") for cue in batch.cues]
+        )
+
+
+class FailingProvider:
+    name = "failing-provider"
+
+    def translate(self, batch: TranslationBatch) -> TranslationResult:
+        del batch
+        raise ProviderResponseError("fixture provider failure")
+
+
+def install_embedded_boundaries(monkeypatch: MonkeyPatch, source: Path) -> None:
+    def fake_plan(
+        _media: Path,
+        *,
+        target_language: str,
+        source_language: str | None,
+        source_stream_index: int | None,
+    ) -> PipelinePlan:
+        del source_language, source_stream_index
+        return PipelinePlan(
+            media=str(source),
+            target_language=target_language,
+            source_kind="embedded-text",
+            source_stream_index=2,
+            source_language="en",
+            ready_to_run=True,
+            steps=[],
+        )
+
+    def fake_extract(
+        _media: Path,
+        *,
+        stream_index: int,
+        output: Path,
+    ) -> Path:
+        assert stream_index == 2
+        output.write_text(
+            "1\n00:00:00,000 --> 00:00:01,000\nSource dialogue.\n",
+            encoding="utf-8",
+        )
+        return output
+
+    def fake_mux(
+        _media: Path,
+        _subtitle: Path,
+        *,
+        output: Path,
+        language: str,
+        title: str,
+        default: bool,
+        forced: bool,
+    ) -> MuxResult:
+        output.write_bytes(b"muxed media")
+        report = VerificationReport(input_stream_count=3, output_stream_count=4)
+        return MuxResult(
+            output=str(output),
+            language=language,
+            title=title,
+            container="matroska",
+            default=default,
+            forced=forced,
+            verification=report,
+        )
+
+    def fake_verify(
+        _source: Path,
+        _output: Path,
+        **_options: object,
+    ) -> VerificationReport:
+        return VerificationReport(input_stream_count=3, output_stream_count=4)
+
+    def no_tool_statuses() -> list[ToolStatus]:
+        return []
+
+    monkeypatch.setattr("lingomux.pipeline.plan_pipeline", fake_plan)
+    monkeypatch.setattr("lingomux.pipeline.extract_subtitle", fake_extract)
+    monkeypatch.setattr("lingomux.pipeline.mux_subtitle", fake_mux)
+    monkeypatch.setattr("lingomux.pipeline.verify_muxed_media", fake_verify)
+    monkeypatch.setattr("lingomux.pipeline.collect_tool_status", no_tool_statuses)
+
+
+def run_fixture_pipeline(
+    tmp_path: Path,
+    source: Path,
+    *,
+    provider: TranslationProvider,
+    progress_callback: ProgressCallback,
+) -> PipelineResult:
+    return run_embedded_subtitle_pipeline(
+        source,
+        output=tmp_path / "result.mkv",
+        subtitle_output=tmp_path / "result.fa.srt",
+        manifest_output=tmp_path / "result.json",
+        source_language="en",
+        target_language="fa",
+        title="Persian",
+        provider=provider,
+        model_name="fixture-model",
+        settings=TranslationSettings(source_language="en", target_language="fa"),
+        hash_artifacts=False,
+        decode_seconds=0,
+        progress_callback=progress_callback,
+    )
+
+
+def test_embedded_pipeline_emits_ordered_progress_events(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = tmp_path / "source.mkv"
+    source.write_bytes(b"source media")
+    install_embedded_boundaries(monkeypatch, source)
+    events: list[ProgressEvent] = []
+
+    run_fixture_pipeline(
+        tmp_path,
+        source,
+        provider=PersianProvider(),
+        progress_callback=events.append,
+    )
+
+    assert [(event.stage, event.state) for event in events] == [
+        (PipelineStage.INSPECT, ProgressState.STARTED),
+        (PipelineStage.INSPECT, ProgressState.COMPLETED),
+        (PipelineStage.EXTRACT, ProgressState.STARTED),
+        (PipelineStage.EXTRACT, ProgressState.COMPLETED),
+        (PipelineStage.TRANSLATE, ProgressState.STARTED),
+        (PipelineStage.TRANSLATE, ProgressState.COMPLETED),
+        (PipelineStage.LINT, ProgressState.STARTED),
+        (PipelineStage.LINT, ProgressState.COMPLETED),
+        (PipelineStage.MUX, ProgressState.STARTED),
+        (PipelineStage.MUX, ProgressState.COMPLETED),
+        (PipelineStage.VERIFY, ProgressState.STARTED),
+        (PipelineStage.VERIFY, ProgressState.COMPLETED),
+        (PipelineStage.PUBLISH, ProgressState.STARTED),
+        (PipelineStage.PUBLISH, ProgressState.COMPLETED),
+    ]
+    assert all(0 < len(event.message) <= 240 for event in events)
+
+
+def test_embedded_pipeline_emits_failure_for_active_stage(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = tmp_path / "source.mkv"
+    source.write_bytes(b"source media")
+    install_embedded_boundaries(monkeypatch, source)
+    events: list[ProgressEvent] = []
+
+    with pytest.raises(ProviderResponseError, match="fixture provider failure"):
+        run_fixture_pipeline(
+            tmp_path,
+            source,
+            provider=FailingProvider(),
+            progress_callback=events.append,
+        )
+
+    assert [(event.stage, event.state) for event in events[-2:]] == [
+        (PipelineStage.TRANSLATE, ProgressState.STARTED),
+        (PipelineStage.TRANSLATE, ProgressState.FAILED),
+    ]
+    assert not (tmp_path / "result.mkv").exists()
+    assert not (tmp_path / "result.fa.srt").exists()
+    assert not (tmp_path / "result.json").exists()
+
+
+def test_progress_event_is_frozen_and_bounds_its_message() -> None:
+    event = ProgressEvent(
+        stage=PipelineStage.INSPECT,
+        state=ProgressState.STARTED,
+        message="Inspect source media",
+    )
+
+    with pytest.raises(ValidationError):
+        event.message = "changed"
+    with pytest.raises(ValidationError):
+        ProgressEvent(
+            stage=PipelineStage.INSPECT,
+            state=ProgressState.STARTED,
+            message="x" * 241,
+        )

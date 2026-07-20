@@ -32,6 +32,7 @@ from lingomux.paths import (
     temporary_sibling,
 )
 from lingomux.planning import PipelinePlan, plan_pipeline
+from lingomux.progress import PipelineStage, ProgressCallback, ProgressState, emit_progress
 from lingomux.subtitles import LintReport, lint_document, read_srt, write_srt
 from lingomux.translation import (
     TranslationProvider,
@@ -76,72 +77,86 @@ def run_embedded_subtitle_pipeline(
     source_stream_index: int | None = None,
     manifest_path_privacy: ManifestPathMode = ManifestPathMode.ABSOLUTE,
     manifest_path_salt: bytes | None = None,
+    progress_callback: ProgressCallback | None = None,
 ) -> PipelineResult:
-    if not math.isfinite(decode_seconds) or decode_seconds < 0:
-        raise InvalidInputError("Decode seconds must be a finite nonnegative number")
-    normalized_source_language = normalize_language_tag(source_language)
-    normalized_target_language = normalize_translation_target(target_language)
-    settings_source_language = normalize_language_tag(settings.source_language)
-    settings_target_language = normalize_translation_target(settings.target_language)
-    if settings_source_language != normalized_source_language:
-        raise InvalidInputError(
-            "Translation settings source language does not match the pipeline source language"
-        )
-    if settings_target_language != normalized_target_language:
-        raise InvalidInputError(
-            "Translation settings target language does not match the pipeline target language"
-        )
-    normalized_title = validate_subtitle_title(title)
+    _emit_stage(progress_callback, PipelineStage.INSPECT, ProgressState.STARTED)
     try:
-        normalized_path_privacy = ManifestPathMode(manifest_path_privacy)
-    except ValueError as error:
-        raise InvalidInputError(
-            f"Unknown manifest path privacy mode: {manifest_path_privacy}"
-        ) from error
-    path_salt = _manifest_path_salt(normalized_path_privacy, manifest_path_salt)
-    prompt_version, response_schema_version = provider_contract_versions(provider)
+        if not math.isfinite(decode_seconds) or decode_seconds < 0:
+            raise InvalidInputError("Decode seconds must be a finite nonnegative number")
+        normalized_source_language = normalize_language_tag(source_language)
+        normalized_target_language = normalize_translation_target(target_language)
+        settings_source_language = normalize_language_tag(settings.source_language)
+        settings_target_language = normalize_translation_target(settings.target_language)
+        if settings_source_language != normalized_source_language:
+            raise InvalidInputError(
+                "Translation settings source language does not match the pipeline source language"
+            )
+        if settings_target_language != normalized_target_language:
+            raise InvalidInputError(
+                "Translation settings target language does not match the pipeline target language"
+            )
+        normalized_title = validate_subtitle_title(title)
+        try:
+            normalized_path_privacy = ManifestPathMode(manifest_path_privacy)
+        except ValueError as error:
+            raise InvalidInputError(
+                f"Unknown manifest path privacy mode: {manifest_path_privacy}"
+            ) from error
+        path_salt = _manifest_path_salt(normalized_path_privacy, manifest_path_salt)
+        prompt_version, response_schema_version = provider_contract_versions(provider)
 
-    source = media.resolve()
-    plan = plan_pipeline(
-        source,
-        target_language=normalized_target_language,
-        source_language=normalized_source_language,
-        source_stream_index=source_stream_index,
-    )
-    if plan.already_present:
-        raise InvalidInputError(
-            f"A {plan.target_language} subtitle stream already exists at index "
-            f"{plan.source_stream_index}"
+        source = media.resolve()
+        plan = plan_pipeline(
+            source,
+            target_language=normalized_target_language,
+            source_language=normalized_source_language,
+            source_stream_index=source_stream_index,
         )
-    if plan.source_kind != "embedded-text" or plan.source_stream_index is None:
-        raise InvalidInputError(
-            "The current run command requires an embedded text subtitle in the source language"
+        if plan.already_present:
+            raise InvalidInputError(
+                f"A {plan.target_language} subtitle stream already exists at index "
+                f"{plan.source_stream_index}"
+            )
+        if plan.source_kind != "embedded-text" or plan.source_stream_index is None:
+            raise InvalidInputError(
+                "The current run command requires an embedded text subtitle in the source language"
+            )
+        if not plan.ready_to_run:
+            planned_step = next(step for step in plan.steps if step.status == "planned")
+            raise InvalidInputError(f"Pipeline plan is not runnable: {planned_step.detail}")
+        source_identity = file_identity(source)
+
+        media_target = prepare_output(
+            output,
+            inputs=(source,),
+            overwrite=overwrite,
+            suffix=".mkv",
         )
-    if not plan.ready_to_run:
-        planned_step = next(step for step in plan.steps if step.status == "planned")
-        raise InvalidInputError(f"Pipeline plan is not runnable: {planned_step.detail}")
-    source_identity = file_identity(source)
+        subtitle_target = prepare_output(
+            subtitle_output,
+            inputs=(source,),
+            overwrite=overwrite,
+            suffix=".srt",
+        )
+        manifest_target = prepare_output(
+            manifest_output,
+            inputs=(source,),
+            overwrite=overwrite,
+            suffix=".json",
+        )
+        media_temporary = temporary_sibling(media_target)
+        subtitle_temporary = temporary_sibling(subtitle_target)
+        manifest_temporary = temporary_sibling(manifest_target)
+        verification: VerificationReport
+        lint_report: LintReport
+        translation_report: TranslationQualityReport
+    except Exception:
+        _emit_stage(progress_callback, PipelineStage.INSPECT, ProgressState.FAILED)
+        raise
+    _emit_stage(progress_callback, PipelineStage.INSPECT, ProgressState.COMPLETED)
 
-    media_target = prepare_output(output, inputs=(source,), overwrite=overwrite, suffix=".mkv")
-    subtitle_target = prepare_output(
-        subtitle_output,
-        inputs=(source,),
-        overwrite=overwrite,
-        suffix=".srt",
-    )
-    manifest_target = prepare_output(
-        manifest_output,
-        inputs=(source,),
-        overwrite=overwrite,
-        suffix=".json",
-    )
-    media_temporary = temporary_sibling(media_target)
-    subtitle_temporary = temporary_sibling(subtitle_target)
-    manifest_temporary = temporary_sibling(manifest_target)
-    verification: VerificationReport
-    lint_report: LintReport
-    translation_report: TranslationQualityReport
-
+    active_stage = PipelineStage.EXTRACT
+    _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
     try:
         with tempfile.TemporaryDirectory(prefix="lingomux-") as work_directory:
             work = Path(work_directory)
@@ -157,6 +172,9 @@ def run_embedded_subtitle_pipeline(
                 raise InvalidInputError(
                     f"Source subtitle has {source_lint.error_count} blocking lint errors"
                 )
+            _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
+            active_stage = PipelineStage.TRANSLATE
+            _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             translated = translate_document(source_document, provider, settings)
             _require_unchanged_source(source, source_identity)
             translation_report = check_translation_integrity(
@@ -168,11 +186,17 @@ def run_embedded_subtitle_pipeline(
                 raise InvalidInputError(
                     f"Translation integrity failed: {translation_report.error_summary()}"
                 )
+            _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
+            active_stage = PipelineStage.LINT
+            _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             lint_report = lint_document(translated)
             if lint_report.error_count:
                 raise InvalidInputError(
                     f"Translated subtitle has {lint_report.error_count} blocking lint errors"
                 )
+            _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
+            active_stage = PipelineStage.MUX
+            _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             translated_temporary = write_srt(translated, work / "translated.srt")
             _require_unchanged_source(source, source_identity)
             mux_subtitle(
@@ -185,6 +209,9 @@ def run_embedded_subtitle_pipeline(
                 forced=forced,
             )
             _require_unchanged_source(source, source_identity)
+            _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
+            active_stage = PipelineStage.VERIFY
+            _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             verification = verify_muxed_media(
                 source,
                 media_temporary,
@@ -200,6 +227,9 @@ def run_embedded_subtitle_pipeline(
             if not verification.passed:
                 detail = "; ".join(issue.message for issue in verification.issues)
                 raise InvalidInputError(f"Pipeline verification failed: {detail}")
+            _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
+            active_stage = PipelineStage.PUBLISH
+            _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             write_srt(translated, subtitle_temporary)
             source_record = artifact_record(
                 source,
@@ -276,6 +306,10 @@ def run_embedded_subtitle_pipeline(
                 ),
                 overwrite=overwrite,
             )
+            _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
+    except Exception:
+        _emit_stage(progress_callback, active_stage, ProgressState.FAILED)
+        raise
     finally:
         for temporary in (media_temporary, subtitle_temporary, manifest_temporary):
             if temporary.exists():
@@ -309,3 +343,20 @@ def _manifest_path_salt(mode: ManifestPathMode, supplied: bytes | None) -> bytes
     if supplied is not None:
         raise InvalidInputError("Manifest path salt requires salted path privacy")
     return None
+
+
+def _emit_stage(
+    callback: ProgressCallback | None,
+    stage: PipelineStage,
+    state: ProgressState,
+) -> None:
+    messages = {
+        PipelineStage.INSPECT: "Inspect source media",
+        PipelineStage.EXTRACT: "Extract source subtitle",
+        PipelineStage.TRANSLATE: "Translate source cues",
+        PipelineStage.LINT: "Check translated subtitle",
+        PipelineStage.MUX: "Mux translated subtitle",
+        PipelineStage.VERIFY: "Verify muxed media",
+        PipelineStage.PUBLISH: "Publish output artifacts",
+    }
+    emit_progress(callback, stage=stage, state=state, message=messages[stage])

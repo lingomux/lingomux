@@ -19,6 +19,7 @@ from lingomux.paths import (
     temporary_sibling,
 )
 from lingomux.planning import PipelinePlan, plan_pipeline
+from lingomux.progress import PipelineStage, ProgressCallback, ProgressState, emit_progress
 from lingomux.subtitles import LintReport, lint_document, read_srt, write_srt
 from lingomux.transcription import WhisperTranscriptionReport, transcribe_media_with_whisper
 from lingomux.transcription.runner import DEFAULT_TRANSCRIPTION_TIMEOUT_SECONDS
@@ -72,56 +73,70 @@ def run_speech_subtitle_pipeline(
     decode_seconds: float = 5.0,
     default: bool = False,
     forced: bool = False,
+    progress_callback: ProgressCallback | None = None,
 ) -> SpeechPipelineResult:
-    normalized_source_language = normalize_language_tag(source_language)
-    normalized_target_language = normalize_translation_target(target_language)
-    _validate_translation_settings(
-        settings,
-        source_language=normalized_source_language,
-        target_language=normalized_target_language,
-    )
-    normalized_provider_model = _provider_model_name(provider, provider_model)
-    normalized_whisper_model = _model_name(whisper_model, label="Whisper")
-    normalized_title = validate_subtitle_title(title)
-    if not math.isfinite(decode_seconds) or decode_seconds < 0:
-        raise InvalidInputError("Decode seconds must be a finite nonnegative number")
-
-    source = media.resolve()
-    plan = plan_pipeline(
-        source,
-        target_language=normalized_target_language,
-        source_language=normalized_source_language,
-        source_stream_index=None,
-    )
-    if plan.already_present:
-        raise InvalidInputError(
-            f"A {plan.target_language} subtitle stream already exists at index "
-            f"{plan.source_stream_index}"
+    _emit_stage(progress_callback, PipelineStage.INSPECT, ProgressState.STARTED)
+    try:
+        normalized_source_language = normalize_language_tag(source_language)
+        normalized_target_language = normalize_translation_target(target_language)
+        _validate_translation_settings(
+            settings,
+            source_language=normalized_source_language,
+            target_language=normalized_target_language,
         )
-    if plan.source_kind != "speech-recognition":
-        raise InvalidInputError(
-            "Speech transcription requires media without a suitable embedded source subtitle"
+        normalized_provider_model = _provider_model_name(provider, provider_model)
+        normalized_whisper_model = _model_name(whisper_model, label="Whisper")
+        normalized_title = validate_subtitle_title(title)
+        if not math.isfinite(decode_seconds) or decode_seconds < 0:
+            raise InvalidInputError("Decode seconds must be a finite nonnegative number")
+
+        source = media.resolve()
+        plan = plan_pipeline(
+            source,
+            target_language=normalized_target_language,
+            source_language=normalized_source_language,
+            source_stream_index=None,
         )
-    source_identity = file_identity(source)
+        if plan.already_present:
+            raise InvalidInputError(
+                f"A {plan.target_language} subtitle stream already exists at index "
+                f"{plan.source_stream_index}"
+            )
+        if plan.source_kind != "speech-recognition":
+            raise InvalidInputError(
+                "Speech transcription requires media without a suitable embedded source subtitle"
+            )
+        source_identity = file_identity(source)
 
-    media_target = prepare_output(output, inputs=(source,), overwrite=overwrite, suffix=".mkv")
-    transcription_target = prepare_output(
-        transcription_output,
-        inputs=(source,),
-        overwrite=overwrite,
-        suffix=".srt",
-    )
-    subtitle_target = prepare_output(
-        subtitle_output,
-        inputs=(source,),
-        overwrite=overwrite,
-        suffix=".srt",
-    )
-    _require_unique_outputs(media_target, transcription_target, subtitle_target)
-    media_temporary = temporary_sibling(media_target)
-    transcription_temporary = temporary_sibling(transcription_target)
-    subtitle_temporary = temporary_sibling(subtitle_target)
+        media_target = prepare_output(
+            output,
+            inputs=(source,),
+            overwrite=overwrite,
+            suffix=".mkv",
+        )
+        transcription_target = prepare_output(
+            transcription_output,
+            inputs=(source,),
+            overwrite=overwrite,
+            suffix=".srt",
+        )
+        subtitle_target = prepare_output(
+            subtitle_output,
+            inputs=(source,),
+            overwrite=overwrite,
+            suffix=".srt",
+        )
+        _require_unique_outputs(media_target, transcription_target, subtitle_target)
+        media_temporary = temporary_sibling(media_target)
+        transcription_temporary = temporary_sibling(transcription_target)
+        subtitle_temporary = temporary_sibling(subtitle_target)
+    except Exception:
+        _emit_stage(progress_callback, PipelineStage.INSPECT, ProgressState.FAILED)
+        raise
+    _emit_stage(progress_callback, PipelineStage.INSPECT, ProgressState.COMPLETED)
 
+    active_stage = PipelineStage.TRANSCRIBE
+    _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
     try:
         with tempfile.TemporaryDirectory(prefix="lingomux-speech-") as work_directory:
             work = Path(work_directory)
@@ -148,6 +163,9 @@ def run_speech_subtitle_pipeline(
                 raise InvalidInputError(
                     f"Source transcription has {source_lint.error_count} blocking lint errors"
                 )
+            _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
+            active_stage = PipelineStage.TRANSLATE
+            _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             translated = translate_document(source_document, provider, settings)
             _require_source_identity(source, source_identity)
             translation_report = check_translation_integrity(
@@ -159,11 +177,17 @@ def run_speech_subtitle_pipeline(
                 raise InvalidInputError(
                     f"Translation integrity failed: {translation_report.error_summary()}"
                 )
+            _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
+            active_stage = PipelineStage.LINT
+            _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             lint_report = lint_document(translated)
             if lint_report.error_count:
                 raise InvalidInputError(
                     f"Translated subtitle has {lint_report.error_count} blocking lint errors"
                 )
+            _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
+            active_stage = PipelineStage.MUX
+            _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             translated_work = write_srt(translated, work / "translated.srt")
             _require_source_identity(source, source_identity)
             mux_subtitle(
@@ -176,6 +200,9 @@ def run_speech_subtitle_pipeline(
                 forced=forced,
             )
             _require_source_identity(source, source_identity)
+            _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
+            active_stage = PipelineStage.VERIFY
+            _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             verification = verify_muxed_media(
                 source,
                 media_temporary,
@@ -191,6 +218,9 @@ def run_speech_subtitle_pipeline(
             if not verification.passed:
                 detail = "; ".join(issue.message for issue in verification.issues)
                 raise InvalidInputError(f"Pipeline verification failed: {detail}")
+            _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
+            active_stage = PipelineStage.PUBLISH
+            _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             write_srt(source_document, transcription_temporary)
             write_srt(translated, subtitle_temporary)
             _require_source_identity(source, source_identity)
@@ -202,6 +232,10 @@ def run_speech_subtitle_pipeline(
                 ),
                 overwrite=overwrite,
             )
+            _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
+    except Exception:
+        _emit_stage(progress_callback, active_stage, ProgressState.FAILED)
+        raise
     finally:
         for temporary in (media_temporary, transcription_temporary, subtitle_temporary):
             temporary.unlink(missing_ok=True)
@@ -267,3 +301,20 @@ def _require_source_identity(source: Path, expected: FileIdentity) -> None:
         raise InvalidInputError("Source media changed while the pipeline was running") from error
     if current != expected:
         raise InvalidInputError("Source media changed while the pipeline was running")
+
+
+def _emit_stage(
+    callback: ProgressCallback | None,
+    stage: PipelineStage,
+    state: ProgressState,
+) -> None:
+    messages = {
+        PipelineStage.INSPECT: "Inspect source media",
+        PipelineStage.TRANSCRIBE: "Transcribe selected audio",
+        PipelineStage.TRANSLATE: "Translate source cues",
+        PipelineStage.LINT: "Check translated subtitle",
+        PipelineStage.MUX: "Mux translated subtitle",
+        PipelineStage.VERIFY: "Verify muxed media",
+        PipelineStage.PUBLISH: "Publish output artifacts",
+    }
+    emit_progress(callback, stage=stage, state=state, message=messages[stage])

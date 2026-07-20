@@ -11,6 +11,7 @@ from lingomux.manifest_validation import (
 from lingomux.media import TrackValidationReport, validate_subtitle_track
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
+from lingomux.progress import PipelineStage, ProgressCallback, ProgressEvent, ProgressState
 from lingomux.speech_pipeline import run_speech_subtitle_pipeline
 
 
@@ -25,6 +26,10 @@ def test_top_level_exports_supported_workflows() -> None:
     assert lingomux.ManifestVerificationIssue is ManifestVerificationIssue
     assert lingomux.ManifestVerificationReport is ManifestVerificationReport
     assert lingomux.plan_pipeline is plan_pipeline
+    assert lingomux.PipelineStage is PipelineStage
+    assert lingomux.ProgressCallback is ProgressCallback
+    assert lingomux.ProgressEvent is ProgressEvent
+    assert lingomux.ProgressState is ProgressState
     assert lingomux.run_embedded_subtitle_pipeline is run_embedded_subtitle_pipeline
     assert lingomux.run_speech_subtitle_pipeline is run_speech_subtitle_pipeline
     assert lingomux.verify_manifest is verify_manifest
@@ -33,6 +38,10 @@ def test_top_level_exports_supported_workflows() -> None:
         "LingoMuxError",
         "ManifestVerificationIssue",
         "ManifestVerificationReport",
+        "PipelineStage",
+        "ProgressCallback",
+        "ProgressEvent",
+        "ProgressState",
         "__version__",
         "plan_pipeline",
         "read_manifest_schema",

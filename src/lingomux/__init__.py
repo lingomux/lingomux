@@ -14,10 +14,15 @@ from lingomux.manifest_validation import (
 )
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
+from lingomux.progress import PipelineStage, ProgressCallback, ProgressEvent, ProgressState
 from lingomux.speech_pipeline import run_speech_subtitle_pipeline
 
 __all__ = [
     "LingoMuxError",
+    "PipelineStage",
+    "ProgressCallback",
+    "ProgressEvent",
+    "ProgressState",
     "ManifestVerificationIssue",
     "ManifestVerificationReport",
     "__version__",
