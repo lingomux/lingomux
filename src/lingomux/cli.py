@@ -11,6 +11,7 @@ from lingomux import __version__
 from lingomux.alignment import align_to_reference
 from lingomux.doctor import collect_tool_status
 from lingomux.errors import LingoMuxError
+from lingomux.languages import normalize_language_tag
 from lingomux.manifest import ManifestPathMode
 from lingomux.manifest_validation import verify_manifest
 from lingomux.media import (
@@ -25,6 +26,7 @@ from lingomux.media import (
 from lingomux.paths import prepare_output
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
+from lingomux.speech_pipeline import run_speech_subtitle_pipeline
 from lingomux.subtitles import (
     AssStyle,
     Severity,
@@ -918,6 +920,238 @@ def transcribe_media(
     typer.echo(f"cues        {report.cue_count} ({report.warning_count} warnings)")
     for reason in report.selection_reasons:
         typer.echo(f"selection   {reason}")
+
+
+@app.command("speech")
+def run_speech_pipeline(
+    media: InputFile,
+    output: OutputFile,
+    source_language: Annotated[
+        str,
+        typer.Option("--from", help="BCP 47 spoken source language."),
+    ],
+    target_language: Annotated[
+        str,
+        typer.Option("--to", help="BCP 47 target subtitle language."),
+    ],
+    title: Annotated[str, typer.Option(help="Player-visible name for the new track.")],
+    model: Annotated[str, typer.Option(help="Installed Ollama model name.")],
+    whisper_model: Annotated[
+        str,
+        typer.Option("--whisper-model", help="Installed OpenAI Whisper model name."),
+    ],
+    allow_network: Annotated[
+        bool,
+        typer.Option(help="Permit the request to the configured Ollama endpoint."),
+    ] = False,
+    transcription_output: Annotated[
+        Path | None,
+        typer.Option(
+            "--transcription-output",
+            file_okay=True,
+            dir_okay=False,
+            resolve_path=True,
+            help="Source SRT path. Defaults next to the MKV output.",
+        ),
+    ] = None,
+    subtitle_output: Annotated[
+        Path | None,
+        typer.Option(
+            "--subtitle-output",
+            file_okay=True,
+            dir_okay=False,
+            resolve_path=True,
+            help="Translated SRT path. Defaults next to the MKV output.",
+        ),
+    ] = None,
+    audio_track: Annotated[
+        int | None,
+        typer.Option("--audio-track", min=0, help="Absolute audio stream index."),
+    ] = None,
+    whisper_model_directory: Annotated[
+        Path | None,
+        typer.Option(
+            "--whisper-model-directory",
+            "--model-directory",
+            file_okay=False,
+            dir_okay=True,
+            resolve_path=True,
+            help="Whisper model cache directory.",
+        ),
+    ] = None,
+    whisper_device: Annotated[
+        str | None,
+        typer.Option("--whisper-device", "--device", help="Whisper inference device."),
+    ] = None,
+    whisper_threads: Annotated[
+        int,
+        typer.Option(
+            "--whisper-threads",
+            "--threads",
+            min=0,
+            help="CPU inference threads. Zero keeps the Whisper default.",
+        ),
+    ] = 0,
+    whisper_initial_prompt: Annotated[
+        str | None,
+        typer.Option(
+            "--whisper-initial-prompt",
+            "--initial-prompt",
+            help="Names or terms that Whisper should expect in this media.",
+        ),
+    ] = None,
+    allow_model_download: Annotated[
+        bool,
+        typer.Option(help="Permit Whisper to download a missing model."),
+    ] = False,
+    whisper_timeout: Annotated[
+        float,
+        typer.Option("--whisper-timeout", min=1, help="Maximum transcription runtime."),
+    ] = 21_600.0,
+    base_url: Annotated[str, typer.Option(help="Ollama server URL.")] = "http://127.0.0.1:11434",
+    timeout: Annotated[
+        float,
+        typer.Option(min=1, help="Provider request timeout in seconds."),
+    ] = 120.0,
+    glossary_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--glossary",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            readable=True,
+            resolve_path=True,
+            help="JSON object containing preferred translations.",
+        ),
+    ] = None,
+    register: Annotated[
+        str, typer.Option(help="Requested dialogue register.")
+    ] = "natural dialogue",
+    batch_size: Annotated[
+        int,
+        typer.Option(min=1, max=100, help="Maximum cues sent in one request."),
+    ] = 16,
+    batch_characters: Annotated[
+        int,
+        typer.Option(
+            "--max-batch-characters",
+            min=1,
+            help="Maximum cue text characters sent in one request.",
+        ),
+    ] = 12_000,
+    batch_bytes: Annotated[
+        int,
+        typer.Option(
+            "--max-batch-bytes",
+            min=1,
+            help="Maximum UTF-8 cue text bytes sent in one request.",
+        ),
+    ] = 48_000,
+    context_cues: Annotated[
+        int,
+        typer.Option(min=0, max=20, help="Neighboring cues supplied as context."),
+    ] = 3,
+    default_track: Annotated[
+        bool,
+        typer.Option("--default", help="Mark the new track as default."),
+    ] = False,
+    forced: Annotated[bool, typer.Option(help="Mark the new track as forced.")] = False,
+    hash_media: Annotated[
+        bool,
+        typer.Option(help="Compare packet hashes for original video and audio streams."),
+    ] = True,
+    decode_seconds: Annotated[
+        float,
+        typer.Option(min=0, help="Decode this many seconds of the finished media."),
+    ] = 5.0,
+    overwrite: Annotated[bool, typer.Option(help="Replace existing output artifacts.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Transcribe speech, translate it, and add a checked soft subtitle track."""
+    if not allow_network:
+        typer.echo("error: the speech command requires --allow-network", err=True)
+        raise typer.Exit(code=1)
+    try:
+        normalized_source = normalize_language_tag(source_language).replace("-", ".")
+        transcription_target = transcription_output or output.with_suffix(
+            f".{normalized_source}.srt"
+        )
+        subtitle_target = subtitle_output or output.with_suffix(".srt")
+        protected_inputs = (media,) + ((glossary_file,) if glossary_file else ())
+        prepare_output(output, inputs=protected_inputs, overwrite=overwrite, suffix=".mkv")
+        prepare_output(
+            transcription_target,
+            inputs=protected_inputs,
+            overwrite=overwrite,
+            suffix=".srt",
+        )
+        prepare_output(
+            subtitle_target,
+            inputs=protected_inputs,
+            overwrite=overwrite,
+            suffix=".srt",
+        )
+        glossary = read_glossary(glossary_file) if glossary_file else {}
+        provider = OllamaProvider(
+            model=model,
+            base_url=base_url,
+            timeout_seconds=timeout,
+        )
+        result = run_speech_subtitle_pipeline(
+            media,
+            output=output,
+            transcription_output=transcription_target,
+            subtitle_output=subtitle_target,
+            source_language=source_language,
+            target_language=target_language,
+            title=title,
+            provider=provider,
+            provider_model=model,
+            whisper_model=whisper_model,
+            settings=TranslationSettings(
+                source_language=source_language,
+                target_language=target_language,
+                dialogue_register=register,
+                glossary=glossary,
+                max_batch_cues=batch_size,
+                max_batch_characters=batch_characters,
+                max_batch_bytes=batch_bytes,
+                context_cues=context_cues,
+            ),
+            audio_stream_index=audio_track,
+            whisper_model_directory=whisper_model_directory,
+            whisper_device=whisper_device,
+            whisper_threads=whisper_threads,
+            whisper_initial_prompt=whisper_initial_prompt,
+            allow_whisper_model_download=allow_model_download,
+            whisper_timeout_seconds=whisper_timeout,
+            overwrite=overwrite,
+            hash_media_streams=hash_media,
+            decode_seconds=decode_seconds,
+            default=default_track,
+            forced=forced,
+        )
+    except (LingoMuxError, ValueError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(result.model_dump_json(indent=2))
+        return
+    typer.echo(f"media         {result.media_output}")
+    typer.echo(f"transcription {result.transcription_output}")
+    typer.echo(f"subtitle      {result.subtitle_output}")
+    typer.echo(
+        f"audio track   {result.transcription.audio_stream_index} "
+        f"({result.transcription.audio_track_language})"
+    )
+    typer.echo(f"whisper       {result.whisper_model}")
+    typer.echo(f"translation   {result.provider_name}, {result.provider_model}")
+    typer.echo(f"integrity     {result.translation_quality.warning_count} warnings")
+    typer.echo(f"lint          {result.lint.warning_count} warnings")
+    typer.echo(f"hashes        {result.verification.media_hashes_checked} media streams")
+    typer.echo("result        passed")
 
 
 @app.command("plan")

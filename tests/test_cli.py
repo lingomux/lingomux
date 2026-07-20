@@ -13,9 +13,15 @@ from lingomux.cli import app
 from lingomux.doctor import ToolStatus
 from lingomux.errors import InvalidInputError
 from lingomux.manifest import ManifestPathMode
-from lingomux.media import BurnResult, BurnVerification, TrackValidationReport
+from lingomux.media import (
+    BurnResult,
+    BurnVerification,
+    TrackValidationReport,
+    VerificationReport,
+)
 from lingomux.media.models import MediaReport
 from lingomux.planning import PipelinePlan
+from lingomux.speech_pipeline import SpeechPipelineResult
 from lingomux.subtitles import (
     AssStyle,
     LintReport,
@@ -26,7 +32,7 @@ from lingomux.subtitles import (
 )
 from lingomux.subtitles.quality import SubtitleIssue
 from lingomux.transcription import WhisperTranscriptionReport
-from lingomux.translation import TranslationSettings
+from lingomux.translation import OllamaProvider, TranslationQualityReport, TranslationSettings
 
 runner = CliRunner()
 
@@ -670,6 +676,332 @@ def test_transcribe_json_contract(
     payload = json.loads(result.stdout)
     assert payload["audio_stream_index"] == 1
     assert payload["model"] == "turbo"
+
+
+def speech_pipeline_result(
+    media: Path,
+    *,
+    output: Path,
+    transcription_output: Path,
+    subtitle_output: Path,
+) -> SpeechPipelineResult:
+    return SpeechPipelineResult(
+        media_output=str(output),
+        transcription_output=str(transcription_output),
+        subtitle_output=str(subtitle_output),
+        provider_name="ollama",
+        provider_model="translator-model",
+        whisper_model="small",
+        plan=PipelinePlan(
+            media=str(media),
+            target_language="fa",
+            source_kind="speech-recognition",
+            source_language="en",
+            ready_to_run=False,
+            steps=[],
+        ),
+        transcription=WhisperTranscriptionReport(
+            output=str(transcription_output),
+            language="en",
+            audio_stream_index=2,
+            audio_track_language="eng",
+            model="small",
+            device="cpu",
+            cue_count=3,
+            duration_us=5_000_000,
+            warning_count=0,
+            selection_reasons=("explicit audio stream",),
+        ),
+        translation_quality=TranslationQualityReport(cue_count=3),
+        lint=LintReport(cue_count=3),
+        verification=VerificationReport(
+            input_stream_count=2,
+            output_stream_count=3,
+            media_hashes_checked=2,
+        ),
+    )
+
+
+def test_speech_forwards_all_pipeline_options(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "movie.mkv"
+    output = tmp_path / "result.mkv"
+    transcription_output = tmp_path / "source.srt"
+    subtitle_output = tmp_path / "translated.srt"
+    model_directory = tmp_path / "models"
+    glossary = tmp_path / "glossary.json"
+    media.write_bytes(b"media")
+    model_directory.mkdir()
+    glossary.write_text('{"Captain":"کاپیتان"}', encoding="utf-8")
+
+    def fake_pipeline(_media: Path, **options: object) -> SpeechPipelineResult:
+        assert _media == media
+        assert options["output"] == output
+        assert options["transcription_output"] == transcription_output
+        assert options["subtitle_output"] == subtitle_output
+        assert options["source_language"] == "en"
+        assert options["target_language"] == "fa"
+        assert options["title"] == "Persian"
+        provider = cast(OllamaProvider, options["provider"])
+        assert provider.model == "translator-model"
+        assert provider.base_url == "http://localhost:2244"
+        assert provider.timeout_seconds == 33
+        assert options["provider_model"] == "translator-model"
+        assert options["whisper_model"] == "small"
+        settings = cast(TranslationSettings, options["settings"])
+        assert settings.dialogue_register == "conversational"
+        assert dict(settings.glossary) == {"Captain": "کاپیتان"}
+        assert settings.max_batch_cues == 7
+        assert settings.max_batch_characters == 800
+        assert settings.max_batch_bytes == 1_600
+        assert settings.context_cues == 4
+        assert options["audio_stream_index"] == 2
+        assert options["whisper_model_directory"] == model_directory
+        assert options["whisper_device"] == "cpu"
+        assert options["whisper_threads"] == 6
+        assert options["whisper_initial_prompt"] == "Captain Acme"
+        assert options["allow_whisper_model_download"] is True
+        assert options["whisper_timeout_seconds"] == 90
+        assert options["overwrite"] is True
+        assert options["hash_media_streams"] is False
+        assert options["decode_seconds"] == 2.5
+        assert options["default"] is True
+        assert options["forced"] is True
+        return speech_pipeline_result(
+            media,
+            output=output,
+            transcription_output=transcription_output,
+            subtitle_output=subtitle_output,
+        )
+
+    monkeypatch.setattr("lingomux.cli.run_speech_subtitle_pipeline", fake_pipeline)
+
+    result = runner.invoke(
+        app,
+        [
+            "speech",
+            str(media),
+            "--output",
+            str(output),
+            "--transcription-output",
+            str(transcription_output),
+            "--subtitle-output",
+            str(subtitle_output),
+            "--from",
+            "en",
+            "--to",
+            "fa",
+            "--title",
+            "Persian",
+            "--model",
+            "translator-model",
+            "--whisper-model",
+            "small",
+            "--allow-network",
+            "--audio-track",
+            "2",
+            "--whisper-model-directory",
+            str(model_directory),
+            "--whisper-device",
+            "cpu",
+            "--whisper-threads",
+            "6",
+            "--whisper-initial-prompt",
+            "Captain Acme",
+            "--allow-model-download",
+            "--whisper-timeout",
+            "90",
+            "--base-url",
+            "http://localhost:2244",
+            "--timeout",
+            "33",
+            "--glossary",
+            str(glossary),
+            "--register",
+            "conversational",
+            "--batch-size",
+            "7",
+            "--max-batch-characters",
+            "800",
+            "--max-batch-bytes",
+            "1600",
+            "--context-cues",
+            "4",
+            "--default",
+            "--forced",
+            "--no-hash-media",
+            "--decode-seconds",
+            "2.5",
+            "--overwrite",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "audio track   2 (eng)" in result.stdout
+    assert "translation   ollama, translator-model" in result.stdout
+    assert "result        passed" in result.stdout
+
+
+def test_speech_uses_default_sidecar_paths(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "movie.mkv"
+    output = tmp_path / "movie.fa.mkv"
+    media.write_bytes(b"media")
+
+    def fake_pipeline(_media: Path, **options: object) -> SpeechPipelineResult:
+        transcription_output = cast(Path, options["transcription_output"])
+        subtitle_output = cast(Path, options["subtitle_output"])
+        assert transcription_output == output.with_suffix(".en.srt")
+        assert subtitle_output == output.with_suffix(".srt")
+        return speech_pipeline_result(
+            media,
+            output=output,
+            transcription_output=transcription_output,
+            subtitle_output=subtitle_output,
+        )
+
+    monkeypatch.setattr("lingomux.cli.run_speech_subtitle_pipeline", fake_pipeline)
+
+    result = runner.invoke(
+        app,
+        [
+            "speech",
+            str(media),
+            "--output",
+            str(output),
+            "--from",
+            "en",
+            "--to",
+            "fa",
+            "--title",
+            "Persian",
+            "--model",
+            "translator-model",
+            "--whisper-model",
+            "small",
+            "--allow-network",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert f"transcription {output.with_suffix('.en.srt')}" in result.stdout
+    assert f"subtitle      {output.with_suffix('.srt')}" in result.stdout
+
+
+def test_speech_writes_json_result(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "movie.mkv"
+    output = tmp_path / "movie.fa.mkv"
+    media.write_bytes(b"media")
+
+    def fake_pipeline(_media: Path, **options: object) -> SpeechPipelineResult:
+        return speech_pipeline_result(
+            media,
+            output=output,
+            transcription_output=cast(Path, options["transcription_output"]),
+            subtitle_output=cast(Path, options["subtitle_output"]),
+        )
+
+    monkeypatch.setattr("lingomux.cli.run_speech_subtitle_pipeline", fake_pipeline)
+
+    result = runner.invoke(
+        app,
+        [
+            "speech",
+            str(media),
+            "--output",
+            str(output),
+            "--from",
+            "en",
+            "--to",
+            "fa",
+            "--title",
+            "Persian",
+            "--model",
+            "translator-model",
+            "--whisper-model",
+            "small",
+            "--allow-network",
+            "--json",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.stdout)
+    assert payload["provider_model"] == "translator-model"
+    assert payload["whisper_model"] == "small"
+    assert payload["transcription"]["audio_stream_index"] == 2
+
+
+def test_speech_requires_network_consent(tmp_path: Path) -> None:
+    media = tmp_path / "movie.mkv"
+    media.write_bytes(b"media")
+
+    result = runner.invoke(
+        app,
+        [
+            "speech",
+            str(media),
+            "--output",
+            str(tmp_path / "result.mkv"),
+            "--from",
+            "en",
+            "--to",
+            "fa",
+            "--title",
+            "Persian",
+            "--model",
+            "translator-model",
+            "--whisper-model",
+            "small",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "requires --allow-network" in result.stderr
+
+
+def test_speech_reports_service_errors(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "movie.mkv"
+    media.write_bytes(b"media")
+
+    def fail_pipeline(_media: Path, **_options: object) -> SpeechPipelineResult:
+        raise InvalidInputError("fixture speech failure")
+
+    monkeypatch.setattr("lingomux.cli.run_speech_subtitle_pipeline", fail_pipeline)
+
+    result = runner.invoke(
+        app,
+        [
+            "speech",
+            str(media),
+            "--output",
+            str(tmp_path / "result.mkv"),
+            "--from",
+            "en",
+            "--to",
+            "fa",
+            "--title",
+            "Persian",
+            "--model",
+            "translator-model",
+            "--whisper-model",
+            "small",
+            "--allow-network",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "error: fixture speech failure" in result.stderr
 
 
 def test_plan_displays_track_subtypes(
