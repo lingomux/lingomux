@@ -1,6 +1,7 @@
+from collections.abc import Sequence
 from pathlib import Path
 from types import MappingProxyType
-from typing import cast
+from typing import assert_type, cast
 
 import pytest
 from pydantic import BaseModel, ValidationError
@@ -38,6 +39,36 @@ def test_artifact_and_glossary_hashes(tmp_path: Path) -> None:
 def test_manifest_models_reject_unknown_fields(model: type[BaseModel]) -> None:
     with pytest.raises(ValidationError, match="extra_field"):
         model.model_validate({"extra_field": True})
+
+
+def test_pipeline_manifest_copies_and_freezes_collections(tmp_path: Path) -> None:
+    manifest = manifest_fixture(tmp_path)
+    payload = manifest.model_dump()
+    input_values = [item.model_dump() for item in manifest.inputs]
+    payload["inputs"] = input_values
+    copied = PipelineManifest.model_validate(payload)
+    input_values.clear()
+
+    assert_type(manifest.inputs, Sequence[ArtifactRecord])
+    assert len(copied.inputs) == 1
+    with pytest.raises(AttributeError):
+        cast(list[ArtifactRecord], manifest.inputs).clear()
+    with pytest.raises(AttributeError):
+        cast(list[ToolRecord], manifest.tools).append(manifest.tools[0])
+    with pytest.raises(AttributeError):
+        cast(list[str], manifest.steps).append("changed")
+
+
+def test_pipeline_manifest_keeps_json_array_shapes(tmp_path: Path) -> None:
+    manifest = manifest_fixture(tmp_path)
+    payload = manifest.model_dump(mode="json")
+    python_payload = manifest.model_dump()
+
+    assert isinstance(payload["inputs"], list)
+    assert isinstance(payload["outputs"], list)
+    assert isinstance(payload["tools"], list)
+    assert isinstance(payload["steps"], list)
+    assert isinstance(python_payload["inputs"], list)
 
 
 def test_artifact_can_record_a_final_path_for_staged_content(tmp_path: Path) -> None:

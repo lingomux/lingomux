@@ -4,12 +4,13 @@ import hashlib
 import json
 import os
 import secrets
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
+from typing import Annotated, TypeVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict, field_serializer
 
 from lingomux.doctor import ToolStatus
 from lingomux.errors import InvalidInputError
@@ -39,6 +40,18 @@ class ToolRecord(BaseModel):
     required: bool
     available: bool
     version: str | None = None
+
+
+SequenceItem = TypeVar("SequenceItem")
+
+
+def _freeze_sequence(value: Sequence[SequenceItem]) -> Sequence[SequenceItem]:
+    return tuple(value)
+
+
+ImmutableArtifacts = Annotated[Sequence[ArtifactRecord], AfterValidator(_freeze_sequence)]
+ImmutableTools = Annotated[Sequence[ToolRecord], AfterValidator(_freeze_sequence)]
+ImmutableSteps = Annotated[Sequence[str], AfterValidator(_freeze_sequence)]
 
 
 class PipelineManifest(BaseModel):
@@ -77,11 +90,15 @@ class PipelineManifest(BaseModel):
     lint_warning_count: int
     translation_error_count: int
     translation_warning_count: int
-    inputs: list[ArtifactRecord]
-    outputs: list[ArtifactRecord]
-    tools: list[ToolRecord]
+    inputs: ImmutableArtifacts
+    outputs: ImmutableArtifacts
+    tools: ImmutableTools
     verification: VerificationReport
-    steps: list[str]
+    steps: ImmutableSteps
+
+    @field_serializer("inputs", "outputs", "tools", "steps")
+    def serialize_sequences(self, value: Sequence[object]) -> list[object]:
+        return list(value)
 
 
 def new_manifest_timestamp() -> str:
