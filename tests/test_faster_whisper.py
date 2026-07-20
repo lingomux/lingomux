@@ -1,0 +1,55 @@
+import pytest
+
+from lingomux.errors import TranscriptionError
+from lingomux.transcription.faster_whisper import parse_faster_whisper_payload
+
+
+def test_parse_faster_whisper_builds_cues_and_words() -> None:
+    result = parse_faster_whisper_payload(
+        {
+            "model": "base.en",
+            "model_revision": "revision-1",
+            "device": "cuda",
+            "compute_type": "float16",
+            "language": "eng",
+            "language_probability": 0.97,
+            "segments": [
+                {
+                    "start": 0.1254,
+                    "end": 1.8756,
+                    "text": " Hello world ",
+                    "avg_logprob": -0.1,
+                    "words": [
+                        {"word": " Hello", "start": 0.1254, "end": 0.75, "probability": 0.9},
+                        {"word": "world", "start": 0.8, "end": 1.8756, "probability": 0.8},
+                    ],
+                }
+            ],
+        }
+    )
+
+    assert result.document.language == "en"
+    assert result.document.cues[0].start_us == 125_000
+    assert result.document.cues[0].end_us == 1_876_000
+    assert result.document.cues[0].text == "Hello world"
+    assert result.evidence.backend == "faster-whisper"
+    assert result.evidence.model_revision == "revision-1"
+    assert result.evidence.timed_word_coverage == 1.0
+    assert [word.text for word in result.evidence.words] == ["Hello", "world"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {
+            "model": "base.en",
+            "device": "cpu",
+            "language": "en",
+            "segments": [{"start": 1, "end": 1, "text": "bad"}],
+        },
+    ],
+)
+def test_parse_faster_whisper_rejects_invalid_payload(payload: object) -> None:
+    with pytest.raises(TranscriptionError):
+        parse_faster_whisper_payload(payload)
