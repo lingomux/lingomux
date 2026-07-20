@@ -3,7 +3,7 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field
 
 from lingomux.errors import ProviderResponseError
-from lingomux.languages import normalize_language_tag
+from lingomux.languages import normalize_language_tag, normalize_translation_target
 from lingomux.subtitles import SubtitleCue, TimedDocument
 from lingomux.translation.contracts import (
     TranslationBatch,
@@ -31,7 +31,7 @@ def translate_document(
     settings: TranslationSettings,
 ) -> TimedDocument:
     source_language = normalize_language_tag(settings.source_language)
-    target_language = normalize_language_tag(settings.target_language)
+    target_language = normalize_translation_target(settings.target_language)
     batches = build_batches(
         document,
         source_language=source_language,

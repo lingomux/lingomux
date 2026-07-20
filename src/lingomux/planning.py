@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from lingomux.errors import InvalidInputError
-from lingomux.languages import normalize_language_tag
+from lingomux.languages import normalize_language_tag, normalize_translation_target
 from lingomux.media import probe_media
 from lingomux.media.extract import TEXT_SUBTITLE_CODECS
 from lingomux.media.models import StreamInfo
@@ -46,7 +46,7 @@ def plan_pipeline(
     source_stream_index: int | None = None,
 ) -> PipelinePlan:
     report = probe_media(media)
-    target = normalize_language_tag(target_language)
+    target = normalize_translation_target(target_language)
     requested_source = normalize_language_tag(source_language) if source_language else None
     text_streams = [
         stream

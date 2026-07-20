@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from lingomux import __version__
 from lingomux.doctor import collect_tool_status
 from lingomux.errors import InvalidInputError
-from lingomux.languages import normalize_language_tag
+from lingomux.languages import normalize_language_tag, normalize_translation_target
 from lingomux.manifest import (
     PipelineManifest,
     artifact_record,
@@ -65,9 +65,9 @@ def run_embedded_subtitle_pipeline(
     source_stream_index: int | None = None,
 ) -> PipelineResult:
     normalized_source_language = normalize_language_tag(source_language)
-    normalized_target_language = normalize_language_tag(target_language)
+    normalized_target_language = normalize_translation_target(target_language)
     settings_source_language = normalize_language_tag(settings.source_language)
-    settings_target_language = normalize_language_tag(settings.target_language)
+    settings_target_language = normalize_translation_target(settings.target_language)
     if settings_source_language != normalized_source_language:
         raise InvalidInputError(
             "Translation settings source language does not match the pipeline source language"

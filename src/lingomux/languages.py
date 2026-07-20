@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import re
-
 from lingomux.errors import InvalidInputError
 
 LANGUAGE_ALIASES: dict[str, str] = {
@@ -44,33 +42,118 @@ MATROSKA_LANGUAGE_CODES: dict[str, str] = {
     "zh": "zho",
 }
 
-LANGUAGE_TAG = re.compile(
-    r"^[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?(?:-[A-Za-z0-9]{5,8})*$"
-)
+GRANDFATHERED_ALIASES: dict[str, str] = {
+    "i-klingon": "tlh",
+    "no-bok": "nb",
+    "no-nyn": "nn",
+    "zh-min-nan": "nan",
+}
 
 
 def normalize_language_tag(value: str) -> str:
     candidate = value.strip().replace("_", "-")
     if not candidate:
         raise InvalidInputError("Language tag cannot be empty")
+    grandfathered = GRANDFATHERED_ALIASES.get(candidate.lower())
+    if grandfathered:
+        return grandfathered
     alias = LANGUAGE_ALIASES.get(candidate.lower())
     if alias:
         return alias
-    if candidate.lower() == "und":
-        return "und"
-    if not LANGUAGE_TAG.fullmatch(candidate):
+    parts = candidate.split("-")
+    if any(not part for part in parts):
+        raise InvalidInputError(f"Invalid BCP 47 language tag: {value}")
+    if parts[0].lower() == "x":
+        if len(parts) < 2 or not all(_valid_subtag(part, 1, 8) for part in parts[1:]):
+            raise InvalidInputError(f"Invalid BCP 47 language tag: {value}")
+        return "-".join(part.lower() for part in parts)
+
+    primary_alias = LANGUAGE_ALIASES.get(parts[0].lower())
+    if primary_alias and "-" not in primary_alias:
+        parts[0] = primary_alias
+    if not 2 <= len(parts[0]) <= 8 or not parts[0].isalpha():
         raise InvalidInputError(f"Invalid BCP 47 language tag: {value}")
 
-    parts = candidate.split("-")
     normalized = [parts[0].lower()]
-    for part in parts[1:]:
-        if len(part) == 4 and part.isalpha():
-            normalized.append(part.title())
-        elif (len(part) == 2 and part.isalpha()) or (len(part) == 3 and part.isdigit()):
-            normalized.append(part.upper())
-        else:
-            normalized.append(part.lower())
+    position = 1
+    if len(parts[0]) <= 3:
+        extlang_count = 0
+        while (
+            position < len(parts)
+            and len(parts[position]) == 3
+            and parts[position].isalpha()
+            and extlang_count < 3
+        ):
+            normalized.append(parts[position].lower())
+            position += 1
+            extlang_count += 1
+
+    if position < len(parts) and len(parts[position]) == 4 and parts[position].isalpha():
+        normalized.append(parts[position].title())
+        position += 1
+    if position < len(parts) and (
+        (len(parts[position]) == 2 and parts[position].isalpha())
+        or (len(parts[position]) == 3 and parts[position].isdigit())
+    ):
+        normalized.append(parts[position].upper())
+        position += 1
+
+    variants: set[str] = set()
+    while position < len(parts) and _valid_variant(parts[position]):
+        variant = parts[position].lower()
+        if variant in variants:
+            raise InvalidInputError(f"Invalid BCP 47 language tag: {value}")
+        variants.add(variant)
+        normalized.append(variant)
+        position += 1
+
+    extensions: set[str] = set()
+    while position < len(parts) and len(parts[position]) == 1 and parts[position].isalnum():
+        singleton = parts[position].lower()
+        if singleton == "x":
+            break
+        if singleton in extensions:
+            raise InvalidInputError(f"Invalid BCP 47 language tag: {value}")
+        extensions.add(singleton)
+        normalized.append(singleton)
+        position += 1
+        extension_start = position
+        while position < len(parts) and _valid_subtag(parts[position], 2, 8):
+            normalized.append(parts[position].lower())
+            position += 1
+        if position == extension_start:
+            raise InvalidInputError(f"Invalid BCP 47 language tag: {value}")
+
+    if position < len(parts) and parts[position].lower() == "x":
+        normalized.append("x")
+        position += 1
+        private_start = position
+        while position < len(parts) and _valid_subtag(parts[position], 1, 8):
+            normalized.append(parts[position].lower())
+            position += 1
+        if position == private_start:
+            raise InvalidInputError(f"Invalid BCP 47 language tag: {value}")
+
+    if position != len(parts):
+        raise InvalidInputError(f"Invalid BCP 47 language tag: {value}")
     return "-".join(normalized)
+
+
+def normalize_translation_target(value: str) -> str:
+    normalized = normalize_language_tag(value)
+    if normalized == "und":
+        raise InvalidInputError("Translation target language cannot be undetermined")
+    return normalized
+
+
+def _valid_variant(part: str) -> bool:
+    return (5 <= len(part) <= 8 and part.isalnum()) or (
+        len(part) == 4 and part[0].isdigit() and part.isalnum()
+    )
+
+
+def _valid_subtag(part: str, minimum: int, maximum: int) -> bool:
+    return minimum <= len(part) <= maximum and part.isalnum()
 
 
 def matroska_language_code(language: str) -> str:

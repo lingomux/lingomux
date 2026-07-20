@@ -1,7 +1,11 @@
 import pytest
 
 from lingomux.errors import InvalidInputError
-from lingomux.languages import matroska_language_code, normalize_language_tag
+from lingomux.languages import (
+    matroska_language_code,
+    normalize_language_tag,
+    normalize_translation_target,
+)
 
 
 @pytest.mark.parametrize(
@@ -14,6 +18,11 @@ from lingomux.languages import matroska_language_code, normalize_language_tag
         ("deu", "de"),
         ("fre", "fr"),
         ("zho", "zh"),
+        ("eng-US", "en-US"),
+        ("de-1901", "de-1901"),
+        ("en-u-nu-arab", "en-u-nu-arab"),
+        ("x-studio-test", "x-studio-test"),
+        ("i-klingon", "tlh"),
     ],
 )
 def test_normalize_language_tag(value: str, expected: str) -> None:
@@ -23,6 +32,20 @@ def test_normalize_language_tag(value: str, expected: str) -> None:
 def test_reject_invalid_language_tag() -> None:
     with pytest.raises(InvalidInputError):
         normalize_language_tag("not a tag")
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["sl-rozaj-rozaj", "en-u-ca-u-nu-arab", "en-u", "x", "en--US"],
+)
+def test_reject_malformed_or_duplicate_subtags(value: str) -> None:
+    with pytest.raises(InvalidInputError):
+        normalize_language_tag(value)
+
+
+def test_reject_undetermined_translation_target() -> None:
+    with pytest.raises(InvalidInputError, match="cannot be undetermined"):
+        normalize_translation_target("und")
 
 
 def test_matroska_language_code() -> None:
