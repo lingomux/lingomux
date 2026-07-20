@@ -223,16 +223,11 @@ def _inventory_issues(
                     message=f"Language or title changed for input stream {source_stream.index}",
                 )
             )
-        if (source_stream.is_default, source_stream.is_forced) != (
-            output_stream.is_default,
-            output_stream.is_forced,
-        ):
+        if source_stream.disposition != output_stream.disposition:
             issues.append(
                 VerificationIssue(
                     code="stream-disposition",
-                    message=(
-                        f"Default or forced flag changed for input stream {source_stream.index}"
-                    ),
+                    message=f"Disposition flags changed for input stream {source_stream.index}",
                 )
             )
     if len(source.chapters) != len(output.chapters):

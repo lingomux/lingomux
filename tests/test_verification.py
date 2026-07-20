@@ -273,6 +273,38 @@ def test_verification_rejects_wrong_new_subtitle_disposition(
     assert "subtitle-disposition" in {issue.code for issue in result.issues}
 
 
+def test_verification_checks_every_original_disposition(monkeypatch: MonkeyPatch) -> None:
+    source = report(
+        "source.mkv",
+        StreamInfo(
+            index=0,
+            kind="video",
+            codec="h264",
+            disposition={"default": 1, "hearing_impaired": 1},
+        ),
+    )
+    output = report(
+        "output.mkv",
+        StreamInfo(
+            index=0,
+            kind="video",
+            codec="h264",
+            disposition={"default": 1, "hearing_impaired": 0},
+        ),
+        StreamInfo(index=1, kind="subtitle", codec="subrip", language="fas", title="Persian"),
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    assert "stream-disposition" in {issue.code for issue in result.issues}
+
+
 def test_stream_hashes_parses_one_hash_per_mapped_stream(monkeypatch: MonkeyPatch) -> None:
     video_hash = "a" * 64
     audio_hash = "b" * 64
