@@ -22,6 +22,7 @@ from lingomux.paths import prepare_output
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
 from lingomux.subtitles import Severity, lint_document, read_srt, write_srt
+from lingomux.transcription import transcribe_media_with_whisper
 from lingomux.translation import (
     OllamaProvider,
     TranslationSettings,
@@ -436,6 +437,91 @@ def translate_subtitle(
         f"integrity found {translation_report.warning_count} warnings; "
         f"lint found {lint_report.warning_count} warnings"
     )
+
+
+@app.command("transcribe")
+def transcribe_media(
+    media: InputFile,
+    output: OutputFile,
+    language: Annotated[
+        str | None,
+        typer.Option(
+            "--language",
+            "-l",
+            help="Spoken BCP 47 language. Omit it to use Whisper detection.",
+        ),
+    ] = None,
+    audio_track: Annotated[
+        int | None,
+        typer.Option("--audio-track", min=0, help="Absolute audio stream index."),
+    ] = None,
+    model: Annotated[
+        str,
+        typer.Option(help="Installed OpenAI Whisper model name."),
+    ] = "turbo",
+    model_directory: Annotated[
+        Path | None,
+        typer.Option(
+            "--model-directory",
+            file_okay=False,
+            dir_okay=True,
+            resolve_path=True,
+            help="Whisper model cache directory.",
+        ),
+    ] = None,
+    device: Annotated[
+        str | None,
+        typer.Option(help="Whisper device such as cpu, cuda, or mps."),
+    ] = None,
+    threads: Annotated[
+        int,
+        typer.Option(min=0, help="CPU inference threads. Zero keeps the Whisper default."),
+    ] = 0,
+    initial_prompt: Annotated[
+        str | None,
+        typer.Option(help="Names or terms that Whisper should expect in this media."),
+    ] = None,
+    allow_model_download: Annotated[
+        bool,
+        typer.Option(help="Permit Whisper to download a missing model."),
+    ] = False,
+    timeout: Annotated[
+        float,
+        typer.Option(min=1, help="Maximum transcription runtime in seconds."),
+    ] = 21_600.0,
+    overwrite: Annotated[bool, typer.Option(help="Replace an existing SRT file.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Create an SRT from a selected audio track with an installed Whisper CLI."""
+    try:
+        report = transcribe_media_with_whisper(
+            media,
+            output=output,
+            language=language,
+            audio_stream_index=audio_track,
+            model=model,
+            model_directory=model_directory,
+            device=device,
+            threads=threads,
+            initial_prompt=initial_prompt,
+            allow_model_download=allow_model_download,
+            timeout_seconds=timeout,
+            overwrite=overwrite,
+        )
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(report.model_dump_json(indent=2))
+        return
+    typer.echo(f"output      {report.output}")
+    typer.echo(f"language    {report.language}")
+    typer.echo(f"audio track {report.audio_stream_index} ({report.audio_track_language})")
+    typer.echo(f"model       {report.model} on {report.device}")
+    typer.echo(f"cues        {report.cue_count} ({report.warning_count} warnings)")
+    for reason in report.selection_reasons:
+        typer.echo(f"selection   {reason}")
 
 
 @app.command("plan")

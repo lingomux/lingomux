@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ from typer.testing import CliRunner
 from lingomux.cli import app
 from lingomux.doctor import ToolStatus
 from lingomux.media.models import MediaReport
+from lingomux.transcription import WhisperTranscriptionReport
 
 runner = CliRunner()
 
@@ -307,6 +309,86 @@ def test_sync_rejects_nonfinite_minimum_coverage(tmp_path: Path) -> None:
 
     assert result.exit_code == 1
     assert "finite number from 0 to 1" in result.stderr
+
+
+def test_transcribe_reports_audio_selection(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "movie.mkv"
+    output = tmp_path / "movie.en.srt"
+    media.write_bytes(b"media")
+
+    def fake_transcribe(_media: Path, **_options: object) -> WhisperTranscriptionReport:
+        return WhisperTranscriptionReport(
+            output=str(output),
+            language="en",
+            audio_stream_index=2,
+            audio_track_language="eng",
+            model="small",
+            device="cpu",
+            cue_count=12,
+            duration_us=30_000_000,
+            warning_count=1,
+            selection_reasons=("matches requested language en",),
+        )
+
+    monkeypatch.setattr("lingomux.cli.transcribe_media_with_whisper", fake_transcribe)
+
+    result = runner.invoke(
+        app,
+        [
+            "transcribe",
+            str(media),
+            "--output",
+            str(output),
+            "--language",
+            "en",
+            "--model",
+            "small",
+            "--device",
+            "cpu",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "audio track 2 (eng)" in result.stdout
+    assert "12 (1 warnings)" in result.stdout
+
+
+def test_transcribe_json_contract(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "movie.mkv"
+    output = tmp_path / "movie.en.srt"
+    media.write_bytes(b"media")
+
+    def fake_transcribe(_media: Path, **_options: object) -> WhisperTranscriptionReport:
+        return WhisperTranscriptionReport(
+            output=str(output),
+            language="en",
+            audio_stream_index=1,
+            audio_track_language="eng",
+            model="turbo",
+            device="auto",
+            cue_count=3,
+            duration_us=5_000_000,
+            warning_count=0,
+            selection_reasons=("default audio track",),
+        )
+
+    monkeypatch.setattr("lingomux.cli.transcribe_media_with_whisper", fake_transcribe)
+
+    result = runner.invoke(
+        app,
+        ["transcribe", str(media), "--output", str(output), "--json"],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["audio_stream_index"] == 1
+    assert payload["model"] == "turbo"
 
 
 def test_module_cli_writes_a_unicode_output_path(tmp_path: Path) -> None:
