@@ -15,6 +15,8 @@ from lingomux.translation.contracts import (
     TranslationText,
 )
 
+DEFAULT_MAX_BATCH_CHARACTERS = 12_000
+
 
 class TranslationSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
@@ -24,6 +26,7 @@ class TranslationSettings(BaseModel):
     dialogue_register: str = "natural dialogue"
     glossary: ImmutableStringDictionary = Field(default_factory=dict, validate_default=True)
     max_batch_cues: int = Field(default=16, ge=1, le=100)
+    max_batch_characters: int = Field(default=DEFAULT_MAX_BATCH_CHARACTERS, ge=1)
     context_cues: int = Field(default=3, ge=0, le=20)
     scene_gap_us: int = Field(default=8_000_000, ge=0)
 
@@ -63,6 +66,7 @@ def translate_document(
         dialogue_register=settings.dialogue_register,
         glossary=settings.glossary,
         max_batch_cues=settings.max_batch_cues,
+        max_batch_characters=settings.max_batch_characters,
         context_cues=settings.context_cues,
         scene_gap_us=settings.scene_gap_us,
     )
@@ -96,14 +100,14 @@ def build_batches(
     dialogue_register: str,
     glossary: Mapping[str, str],
     max_batch_cues: int,
+    max_batch_characters: int = DEFAULT_MAX_BATCH_CHARACTERS,
     context_cues: int,
     scene_gap_us: int,
 ) -> list[TranslationBatch]:
     scenes = _split_scenes(document.cues, scene_gap_us)
     batches: list[TranslationBatch] = []
     for scene in scenes:
-        for start in range(0, len(scene), max_batch_cues):
-            end = min(start + max_batch_cues, len(scene))
+        for start, end in _batch_ranges(scene, max_batch_cues, max_batch_characters):
             batches.append(
                 TranslationBatch(
                     source_language=source_language,
@@ -122,6 +126,33 @@ def build_batches(
                 )
             )
     return batches
+
+
+def _batch_ranges(
+    scene: list[SubtitleCue],
+    max_batch_cues: int,
+    max_batch_characters: int,
+) -> list[tuple[int, int]]:
+    ranges: list[tuple[int, int]] = []
+    start = 0
+    while start < len(scene):
+        end = start
+        character_count = 0
+        while end < len(scene) and end - start < max_batch_cues:
+            cue = scene[end]
+            cue_characters = len(cue.text)
+            if cue_characters > max_batch_characters:
+                raise InvalidInputError(
+                    f"Cue {cue.id} has {cue_characters} characters, above the "
+                    f"batch limit of {max_batch_characters}"
+                )
+            if end > start and character_count + cue_characters > max_batch_characters:
+                break
+            character_count += cue_characters
+            end += 1
+        ranges.append((start, end))
+        start = end
+    return ranges
 
 
 def _translate_with_fallback(

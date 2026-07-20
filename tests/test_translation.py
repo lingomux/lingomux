@@ -93,6 +93,40 @@ def test_batches_stop_at_scene_boundaries() -> None:
     assert batches[2].context_before == ()
 
 
+def test_batches_obey_character_limit() -> None:
+    batches = build_batches(
+        sample_document(),
+        source_language="en",
+        target_language="fa",
+        dialogue_register="natural dialogue",
+        glossary={},
+        max_batch_cues=16,
+        max_batch_characters=6,
+        context_cues=0,
+        scene_gap_us=8_000_000,
+    )
+
+    assert [[item.cue_id for item in batch.cues] for batch in batches] == [
+        ["1", "2"],
+        ["3"],
+    ]
+
+
+def test_batches_reject_one_oversized_cue() -> None:
+    with pytest.raises(InvalidInputError, match=r"Cue 1 has 3 characters.*limit of 2"):
+        build_batches(
+            sample_document(),
+            source_language="en",
+            target_language="fa",
+            dialogue_register="natural dialogue",
+            glossary={},
+            max_batch_cues=16,
+            max_batch_characters=2,
+            context_cues=0,
+            scene_gap_us=8_000_000,
+        )
+
+
 def test_translation_contracts_copy_and_freeze_collections() -> None:
     glossary = {"Captain": "kapitan"}
     cue_list = [TranslationText(cue_id="1", text="Translate me")]
