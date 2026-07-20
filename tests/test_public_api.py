@@ -1,0 +1,24 @@
+from importlib.resources import files
+
+import lingomux
+from lingomux.errors import LingoMuxError
+from lingomux.pipeline import run_embedded_subtitle_pipeline
+from lingomux.planning import plan_pipeline
+
+
+def test_package_ships_typing_marker() -> None:
+    marker = files("lingomux").joinpath("py.typed")
+
+    assert marker.is_file()
+
+
+def test_top_level_exports_supported_workflows() -> None:
+    assert lingomux.LingoMuxError is LingoMuxError
+    assert lingomux.plan_pipeline is plan_pipeline
+    assert lingomux.run_embedded_subtitle_pipeline is run_embedded_subtitle_pipeline
+    assert set(lingomux.__all__) == {
+        "LingoMuxError",
+        "__version__",
+        "plan_pipeline",
+        "run_embedded_subtitle_pipeline",
+    }
