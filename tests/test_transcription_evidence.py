@@ -19,6 +19,15 @@ def test_word_timing_accepts_aligned_evidence() -> None:
     assert word.status == "aligned"
 
 
+def test_transcription_package_exports_word_evidence() -> None:
+    from lingomux import transcription
+
+    assert transcription.WordTiming is WordTiming
+    assert transcription.WordTimingStatus is WordTimingStatus
+    assert "WordTiming" in transcription.__all__
+    assert "WordTimingStatus" in transcription.__all__
+
+
 @pytest.mark.parametrize(
     "values",
     [
