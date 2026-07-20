@@ -171,6 +171,21 @@ def normalize_translation_target(value: str) -> str:
     return normalized
 
 
+def languages_match(left: str, right: str) -> bool:
+    try:
+        normalized_left = normalize_language_tag(left)
+        normalized_right = normalize_language_tag(right)
+    except InvalidInputError:
+        return False
+    if normalized_left == normalized_right:
+        return True
+    left_parts = normalized_left.split("-")
+    right_parts = normalized_right.split("-")
+    if left_parts[0] != right_parts[0]:
+        return False
+    return len(left_parts) == 1 or len(right_parts) == 1
+
+
 def _valid_variant(part: str) -> bool:
     return (5 <= len(part) <= 8 and part.isalnum()) or (
         len(part) == 4 and part[0].isdigit() and part.isalnum()

@@ -2,6 +2,7 @@ import pytest
 
 from lingomux.errors import InvalidInputError
 from lingomux.languages import (
+    languages_match,
     matroska_language_code,
     normalize_language_tag,
     normalize_translation_target,
@@ -72,3 +73,18 @@ def test_matroska_language_code() -> None:
     assert matroska_language_code("fa") == "fas"
     assert matroska_language_code("fa-IR") == "fa-IR"
     assert matroska_language_code("zh-Hant") == "zh-Hant"
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "expected"),
+    [
+        ("eng", "en", True),
+        ("en", "en-US", True),
+        ("en-GB", "en-US", False),
+        ("fa-Arab", "fa-Latn", False),
+        ("und", "en", False),
+        ("invalid value", "en", False),
+    ],
+)
+def test_languages_match(left: str, right: str, expected: bool) -> None:
+    assert languages_match(left, right) is expected

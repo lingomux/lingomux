@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from lingomux.errors import InvalidInputError
-from lingomux.languages import normalize_language_tag, normalize_translation_target
+from lingomux.languages import languages_match, normalize_language_tag, normalize_translation_target
 from lingomux.media import probe_media
 from lingomux.media.extract import TEXT_SUBTITLE_CODECS
 from lingomux.media.models import StreamInfo
@@ -54,7 +54,7 @@ def plan_pipeline(
         if stream.codec in TEXT_SUBTITLE_CODECS
     ]
     target_stream = next(
-        (stream for stream in text_streams if _same_language(stream.language, target)),
+        (stream for stream in text_streams if languages_match(stream.language, target)),
         None,
     )
     inspect_step = PlanStep(
@@ -209,25 +209,13 @@ def _select_source(
     candidates = text_streams
     if requested_language:
         candidates = [
-            stream for stream in text_streams if _same_language(stream.language, requested_language)
+            stream
+            for stream in text_streams
+            if languages_match(stream.language, requested_language)
         ]
     return next((stream for stream in candidates if stream.is_default), None) or next(
         iter(candidates), None
     )
-
-
-def _same_language(raw: str, expected: str) -> bool:
-    try:
-        actual = normalize_language_tag(raw)
-    except InvalidInputError:
-        return False
-    if actual == expected:
-        return True
-    actual_parts = actual.split("-")
-    expected_parts = expected.split("-")
-    if actual_parts[0] != expected_parts[0]:
-        return False
-    return len(actual_parts) == 1 or len(expected_parts) == 1
 
 
 def _normalized_stream_language(stream: StreamInfo) -> str:
