@@ -178,6 +178,83 @@ def test_run_cannot_replace_its_glossary(tmp_path: Path) -> None:
     assert glossary.read_text(encoding="utf-8") == "{}"
 
 
+def test_verify_rejects_nonfinite_decode_seconds(tmp_path: Path) -> None:
+    source = tmp_path / "source.mkv"
+    output = tmp_path / "output.mkv"
+    source.write_bytes(b"source")
+    output.write_bytes(b"output")
+
+    result = runner.invoke(
+        app,
+        [
+            "verify",
+            str(source),
+            str(output),
+            "--language",
+            "fa",
+            "--title",
+            "Persian",
+            "--decode-seconds",
+            "nan",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "finite nonnegative" in result.stderr
+
+
+def test_run_rejects_nonfinite_decode_seconds(tmp_path: Path) -> None:
+    media = tmp_path / "source.mkv"
+    media.write_bytes(b"media")
+
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            str(media),
+            "--output",
+            str(tmp_path / "output.mkv"),
+            "--from",
+            "en",
+            "--to",
+            "fa",
+            "--title",
+            "Persian",
+            "--model",
+            "unused",
+            "--allow-network",
+            "--decode-seconds",
+            "nan",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "finite nonnegative" in result.stderr
+
+
+def test_sync_rejects_nonfinite_minimum_coverage(tmp_path: Path) -> None:
+    reference = tmp_path / "reference.srt"
+    candidate = tmp_path / "candidate.srt"
+    reference.write_text("", encoding="utf-8")
+    candidate.write_text("", encoding="utf-8")
+
+    result = runner.invoke(
+        app,
+        [
+            "sync",
+            str(reference),
+            str(candidate),
+            "--output",
+            str(tmp_path / "output.srt"),
+            "--minimum-coverage",
+            "nan",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "finite number from 0 to 1" in result.stderr
+
+
 def test_module_cli_writes_a_unicode_output_path(tmp_path: Path) -> None:
     subtitle_text = """1
 00:00:01,000 --> 00:00:02,000
