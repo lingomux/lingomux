@@ -115,6 +115,16 @@ def test_blocks_omitted_inline_markup() -> None:
     assert "translation-markup-change" in {issue.code for issue in report.issues}
 
 
+def test_blocks_punctuation_only_translation() -> None:
+    report = check_translation_integrity(
+        document("en", ["This is a complete sentence."]),
+        document("fa", ["..."]),
+    )
+
+    assert "translation-empty-content" in {issue.code for issue in report.issues}
+    assert report.error_count == 1
+
+
 def test_accepts_preserved_inline_markup() -> None:
     report = check_translation_integrity(
         document("en", ["<i>Do not move.</i> {\\an8}Now."]),

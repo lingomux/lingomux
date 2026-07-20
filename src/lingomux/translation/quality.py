@@ -118,6 +118,18 @@ def check_translation_integrity(
                 )
             )
 
+        if _has_letters(_visible_text(cue.text)) and not _has_letters_or_numbers(
+            _visible_text(translated.text)
+        ):
+            issues.append(
+                _issue(
+                    Severity.ERROR,
+                    "translation-empty-content",
+                    "Translation contains no letters or numbers",
+                    cue.id,
+                )
+            )
+
         for source_term, target_term in (glossary or {}).items():
             if _contains_term(cue.text, source_term) and not _contains_term(
                 translated.text, target_term
@@ -247,6 +259,14 @@ def _comparison_text(text: str) -> str:
 
 def _has_letters(text: str) -> bool:
     return any(character.isalpha() for character in text)
+
+
+def _has_letters_or_numbers(text: str) -> bool:
+    return any(character.isalpha() or character.isdecimal() for character in text)
+
+
+def _visible_text(text: str) -> str:
+    return MARKUP_TOKEN.sub("", text)
 
 
 def _repeated_output_issues(
