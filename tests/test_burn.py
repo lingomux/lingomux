@@ -180,6 +180,7 @@ def test_burn_subtitle_builds_and_verifies_a_quick_mp4(
     assert result.verification.duration_difference_seconds == pytest.approx(0.02)
     assert command[command.index("-map") + 1] == "0:0"
     assert command[command.index("-c:a") + 1] == "aac"
+    assert "handler_name=Main" in command
     assert command[command.index("-threads:v") + 1] == "4"
     assert "fontsdir=" in command[command.index("-vf") + 1]
     assert decoded and decoded[0][1] == 1.5

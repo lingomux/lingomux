@@ -108,6 +108,31 @@ def test_parse_probe_document_reads_mp4_subtitle_handler_name() -> None:
     assert report.streams[0].title == "Persian"
 
 
+def test_parse_probe_document_reads_named_mp4_audio_handlers() -> None:
+    report = parse_probe_document(
+        Path("sample.mp4"),
+        {
+            "streams": [
+                {
+                    "index": 1,
+                    "codec_type": "audio",
+                    "codec_name": "aac",
+                    "tags": {"language": "eng", "handler_name": "English Main"},
+                },
+                {
+                    "index": 2,
+                    "codec_type": "audio",
+                    "codec_name": "aac",
+                    "tags": {"language": "fra", "handler_name": "SoundHandler"},
+                },
+            ]
+        },
+    )
+
+    assert report.streams[0].title == "English Main"
+    assert report.streams[1].title is None
+
+
 def test_mux_rejects_a_second_default_subtitle(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,

@@ -143,6 +143,7 @@ def burn_subtitle(
                     styled_subtitle,
                     temporary,
                     video_stream=video_stream,
+                    audio_streams=source_report.streams_of_type("audio"),
                     video_encoder=normalized_video_encoder,
                     audio_encoder=effective_audio_encoder,
                     audio_bit_rate=normalized_audio_bit_rate,
@@ -279,6 +280,7 @@ def _burn_command(
     output: Path,
     *,
     video_stream: StreamInfo,
+    audio_streams: list[StreamInfo],
     video_encoder: str,
     audio_encoder: str,
     audio_bit_rate: str,
@@ -298,10 +300,20 @@ def _burn_command(
     if audio_encoder == "aac":
         audio_arguments += ("-b:a", audio_bit_rate)
     container_arguments: tuple[str, ...] = ()
+    audio_metadata_arguments: tuple[str, ...] = ()
     if output.suffix.lower() in {".mp4", ".m4v", ".mov"}:
         container_arguments = ("-movflags", "+faststart")
         if video_encoder == "libx265":
             container_arguments += ("-tag:v", "hvc1")
+        audio_metadata_arguments = tuple(
+            argument
+            for position, stream in enumerate(audio_streams)
+            if stream.title
+            for argument in (
+                f"-metadata:s:a:{position}",
+                f"handler_name={stream.title}",
+            )
+        )
     return (
         "ffmpeg",
         "-nostdin",
@@ -329,6 +341,7 @@ def _burn_command(
         *pixel_arguments,
         *thread_arguments,
         *audio_arguments,
+        *audio_metadata_arguments,
         *container_arguments,
         output,
     )

@@ -11,6 +11,7 @@ from lingomux.media.models import ChapterInfo, MediaReport, StreamInfo
 from lingomux.process import run_command
 
 FFPROBE_TIMEOUT_SECONDS = 30.0
+GENERIC_AUDIO_HANDLER_NAMES = frozenset({"soundhandler", "audiohandler"})
 
 
 def probe_media(path: Path) -> MediaReport:
@@ -74,6 +75,13 @@ def _parse_stream(raw: Mapping[str, object]) -> StreamInfo:
     title = tags.get("title")
     if kind == "subtitle" and title is None:
         title = tags.get("handler_name")
+    if kind == "audio" and title is None:
+        handler_name = tags.get("handler_name")
+        if (
+            handler_name is not None
+            and handler_name.strip().casefold() not in GENERIC_AUDIO_HANDLER_NAMES
+        ):
+            title = handler_name
     return StreamInfo(
         index=_int(raw.get("index")) or 0,
         kind=kind,

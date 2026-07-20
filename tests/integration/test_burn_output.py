@@ -53,6 +53,10 @@ def test_burn_subtitle_draws_text_and_keeps_audio_tracks(tmp_path: Path) -> None
             "language=eng",
             "-metadata:s:a:1",
             "language=fra",
+            "-metadata:s:a:0",
+            "title=English Main",
+            "-metadata:s:a:1",
+            "title=French Dub",
             source,
         ),
         timeout=30,
@@ -80,6 +84,10 @@ def test_burn_subtitle_draws_text_and_keeps_audio_tracks(tmp_path: Path) -> None
     assert len(report.streams_of_type("audio")) == 2
     assert not report.streams_of_type("subtitle")
     assert [stream.language for stream in report.streams_of_type("audio")] == ["eng", "fra"]
+    assert [stream.title for stream in report.streams_of_type("audio")] == [
+        "English Main",
+        "French Dub",
+    ]
     frame_hashes = _selected_frame_hashes(output)
     assert len(frame_hashes) == 2
     assert frame_hashes[0] != frame_hashes[1]
