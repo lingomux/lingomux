@@ -11,6 +11,7 @@ from lingomux.paths import promote_outputs
 from lingomux.process import CommandResult
 from lingomux.subtitles import TimedDocument
 from lingomux.transcription import transcribe_media_with_whisper
+from lingomux.transcription.runner import validate_initial_prompt
 
 
 def media_report(media: Path) -> MediaReport:
@@ -248,3 +249,7 @@ def test_transcribe_media_validates_runtime_options(
             transcribe_media_with_whisper(media, output=output, initial_prompt="x" * 2_001)
         else:
             transcribe_media_with_whisper(media, output=output, initial_prompt="bad\ncontrol")
+
+
+def test_initial_prompt_validator_returns_trimmed_text() -> None:
+    assert validate_initial_prompt("  Captain Acme  ") == "Captain Acme"

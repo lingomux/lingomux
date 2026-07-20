@@ -63,7 +63,7 @@ def transcribe_media_with_whisper(
     normalized_device = device.strip() if device else None
     if device is not None and not normalized_device:
         raise InvalidInputError("Whisper device cannot be empty")
-    normalized_prompt = _validate_initial_prompt(initial_prompt)
+    normalized_prompt = validate_initial_prompt(initial_prompt)
 
     report = probe_media(source)
     selection = select_audio_track(
@@ -151,7 +151,7 @@ def _default_model_directory() -> Path:
     return root / "whisper"
 
 
-def _validate_initial_prompt(value: str | None) -> str | None:
+def validate_initial_prompt(value: str | None) -> str | None:
     if value is None:
         return None
     normalized = value.strip()
