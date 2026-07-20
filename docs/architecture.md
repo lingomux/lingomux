@@ -20,9 +20,10 @@ flowchart LR
     K --> L[Verify output]
 ```
 
-The transcription, audio-alignment, cue-fitting, and existing-track validation nodes are
-planned work. `run` executes an embedded text path only when every source stream can be copied
-into Matroska. The current embedded-text path moves directly from translation to quality checks.
+Local transcription is available as a staged command through an installed OpenAI Whisper CLI.
+Audio alignment, target cue fitting, and existing-track validation remain planned. `run` executes
+an embedded text path only when every source stream can be copied into Matroska. Joining local
+transcription to that one-command path is separate work.
 
 ## Core contracts
 
@@ -55,12 +56,23 @@ The response is validated against a JSON schema and must contain the exact reque
 
 The integrity gate compares the translated document with its source before linting. Changed cue order or timing, lost numbers, and missed glossary values are blocking errors. Unchanged source text and repeated output are warnings for review.
 
+### Audio transcription
+
+The local Whisper adapter has three boundaries:
+
+1. ffprobe supplies typed audio stream metadata.
+2. application code selects one absolute audio stream and FFmpeg extracts temporary 16 kHz mono PCM.
+3. the installed `whisper` command writes JSON, which is parsed into `TimedDocument` and checked before SRT is committed.
+
+Automatic audio selection favors a requested language, then default or original dispositions. Commentary and audio-description indicators reduce a track's score. An explicit stream index bypasses ranking after its type is checked. Model downloads are disabled unless the caller opts in.
+
 ### Media output
 
-Standalone muxing writes a temporary Matroska file next to the requested output. The pipeline
-stages its media, sidecar, and manifest separately, then promotes all three with rollback.
-FFmpeg maps every input stream, maps the new subtitle, and uses stream copy. Before promotion,
-LingoMux checks:
+Standalone muxing writes a temporary sibling for MKV, MP4, M4V, or MOV output. The pipeline
+still targets Matroska and stages its media, sidecar, and manifest separately before promotion.
+FFmpeg maps every input stream and the new subtitle. It copies video and audio. The MP4 adapter
+converts the new subtitle to `mov_text`; the Matroska adapter preserves ASS and SSA or converts
+WebVTT to SRT. Before promotion, LingoMux checks:
 
 - every original stream by its position within the same media kind, plus its codec and dispositions
 - the new subtitle language and title
@@ -82,7 +94,9 @@ FFmpeg and ffprobe run through argument arrays with `shell=False`. Their stderr 
 
 ### Subtitle text
 
-SRT is read as UTF-8 with an optional byte-order mark. The parser rejects invalid timestamps, duplicate cue IDs, empty cue text, and non-positive time intervals. Preview rendering is outside the current CLI and must escape subtitle markup when added.
+SRT is read as UTF-8 with an optional byte-order mark. ASS, SSA, and WebVTT inputs are converted through FFmpeg into the canonical timed document for linting and comparison. The parser rejects invalid timestamps, duplicate cue IDs, empty cue text, and non-positive time intervals.
+
+ASS output writes one validated style with font family, script-relative size, colors, emphasis flags, outline, shadow, numpad alignment, margins, and script resolution. Event text escapes ASS control syntax and retains logical Unicode order. These fields are playback preferences, not a guarantee that a player will display the chosen font.
 
 ### Translation providers
 
@@ -94,4 +108,4 @@ Input media and subtitle paths cannot be output paths. Existing outputs require 
 
 ## Planned boundaries
 
-Speech recognition, forced alignment, subtitle search, OCR, and a review interface will remain adapters around the same timed document. Each provider must report its model version and license in job manifests.
+Forced alignment, subtitle search, OCR, and a review interface will remain adapters around the same timed document. The Whisper stage still needs manifest integration and measured transcription fixtures before it joins `run`. Each model provider must report its version and license in job manifests.
