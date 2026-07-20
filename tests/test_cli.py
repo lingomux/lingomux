@@ -2,15 +2,17 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import cast
 
 from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
 from lingomux.cli import app
 from lingomux.doctor import ToolStatus
+from lingomux.media import BurnResult, BurnVerification
 from lingomux.media.models import MediaReport
 from lingomux.planning import PipelinePlan
-from lingomux.subtitles import SubtitleSubtype
+from lingomux.subtitles import AssStyle, SubtitleSubtype
 from lingomux.transcription import WhisperTranscriptionReport
 
 runner = CliRunner()
@@ -488,6 +490,94 @@ def test_style_json_reports_effective_settings(tmp_path: Path) -> None:
     payload = json.loads(result.stdout)
     assert payload["style"]["font_size"] == 60
     assert payload["output"] == str(output.resolve())
+
+
+def test_burn_runs_as_one_line_with_short_style_options(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    subtitle = tmp_path / "film.fa.srt"
+    output = tmp_path / "film.fa.mp4"
+    media.write_bytes(b"media")
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nسلام دنیا.\n",
+        encoding="utf-8",
+    )
+    received: dict[str, object] = {}
+
+    def fake_burn(_media: Path, _subtitle: Path, **options: object) -> BurnResult:
+        received.update(options)
+        style = cast(AssStyle, options["style"])
+        return BurnResult(
+            output=str(output.resolve()),
+            language="fa",
+            video_stream_index=0,
+            video_encoder="libx264",
+            audio_encoder="aac",
+            preset="veryfast",
+            crf=23,
+            pixel_format="yuv420p",
+            quick=True,
+            cue_count=1,
+            warning_count=0,
+            style=style,
+            verification=BurnVerification(
+                video_codec="h264",
+                video_stream_count=1,
+                audio_stream_count=1,
+                chapter_count=0,
+                duration_difference_seconds=0.01,
+                decoded_seconds=2,
+            ),
+        )
+
+    monkeypatch.setattr("lingomux.cli.burn_subtitle", fake_burn)
+
+    result = runner.invoke(
+        app,
+        [
+            "burn",
+            str(media),
+            str(subtitle),
+            "-o",
+            str(output),
+            "-l",
+            "fa",
+            "-f",
+            "Vazirmatn",
+            "-s",
+            "58",
+            "-a",
+            "8",
+            "-m",
+            "70",
+            "-q",
+            "--opaque-box",
+            "--json",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    style = cast(AssStyle, received["style"])
+    assert payload["video_encoder"] == "libx264"
+    assert payload["verification"]["video_codec"] == "h264"
+    assert received["quick"] is True
+    assert style.font_name == "Vazirmatn"
+    assert style.font_size == 58
+    assert style.alignment == 8
+    assert style.margin_vertical == 70
+    assert style.opaque_box
+
+
+def test_burn_help_shows_the_short_command_options() -> None:
+    result = runner.invoke(app, ["burn", "--help"])
+
+    assert result.exit_code == 0
+    assert "-q" in result.stdout
+    assert "--font-size" in result.stdout
+    assert "--video-encoder" in result.stdout
 
 
 def test_module_cli_writes_a_unicode_output_path(tmp_path: Path) -> None:

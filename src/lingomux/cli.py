@@ -13,6 +13,7 @@ from lingomux.doctor import collect_tool_status
 from lingomux.errors import LingoMuxError
 from lingomux.media import (
     MediaReport,
+    burn_subtitle,
     extract_subtitle,
     mux_subtitle,
     probe_media,
@@ -334,6 +335,175 @@ def style_subtitle(
     typer.echo(f"font        {style.font_name} {style.font_size:g}")
     typer.echo(f"alignment   {style.alignment}")
     typer.echo("player note soft-subtitle styles can be overridden by playback settings")
+
+
+@app.command("burn")
+def burn_subtitle_track(
+    media: InputFile,
+    subtitle: InputFile,
+    output: OutputFile,
+    language: Annotated[
+        str,
+        typer.Option("--language", "-l", help="BCP 47 language tag for the subtitle."),
+    ] = "und",
+    video_track: Annotated[
+        int | None,
+        typer.Option("--video-track", "-t", min=0, help="Absolute video stream index."),
+    ] = None,
+    font_name: Annotated[
+        str,
+        typer.Option("--font-name", "-f", help="Subtitle font family."),
+    ] = "Arial",
+    font_size: Annotated[
+        float,
+        typer.Option("--font-size", "-s", min=8, max=200, help="ASS font size."),
+    ] = 48.0,
+    primary_color: Annotated[
+        str,
+        typer.Option(help="Text color as #RRGGBB or #RRGGBBAA."),
+    ] = "#FFFFFF",
+    outline_color: Annotated[
+        str,
+        typer.Option(help="Outline color as #RRGGBB or #RRGGBBAA."),
+    ] = "#000000",
+    background_color: Annotated[
+        str,
+        typer.Option(help="Shadow or box color as #RRGGBB or #RRGGBBAA."),
+    ] = "#00000080",
+    bold: Annotated[bool, typer.Option(help="Use bold text.")] = False,
+    italic: Annotated[bool, typer.Option(help="Use italic text.")] = False,
+    underline: Annotated[bool, typer.Option(help="Use underlined text.")] = False,
+    strikeout: Annotated[bool, typer.Option(help="Use struck-out text.")] = False,
+    scale_x: Annotated[float, typer.Option(min=10, max=500)] = 100,
+    scale_y: Annotated[float, typer.Option(min=10, max=500)] = 100,
+    spacing: Annotated[float, typer.Option(min=-50, max=50)] = 0,
+    angle: Annotated[float, typer.Option(min=-360, max=360)] = 0,
+    opaque_box: Annotated[
+        bool,
+        typer.Option(help="Draw a background box using the background color."),
+    ] = False,
+    outline: Annotated[float, typer.Option(min=0, max=10)] = 2.0,
+    shadow: Annotated[float, typer.Option(min=0, max=10)] = 0.0,
+    alignment: Annotated[
+        int,
+        typer.Option("--alignment", "-a", min=1, max=9, help="ASS numpad alignment."),
+    ] = 2,
+    margin_left: Annotated[int, typer.Option(min=0, max=2_000)] = 80,
+    margin_right: Annotated[int, typer.Option(min=0, max=2_000)] = 80,
+    margin_vertical: Annotated[
+        int,
+        typer.Option("--margin-vertical", "-m", min=0, max=2_000),
+    ] = 60,
+    resolution_width: Annotated[int, typer.Option(min=16, max=16_384)] = 1_920,
+    resolution_height: Annotated[int, typer.Option(min=16, max=16_384)] = 1_080,
+    wrap_style: Annotated[int, typer.Option(min=0, max=3)] = 0,
+    fonts_directory: Annotated[
+        Path | None,
+        typer.Option(
+            "--fonts-dir",
+            exists=True,
+            file_okay=False,
+            dir_okay=True,
+            readable=True,
+            resolve_path=True,
+            help="Directory containing fonts for libass.",
+        ),
+    ] = None,
+    video_encoder: Annotated[
+        str,
+        typer.Option(help="Video encoder: libx264 or libx265."),
+    ] = "libx264",
+    audio_encoder: Annotated[
+        str,
+        typer.Option(help="Audio encoder: auto, copy, or aac."),
+    ] = "auto",
+    audio_bit_rate: Annotated[str, typer.Option(help="AAC bit rate such as 192k.")] = "192k",
+    preset: Annotated[str | None, typer.Option(help="x264 or x265 speed preset.")] = None,
+    crf: Annotated[
+        int | None,
+        typer.Option(min=0, max=51, help="Video quality, where lower values retain more detail."),
+    ] = None,
+    pixel_format: Annotated[
+        str,
+        typer.Option(help="Pixel format: yuv420p, yuv420p10le, or auto."),
+    ] = "yuv420p",
+    threads: Annotated[int, typer.Option(min=0, help="Video encoder threads, zero is auto.")] = 0,
+    quick: Annotated[
+        bool,
+        typer.Option("--quick", "-q", help="Default to the veryfast preset and CRF 23."),
+    ] = False,
+    verify_seconds: Annotated[
+        float,
+        typer.Option(min=0, help="Decode this many output seconds after encoding."),
+    ] = 2.0,
+    timeout: Annotated[
+        float,
+        typer.Option(min=1, help="Maximum encoding runtime in seconds."),
+    ] = 21_600.0,
+    overwrite: Annotated[bool, typer.Option(help="Replace an existing output file.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Burn a subtitle into video with one command."""
+    try:
+        style = AssStyle(
+            font_name=font_name,
+            font_size=font_size,
+            primary_color=primary_color,
+            outline_color=outline_color,
+            background_color=background_color,
+            bold=bold,
+            italic=italic,
+            underline=underline,
+            strikeout=strikeout,
+            scale_x=scale_x,
+            scale_y=scale_y,
+            spacing=spacing,
+            angle=angle,
+            opaque_box=opaque_box,
+            outline=outline,
+            shadow=shadow,
+            alignment=alignment,
+            margin_left=margin_left,
+            margin_right=margin_right,
+            margin_vertical=margin_vertical,
+            play_resolution_x=resolution_width,
+            play_resolution_y=resolution_height,
+            wrap_style=wrap_style,
+        )
+        result = burn_subtitle(
+            media,
+            subtitle,
+            output=output,
+            language=language,
+            video_stream_index=video_track,
+            style=style,
+            fonts_directory=fonts_directory,
+            video_encoder=video_encoder,
+            audio_encoder=audio_encoder,
+            audio_bit_rate=audio_bit_rate,
+            preset=preset,
+            crf=crf,
+            pixel_format=pixel_format,
+            threads=threads,
+            quick=quick,
+            verify_seconds=verify_seconds,
+            timeout_seconds=timeout,
+            overwrite=overwrite,
+        )
+    except (LingoMuxError, ValueError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(result.model_dump_json(indent=2))
+        return
+    typer.echo(f"wrote      {result.output}")
+    typer.echo(f"video      stream {result.video_stream_index}, {result.video_encoder}")
+    typer.echo(f"quality    {result.preset}, CRF {result.crf}")
+    typer.echo(f"audio      {result.audio_encoder}")
+    typer.echo(f"subtitle   {result.cue_count} cues, {result.language}")
+    typer.echo(f"style      {result.style.font_name} {result.style.font_size:g}")
+    typer.echo(f"verified   {result.verification.decoded_seconds:g} decoded seconds")
 
 
 @app.command("mux")
