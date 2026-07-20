@@ -28,6 +28,7 @@ from lingomux.subtitles import (
     SubtitleSubtype,
     lint_document,
     read_srt,
+    read_subtitle,
     write_ass,
     write_srt,
 )
@@ -284,9 +285,9 @@ def style_subtitle(
     overwrite: Annotated[bool, typer.Option(help="Replace an existing ASS file.")] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
 ) -> None:
-    """Convert SRT to styled ASS with validated playback preferences."""
+    """Convert SRT, ASS, SSA, or WebVTT to styled ASS."""
     try:
-        document = read_srt(subtitle, language=language)
+        document = read_subtitle(subtitle, language=language)
         style = AssStyle(
             font_name=font_name,
             font_size=font_size,

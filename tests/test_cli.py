@@ -13,7 +13,7 @@ from lingomux.errors import InvalidInputError
 from lingomux.media import BurnResult, BurnVerification
 from lingomux.media.models import MediaReport
 from lingomux.planning import PipelinePlan
-from lingomux.subtitles import AssStyle, SubtitleSubtype
+from lingomux.subtitles import AssStyle, SubtitleCue, SubtitleSubtype, TimedDocument
 from lingomux.transcription import WhisperTranscriptionReport
 
 runner = CliRunner()
@@ -491,6 +491,33 @@ def test_style_json_reports_effective_settings(tmp_path: Path) -> None:
     payload = json.loads(result.stdout)
     assert payload["style"]["font_size"] == 60
     assert payload["output"] == str(output.resolve())
+
+
+def test_style_accepts_a_webvtt_input(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    subtitle = tmp_path / "source.vtt"
+    output = tmp_path / "styled.ass"
+    subtitle.write_text("WEBVTT\n", encoding="utf-8")
+
+    def fake_read(path: Path, *, language: str) -> TimedDocument:
+        assert path == subtitle.resolve()
+        return TimedDocument(
+            language=language,
+            cues=[SubtitleCue(id="1", start_us=0, end_us=1_000_000, text="Converted")],
+        )
+
+    monkeypatch.setattr("lingomux.cli.read_subtitle", fake_read)
+
+    result = runner.invoke(
+        app,
+        ["style", str(subtitle), "-o", str(output), "-l", "en"],
+    )
+
+    assert result.exit_code == 0
+    assert output.is_file()
+    assert "Dialogue: 0,0:00:00.00,0:00:01.00" in output.read_text(encoding="utf-8-sig")
 
 
 def test_burn_runs_as_one_line_with_short_style_options(
