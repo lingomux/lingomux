@@ -17,6 +17,7 @@ from lingomux.media import (
     probe_media,
     verify_muxed_media,
 )
+from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
 from lingomux.subtitles import Severity, lint_document, read_srt, write_srt
 from lingomux.translation import (
@@ -473,3 +474,135 @@ def sync_subtitle_to_reference(
         typer.echo(f"offset      {report.offset_us / 1_000:.0f} ms")
         typer.echo(f"anchors     {report.anchor_count} ({report.coverage:.1%} coverage)")
         typer.echo(f"p95 error   {report.p95_residual_us / 1_000:.0f} ms")
+
+
+@app.command("run")
+def run_pipeline(
+    media: InputFile,
+    output: OutputFile,
+    source_language: Annotated[
+        str,
+        typer.Option("--from", help="BCP 47 source subtitle language."),
+    ],
+    target_language: Annotated[
+        str,
+        typer.Option("--to", help="BCP 47 target subtitle language."),
+    ],
+    title: Annotated[str, typer.Option(help="Player-visible name for the new track.")],
+    model: Annotated[str, typer.Option(help="Installed Ollama model name.")],
+    allow_network: Annotated[
+        bool,
+        typer.Option(help="Permit the request to the configured Ollama endpoint."),
+    ] = False,
+    subtitle_output: Annotated[
+        Path | None,
+        typer.Option(
+            "--subtitle-output",
+            file_okay=True,
+            dir_okay=False,
+            resolve_path=True,
+            help="Translated SRT path. Defaults next to the MKV output.",
+        ),
+    ] = None,
+    manifest_output: Annotated[
+        Path | None,
+        typer.Option(
+            "--manifest-output",
+            file_okay=True,
+            dir_okay=False,
+            resolve_path=True,
+            help="Job manifest path. Defaults next to the MKV output.",
+        ),
+    ] = None,
+    base_url: Annotated[str, typer.Option(help="Ollama server URL.")] = "http://127.0.0.1:11434",
+    glossary_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--glossary",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            readable=True,
+            resolve_path=True,
+            help="JSON object containing preferred translations.",
+        ),
+    ] = None,
+    register: Annotated[
+        str, typer.Option(help="Requested dialogue register.")
+    ] = "natural dialogue",
+    batch_size: Annotated[
+        int,
+        typer.Option(min=1, max=100, help="Maximum cues sent in one request."),
+    ] = 16,
+    context_cues: Annotated[
+        int,
+        typer.Option(min=0, max=20, help="Neighboring cues supplied as context."),
+    ] = 3,
+    timeout: Annotated[
+        float,
+        typer.Option(min=1, help="Provider request timeout in seconds."),
+    ] = 120.0,
+    hash_media: Annotated[
+        bool,
+        typer.Option(help="Compare packet hashes for original video and audio streams."),
+    ] = True,
+    hash_artifacts: Annotated[
+        bool,
+        typer.Option(help="Record SHA-256 file hashes in the job manifest."),
+    ] = True,
+    decode_seconds: Annotated[
+        float,
+        typer.Option(min=0, help="Decode this many seconds of the finished media."),
+    ] = 5.0,
+    overwrite: Annotated[bool, typer.Option(help="Replace existing output artifacts.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Run the embedded text subtitle pipeline and record a job manifest."""
+    if not allow_network:
+        typer.echo("error: the run command requires --allow-network", err=True)
+        raise typer.Exit(code=1)
+    subtitle_target = subtitle_output or output.with_suffix(".srt")
+    manifest_target = manifest_output or output.with_suffix(".lingomux.json")
+    try:
+        glossary = read_glossary(glossary_file) if glossary_file else {}
+        provider = OllamaProvider(
+            model=model,
+            base_url=base_url,
+            timeout_seconds=timeout,
+        )
+        result = run_embedded_subtitle_pipeline(
+            media,
+            output=output,
+            subtitle_output=subtitle_target,
+            manifest_output=manifest_target,
+            source_language=source_language,
+            target_language=target_language,
+            title=title,
+            provider=provider,
+            model_name=model,
+            settings=TranslationSettings(
+                source_language=source_language,
+                target_language=target_language,
+                dialogue_register=register,
+                glossary=glossary,
+                max_batch_cues=batch_size,
+                context_cues=context_cues,
+            ),
+            overwrite=overwrite,
+            hash_media_streams=hash_media,
+            hash_artifacts=hash_artifacts,
+            decode_seconds=decode_seconds,
+        )
+    except (LingoMuxError, ValueError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(result.model_dump_json(indent=2))
+        return
+    typer.echo(f"media       {result.media_output}")
+    typer.echo(f"subtitle    {result.subtitle_output}")
+    typer.echo(f"manifest    {result.manifest_output}")
+    typer.echo(f"lint        {result.lint.warning_count} warnings")
+    typer.echo(f"hashes      {result.verification.media_hashes_checked} media streams")
+    typer.echo("result      passed")

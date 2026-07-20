@@ -7,8 +7,26 @@ from pathlib import Path
 import pytest
 
 from lingomux.media import extract_subtitle, mux_subtitle, probe_media, verify_muxed_media
+from lingomux.pipeline import run_embedded_subtitle_pipeline
+from lingomux.translation import (
+    TranslationBatch,
+    TranslationResult,
+    TranslationSettings,
+    TranslationText,
+)
 
 pytestmark = pytest.mark.integration
+
+
+class PersianProvider:
+    name = "test-provider"
+
+    def translate(self, batch: TranslationBatch) -> TranslationResult:
+        return TranslationResult(
+            translations=[
+                TranslationText(cue_id=cue.cue_id, text="ترجمه آزمایشی.") for cue in batch.cues
+            ]
+        )
 
 
 @pytest.fixture()
@@ -102,3 +120,36 @@ def test_inspect_extract_mux_and_verify(sample_media: Path, tmp_path: Path) -> N
     assert verification.passed
     assert verification.media_hashes_checked == 2
     assert verification.subtitle_stream_index == 3
+
+
+def test_run_embedded_pipeline_writes_manifest(sample_media: Path, tmp_path: Path) -> None:
+    media_output = tmp_path / "result.fa.mkv"
+    subtitle_output = tmp_path / "result.fa.srt"
+    manifest_output = tmp_path / "result.fa.lingomux.json"
+
+    result = run_embedded_subtitle_pipeline(
+        sample_media,
+        output=media_output,
+        subtitle_output=subtitle_output,
+        manifest_output=manifest_output,
+        source_language="en",
+        target_language="fa",
+        title="Persian",
+        provider=PersianProvider(),
+        model_name="fixture-model",
+        settings=TranslationSettings(
+            source_language="en",
+            target_language="fa",
+            glossary={"Test": "آزمایش"},
+        ),
+        decode_seconds=1,
+    )
+
+    assert result.verification.passed
+    assert media_output.is_file()
+    assert subtitle_output.is_file()
+    manifest_text = manifest_output.read_text(encoding="utf-8")
+    assert '"status": "complete"' in manifest_text
+    assert '"sha256":' in manifest_text
+    assert "fixture-model" in manifest_text
+    assert "Test" not in manifest_text

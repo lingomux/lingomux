@@ -1,0 +1,160 @@
+from __future__ import annotations
+
+import os
+import tempfile
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict
+
+from lingomux.doctor import collect_tool_status
+from lingomux.errors import InvalidInputError
+from lingomux.manifest import (
+    PipelineManifest,
+    artifact_record,
+    glossary_sha256,
+    new_manifest_timestamp,
+    write_manifest,
+)
+from lingomux.media import extract_subtitle, mux_subtitle, verify_muxed_media
+from lingomux.media.verify import VerificationReport
+from lingomux.paths import prepare_output, temporary_sibling
+from lingomux.planning import PipelinePlan, plan_pipeline
+from lingomux.subtitles import LintReport, lint_document, read_srt, write_srt
+from lingomux.translation import TranslationProvider, TranslationSettings, translate_document
+
+
+class PipelineResult(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    media_output: str
+    subtitle_output: str
+    manifest_output: str
+    plan: PipelinePlan
+    lint: LintReport
+    verification: VerificationReport
+
+
+def run_embedded_subtitle_pipeline(
+    media: Path,
+    *,
+    output: Path,
+    subtitle_output: Path,
+    manifest_output: Path,
+    source_language: str,
+    target_language: str,
+    title: str,
+    provider: TranslationProvider,
+    model_name: str,
+    settings: TranslationSettings,
+    overwrite: bool = False,
+    hash_media_streams: bool = True,
+    hash_artifacts: bool = True,
+    decode_seconds: float = 5.0,
+) -> PipelineResult:
+    source = media.resolve()
+    plan = plan_pipeline(
+        source,
+        target_language=target_language,
+        source_language=source_language,
+    )
+    if plan.already_present:
+        raise InvalidInputError(
+            f"A {plan.target_language} subtitle stream already exists at index "
+            f"{plan.source_stream_index}"
+        )
+    if plan.source_kind != "embedded-text" or plan.source_stream_index is None:
+        raise InvalidInputError(
+            "The current run command requires an embedded text subtitle in the source language"
+        )
+
+    media_target = prepare_output(output, inputs=(source,), overwrite=overwrite, suffix=".mkv")
+    subtitle_target = prepare_output(
+        subtitle_output,
+        inputs=(source,),
+        overwrite=overwrite,
+        suffix=".srt",
+    )
+    manifest_target = prepare_output(
+        manifest_output,
+        inputs=(source,),
+        overwrite=overwrite,
+        suffix=".json",
+    )
+    media_temporary = temporary_sibling(media_target)
+    verification: VerificationReport
+    lint_report: LintReport
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="lingomux-") as work_directory:
+            work = Path(work_directory)
+            extracted = extract_subtitle(
+                source,
+                stream_index=plan.source_stream_index,
+                output=work / "source.srt",
+            )
+            source_document = read_srt(extracted, language=source_language)
+            translated = translate_document(source_document, provider, settings)
+            lint_report = lint_document(translated)
+            if lint_report.error_count:
+                raise InvalidInputError(
+                    f"Translated subtitle has {lint_report.error_count} blocking lint errors"
+                )
+            translated_temporary = write_srt(translated, work / "translated.srt")
+            mux_subtitle(
+                source,
+                translated_temporary,
+                output=media_temporary,
+                language=target_language,
+                title=title,
+            )
+            verification = verify_muxed_media(
+                source,
+                media_temporary,
+                language=target_language,
+                title=title,
+                expected_subtitle=translated_temporary,
+                hash_media=hash_media_streams,
+                decode_seconds=decode_seconds,
+            )
+            if not verification.passed:
+                detail = "; ".join(issue.message for issue in verification.issues)
+                raise InvalidInputError(f"Pipeline verification failed: {detail}")
+            write_srt(translated, subtitle_target, overwrite=overwrite)
+            os.replace(media_temporary, media_target)
+
+        manifest = PipelineManifest(
+            created_at=new_manifest_timestamp(),
+            operation="embedded-subtitle-pipeline",
+            status="complete",
+            source_kind=plan.source_kind,
+            source_stream_index=plan.source_stream_index,
+            source_language=settings.source_language,
+            target_language=settings.target_language,
+            provider=provider.name,
+            model=model_name,
+            dialogue_register=settings.dialogue_register,
+            glossary_sha256=glossary_sha256(settings.glossary),
+            lint_error_count=lint_report.error_count,
+            lint_warning_count=lint_report.warning_count,
+            inputs=[artifact_record(source, role="media", include_hash=hash_artifacts)],
+            outputs=[
+                artifact_record(media_target, role="media", include_hash=hash_artifacts),
+                artifact_record(subtitle_target, role="subtitle", include_hash=hash_artifacts),
+            ],
+            tools=collect_tool_status(),
+            verification=verification,
+            steps=["inspect", "extract", "translate", "lint", "mux", "verify"],
+        )
+        manifest_path = write_manifest(manifest, manifest_target, overwrite=overwrite)
+    finally:
+        if media_temporary.exists():
+            media_temporary.unlink()
+
+    return PipelineResult(
+        media_output=str(media_target),
+        subtitle_output=str(subtitle_target),
+        manifest_output=str(manifest_path),
+        plan=plan,
+        lint=lint_report,
+        verification=verification,
+    )
