@@ -171,9 +171,8 @@ def lint_subtitle(
         typer.echo(json.dumps(payload, indent=2, ensure_ascii=False))
     else:
         for issue in report.issues:
-            typer.echo(
-                f"{issue.severity.value:<7} {issue.code:<20} cue {issue.cue_id}: {issue.message}"
-            )
+            cue = f" cue {issue.cue_id}" if issue.cue_id is not None else ""
+            typer.echo(f"{issue.severity.value:<7} {issue.code:<20}{cue}: {issue.message}")
         typer.echo(
             f"{report.cue_count} cues, {report.error_count} errors, {report.warning_count} warnings"
         )

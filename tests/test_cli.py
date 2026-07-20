@@ -58,6 +58,7 @@ def test_lint_rejects_an_empty_subtitle(tmp_path: Path) -> None:
 
     assert result.exit_code == 2
     assert "empty-document" in result.stdout
+    assert "cue None" not in result.stdout
 
 
 def test_translate_rejects_an_empty_subtitle_without_writing(tmp_path: Path) -> None:
