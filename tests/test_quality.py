@@ -1,4 +1,73 @@
+import math
+
+import pytest
+from pydantic import ValidationError
+
 from lingomux.subtitles import LintProfile, SubtitleCue, TimedDocument, lint_document
+
+THRESHOLD_FIELDS = (
+    "max_characters_per_second",
+    "max_graphemes_per_line",
+    "max_lines",
+    "min_duration_us",
+    "max_duration_us",
+    "min_gap_us",
+)
+
+
+def test_lint_profile_keeps_default_thresholds() -> None:
+    profile = LintProfile()
+
+    assert profile.max_characters_per_second == 20.0
+    assert profile.max_graphemes_per_line == 42
+    assert profile.max_lines == 2
+    assert profile.min_duration_us == 500_000
+    assert profile.max_duration_us == 10_000_000
+    assert profile.min_gap_us == 80_000
+
+
+@pytest.mark.parametrize("field", THRESHOLD_FIELDS)
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+def test_lint_profile_rejects_nonfinite_thresholds(field: str, value: float) -> None:
+    with pytest.raises(ValidationError):
+        LintProfile.model_validate({field: value})
+
+
+@pytest.mark.parametrize("field", THRESHOLD_FIELDS)
+def test_lint_profile_rejects_zero_thresholds(field: str) -> None:
+    with pytest.raises(ValidationError):
+        LintProfile(**{field: 0})
+
+
+@pytest.mark.parametrize("field", THRESHOLD_FIELDS)
+def test_lint_profile_rejects_negative_thresholds(field: str) -> None:
+    with pytest.raises(ValidationError):
+        LintProfile(**{field: -1})
+
+
+def test_lint_profile_rejects_reversed_duration_range() -> None:
+    with pytest.raises(ValidationError, match="minimum cue duration cannot exceed maximum"):
+        LintProfile(min_duration_us=2_000_000, max_duration_us=1_000_000)
+
+
+def test_lint_profile_accepts_custom_thresholds() -> None:
+    profile = LintProfile(
+        max_characters_per_second=15.5,
+        max_graphemes_per_line=36,
+        max_lines=3,
+        min_duration_us=400_000,
+        max_duration_us=8_000_000,
+        min_gap_us=100_000,
+    )
+
+    assert profile.model_dump() == {
+        "max_characters_per_second": 15.5,
+        "max_graphemes_per_line": 36,
+        "max_lines": 3,
+        "min_duration_us": 400_000,
+        "max_duration_us": 8_000_000,
+        "min_gap_us": 100_000,
+    }
 
 
 def test_empty_subtitle_is_a_blocking_error() -> None:

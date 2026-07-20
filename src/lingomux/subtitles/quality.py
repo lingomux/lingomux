@@ -4,7 +4,7 @@ import re
 from enum import StrEnum
 
 import regex
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from lingomux.subtitles.models import SubtitleCue, TimedDocument
 from lingomux.subtitles.persian import persian_text_issues
@@ -32,12 +32,18 @@ class SubtitleIssue(BaseModel):
 class LintProfile(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    max_characters_per_second: float = 20.0
-    max_graphemes_per_line: int = 42
-    max_lines: int = 2
-    min_duration_us: int = 500_000
-    max_duration_us: int = 10_000_000
-    min_gap_us: int = 80_000
+    max_characters_per_second: float = Field(default=20.0, gt=0, allow_inf_nan=False)
+    max_graphemes_per_line: int = Field(default=42, gt=0)
+    max_lines: int = Field(default=2, gt=0)
+    min_duration_us: int = Field(default=500_000, gt=0)
+    max_duration_us: int = Field(default=10_000_000, gt=0)
+    min_gap_us: int = Field(default=80_000, gt=0)
+
+    @model_validator(mode="after")
+    def validate_duration_range(self) -> LintProfile:
+        if self.min_duration_us > self.max_duration_us:
+            raise ValueError("minimum cue duration cannot exceed maximum cue duration")
+        return self
 
 
 class LintReport(BaseModel):
