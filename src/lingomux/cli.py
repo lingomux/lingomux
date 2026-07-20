@@ -1,0 +1,475 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from lingomux import __version__
+from lingomux.alignment import align_to_reference
+from lingomux.doctor import collect_tool_status
+from lingomux.errors import LingoMuxError
+from lingomux.media import (
+    MediaReport,
+    extract_subtitle,
+    mux_subtitle,
+    probe_media,
+    verify_muxed_media,
+)
+from lingomux.planning import plan_pipeline
+from lingomux.subtitles import Severity, lint_document, read_srt, write_srt
+from lingomux.translation import (
+    OllamaProvider,
+    TranslationSettings,
+    read_glossary,
+    translate_document,
+)
+
+app = typer.Typer(
+    add_completion=False,
+    help="Build and verify selectable translated subtitle tracks.",
+    no_args_is_help=True,
+    pretty_exceptions_enable=False,
+)
+
+InputFile = Annotated[
+    Path,
+    typer.Argument(exists=True, file_okay=True, dir_okay=False, readable=True, resolve_path=True),
+]
+OutputFile = Annotated[
+    Path,
+    typer.Option("--output", "-o", file_okay=True, dir_okay=False, resolve_path=True),
+]
+
+
+def version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"lingomux {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def main(
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version",
+            callback=version_callback,
+            is_eager=True,
+            help="Show the version.",
+        ),
+    ] = False,
+) -> None:
+    """Inspect media and add checked subtitle tracks."""
+
+
+@app.command()
+def doctor(
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Check the external tools used by LingoMux."""
+    try:
+        statuses = collect_tool_status()
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(json.dumps([item.model_dump(mode="json") for item in statuses], indent=2))
+    else:
+        for item in statuses:
+            requirement = "required" if item.required else "optional"
+            state = item.version if item.available else "not found"
+            typer.echo(f"{item.name:<10} {requirement:<8} {state}")
+
+    if any(item.required and not item.available for item in statuses):
+        raise typer.Exit(code=1)
+
+
+@app.command("inspect")
+def inspect_media(
+    media: InputFile,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """List the streams and chapters in a media file."""
+    try:
+        report = probe_media(media)
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(report.model_dump_json(indent=2))
+        return
+    _write_media_report(report)
+
+
+def _write_media_report(report: MediaReport) -> None:
+    typer.echo(f"file       {report.path}")
+    typer.echo(f"format     {report.format_long_name or report.format_name}")
+    duration = f"{report.duration_seconds:.3f} seconds" if report.duration_seconds else "unknown"
+    typer.echo(f"duration   {duration}")
+    typer.echo(f"streams    {len(report.streams)}")
+    typer.echo()
+    typer.echo("index  type        codec         language  flags     title")
+    for stream in report.streams:
+        flags = ",".join(
+            name
+            for name, enabled in (("default", stream.is_default), ("forced", stream.is_forced))
+            if enabled
+        )
+        typer.echo(
+            f"{stream.index:<6} {stream.kind:<11} {stream.codec:<13} "
+            f"{stream.language:<9} {flags or '-':<9} {stream.title or '-'}"
+        )
+    if report.chapters:
+        typer.echo()
+        typer.echo(f"chapters   {len(report.chapters)}")
+
+
+@app.command("lint")
+def lint_subtitle(
+    subtitle: InputFile,
+    language: Annotated[
+        str,
+        typer.Option("--language", "-l", help="BCP 47 language tag for the subtitle."),
+    ] = "und",
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+    strict: Annotated[bool, typer.Option(help="Treat warnings as a failing result.")] = False,
+) -> None:
+    """Check an SRT file for timing, layout, and language problems."""
+    try:
+        document = read_srt(subtitle, language=language)
+        report = lint_document(document)
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        payload = report.model_dump(mode="json")
+        payload["error_count"] = report.error_count
+        payload["warning_count"] = report.warning_count
+        typer.echo(json.dumps(payload, indent=2, ensure_ascii=False))
+    else:
+        for issue in report.issues:
+            typer.echo(
+                f"{issue.severity.value:<7} {issue.code:<20} cue {issue.cue_id}: {issue.message}"
+            )
+        typer.echo(
+            f"{report.cue_count} cues, {report.error_count} errors, {report.warning_count} warnings"
+        )
+
+    has_warnings = any(issue.severity is Severity.WARNING for issue in report.issues)
+    if report.error_count or (strict and has_warnings):
+        raise typer.Exit(code=2)
+
+
+@app.command("extract")
+def extract_subtitle_track(
+    media: InputFile,
+    track: Annotated[int, typer.Option("--track", "-t", min=0, help="Absolute stream index.")],
+    output: OutputFile,
+    overwrite: Annotated[bool, typer.Option(help="Replace an existing output file.")] = False,
+) -> None:
+    """Extract an embedded text subtitle as UTF-8 SRT."""
+    try:
+        result = extract_subtitle(
+            media,
+            stream_index=track,
+            output=output,
+            overwrite=overwrite,
+        )
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    typer.echo(result)
+
+
+@app.command("mux")
+def mux_subtitle_track(
+    media: InputFile,
+    subtitle: InputFile,
+    output: OutputFile,
+    language: Annotated[
+        str,
+        typer.Option("--language", "-l", help="BCP 47 tag for the new track."),
+    ],
+    title: Annotated[str, typer.Option(help="Player-visible name for the new track.")],
+    default_track: Annotated[
+        bool,
+        typer.Option("--default", help="Mark the new track as default."),
+    ] = False,
+    forced: Annotated[bool, typer.Option(help="Mark the new track as forced.")] = False,
+    overwrite: Annotated[bool, typer.Option(help="Replace an existing output file.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Add an SRT track to a new Matroska file with stream copy."""
+    try:
+        result = mux_subtitle(
+            media,
+            subtitle,
+            output=output,
+            language=language,
+            title=title,
+            default=default_track,
+            forced=forced,
+            overwrite=overwrite,
+        )
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    if as_json:
+        typer.echo(result.model_dump_json(indent=2))
+    else:
+        typer.echo(f"wrote      {result.output}")
+        typer.echo(f"language   {result.language}")
+        typer.echo(f"track      {result.title}")
+        typer.echo("verified   stream inventory and subtitle metadata")
+
+
+@app.command("verify")
+def verify_media(
+    source: InputFile,
+    output: InputFile,
+    language: Annotated[
+        str,
+        typer.Option("--language", "-l", help="Expected BCP 47 subtitle language."),
+    ],
+    title: Annotated[str, typer.Option(help="Expected subtitle track name.")],
+    expected_subtitle: Annotated[
+        Path | None,
+        typer.Option(
+            "--subtitle",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            readable=True,
+            resolve_path=True,
+            help="Expected SRT content for a round-trip check.",
+        ),
+    ] = None,
+    hash_media: Annotated[
+        bool,
+        typer.Option(help="Compare packet hashes for every original video and audio stream."),
+    ] = False,
+    decode_seconds: Annotated[
+        float,
+        typer.Option(min=0, help="Decode this many seconds of video and audio."),
+    ] = 5.0,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Check stream preservation, track metadata, packet hashes, and decoding."""
+    try:
+        report = verify_muxed_media(
+            source,
+            output,
+            language=language,
+            title=title,
+            expected_subtitle=expected_subtitle,
+            hash_media=hash_media,
+            decode_seconds=decode_seconds,
+        )
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        payload = report.model_dump(mode="json")
+        payload["passed"] = report.passed
+        typer.echo(json.dumps(payload, indent=2))
+    else:
+        typer.echo(f"input streams    {report.input_stream_count}")
+        typer.echo(f"output streams   {report.output_stream_count}")
+        typer.echo(f"subtitle stream  {report.subtitle_stream_index}")
+        typer.echo(f"packet hashes    {report.media_hashes_checked}")
+        typer.echo(f"decoded          {report.decoded_seconds:g} seconds")
+        for issue in report.issues:
+            typer.echo(f"error {issue.code}: {issue.message}")
+        typer.echo("result           passed" if report.passed else "result           failed")
+    if not report.passed:
+        raise typer.Exit(code=2)
+
+
+@app.command("translate")
+def translate_subtitle(
+    subtitle: InputFile,
+    output: OutputFile,
+    source_language: Annotated[
+        str,
+        typer.Option("--from", help="BCP 47 source language tag."),
+    ],
+    target_language: Annotated[
+        str,
+        typer.Option("--to", help="BCP 47 target language tag."),
+    ],
+    model: Annotated[str, typer.Option(help="Installed Ollama model name.")],
+    allow_network: Annotated[
+        bool,
+        typer.Option(help="Permit the request to the configured Ollama endpoint."),
+    ] = False,
+    base_url: Annotated[
+        str,
+        typer.Option(help="Ollama server URL."),
+    ] = "http://127.0.0.1:11434",
+    glossary_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--glossary",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            readable=True,
+            resolve_path=True,
+            help="JSON object containing preferred translations.",
+        ),
+    ] = None,
+    register: Annotated[
+        str,
+        typer.Option(help="Requested dialogue register."),
+    ] = "natural dialogue",
+    batch_size: Annotated[
+        int,
+        typer.Option(min=1, max=100, help="Maximum cues sent in one request."),
+    ] = 16,
+    context_cues: Annotated[
+        int,
+        typer.Option(min=0, max=20, help="Neighboring cues supplied as context."),
+    ] = 3,
+    timeout: Annotated[
+        float,
+        typer.Option(min=1, help="Provider request timeout in seconds."),
+    ] = 120.0,
+    overwrite: Annotated[bool, typer.Option(help="Replace an existing output file.")] = False,
+) -> None:
+    """Translate SRT cues with scene context through a local Ollama model."""
+    if not allow_network:
+        typer.echo("error: translation requires --allow-network", err=True)
+        raise typer.Exit(code=1)
+    try:
+        glossary = read_glossary(glossary_file) if glossary_file else {}
+        document = read_srt(subtitle, language=source_language)
+        provider = OllamaProvider(
+            model=model,
+            base_url=base_url,
+            timeout_seconds=timeout,
+        )
+        translated = translate_document(
+            document,
+            provider,
+            TranslationSettings(
+                source_language=source_language,
+                target_language=target_language,
+                dialogue_register=register,
+                glossary=glossary,
+                max_batch_cues=batch_size,
+                context_cues=context_cues,
+            ),
+        )
+        lint_report = lint_document(translated)
+        if lint_report.error_count:
+            raise LingoMuxError(
+                f"Translated subtitle has {lint_report.error_count} blocking lint errors"
+            )
+        result = write_srt(translated, output, overwrite=overwrite)
+    except (LingoMuxError, ValueError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    typer.echo(result)
+    typer.echo(
+        f"translated {len(translated.cues)} cues with {provider.name}; "
+        f"lint found {lint_report.warning_count} warnings"
+    )
+
+
+@app.command("plan")
+def plan_media_pipeline(
+    media: InputFile,
+    target_language: Annotated[
+        str,
+        typer.Option("--to", help="BCP 47 target language tag."),
+    ],
+    source_language: Annotated[
+        str | None,
+        typer.Option("--from", help="Preferred source subtitle language."),
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Inspect a media file and show the proposed subtitle pipeline."""
+    try:
+        plan = plan_pipeline(
+            media,
+            target_language=target_language,
+            source_language=source_language,
+        )
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(plan.model_dump_json(indent=2))
+        return
+    typer.echo(f"target     {plan.target_language}")
+    typer.echo(f"source     {plan.source_kind}")
+    if plan.source_stream_index is not None:
+        typer.echo(f"stream     {plan.source_stream_index}")
+    typer.echo(f"output     {plan.output or 'no new file'}")
+    typer.echo()
+    for step in plan.steps:
+        network = " network" if step.network else ""
+        typer.echo(f"{step.status:<8} {step.name:<12} {step.detail}{network}")
+    if not plan.ready_to_run:
+        typer.echo()
+        typer.echo("The plan requires a pipeline stage that is not implemented yet.")
+
+
+@app.command("sync")
+def sync_subtitle_to_reference(
+    reference: InputFile,
+    candidate: InputFile,
+    output: OutputFile,
+    language: Annotated[
+        str,
+        typer.Option("--language", "-l", help="BCP 47 language tag for both subtitles."),
+    ] = "und",
+    minimum_anchors: Annotated[
+        int,
+        typer.Option(min=2, help="Minimum matching text cues required."),
+    ] = 3,
+    minimum_coverage: Annotated[
+        float,
+        typer.Option(min=0.0, max=1.0, help="Minimum fraction of cues with text anchors."),
+    ] = 0.1,
+    maximum_residual_ms: Annotated[
+        int,
+        typer.Option(min=0, help="Maximum accepted p95 anchor residual in milliseconds."),
+    ] = 750,
+    overwrite: Annotated[bool, typer.Option(help="Replace an existing output file.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Align an SRT file to a known-timed SRT using matching text cues."""
+    try:
+        reference_document = read_srt(reference, language=language)
+        candidate_document = read_srt(candidate, language=language)
+        aligned, report = align_to_reference(
+            reference_document,
+            candidate_document,
+            minimum_anchors=minimum_anchors,
+            minimum_coverage=minimum_coverage,
+            maximum_p95_residual_us=maximum_residual_ms * 1_000,
+        )
+        result = write_srt(aligned, output, overwrite=overwrite)
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    if as_json:
+        payload = report.model_dump(mode="json")
+        payload["output"] = str(result)
+        typer.echo(json.dumps(payload, indent=2))
+    else:
+        typer.echo(f"wrote       {result}")
+        typer.echo(f"mode        {report.mode}")
+        typer.echo(f"scale       {report.scale:.8f}")
+        typer.echo(f"offset      {report.offset_us / 1_000:.0f} ms")
+        typer.echo(f"anchors     {report.anchor_count} ({report.coverage:.1%} coverage)")
+        typer.echo(f"p95 error   {report.p95_residual_us / 1_000:.0f} ms")

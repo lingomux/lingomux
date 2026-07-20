@@ -1,0 +1,60 @@
+import pytest
+
+from lingomux.alignment import align_to_reference
+from lingomux.errors import InvalidInputError
+from lingomux.subtitles import SubtitleCue, TimedDocument
+
+
+def document(starts: list[int], texts: list[str]) -> TimedDocument:
+    return TimedDocument(
+        language="en",
+        cues=[
+            SubtitleCue(
+                id=str(index + 1),
+                start_us=start,
+                end_us=start + 1_000_000,
+                text=text,
+            )
+            for index, (start, text) in enumerate(zip(starts, texts, strict=True))
+        ],
+    )
+
+
+def test_align_global_offset() -> None:
+    texts = ["First line", "Second line", "Third line", "Fourth line"]
+    reference = document([10_000_000, 20_000_000, 30_000_000, 40_000_000], texts)
+    candidate = document([8_000_000, 18_000_000, 28_000_000, 38_000_000], texts)
+
+    aligned, report = align_to_reference(reference, candidate)
+
+    assert report.mode == "offset"
+    assert report.offset_us == 2_000_000
+    assert [cue.start_us for cue in aligned.cues] == [
+        10_000_000,
+        20_000_000,
+        30_000_000,
+        40_000_000,
+    ]
+
+
+def test_align_timing_scale() -> None:
+    texts = ["First line", "Second line", "Third line", "Fourth line"]
+    candidate_starts = [10_000_000, 20_000_000, 30_000_000, 40_000_000]
+    reference_starts = [10_400_000, 20_800_000, 31_200_000, 41_600_000]
+
+    _, report = align_to_reference(
+        document(reference_starts, texts),
+        document(candidate_starts, texts),
+    )
+
+    assert report.mode == "affine"
+    assert report.scale == pytest.approx(1.04)
+    assert report.p95_residual_us == 0
+
+
+def test_reject_weak_text_match() -> None:
+    reference = document([1_000_000, 2_000_000, 3_000_000], ["One", "Two", "Three"])
+    candidate = document([1_000_000, 2_000_000, 3_000_000], ["A", "B", "C"])
+
+    with pytest.raises(InvalidInputError, match="text anchors"):
+        align_to_reference(reference, candidate)

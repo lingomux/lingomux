@@ -1,0 +1,159 @@
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from lingomux.errors import ProviderResponseError
+from lingomux.languages import normalize_language_tag
+from lingomux.subtitles import SubtitleCue, TimedDocument
+from lingomux.translation.contracts import (
+    TranslationBatch,
+    TranslationProvider,
+    TranslationResult,
+    TranslationText,
+)
+
+
+class TranslationSettings(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    source_language: str
+    target_language: str
+    dialogue_register: str = "natural dialogue"
+    glossary: dict[str, str] = Field(default_factory=dict)
+    max_batch_cues: int = Field(default=16, ge=1, le=100)
+    context_cues: int = Field(default=3, ge=0, le=20)
+    scene_gap_us: int = Field(default=8_000_000, ge=0)
+
+
+def translate_document(
+    document: TimedDocument,
+    provider: TranslationProvider,
+    settings: TranslationSettings,
+) -> TimedDocument:
+    source_language = normalize_language_tag(settings.source_language)
+    target_language = normalize_language_tag(settings.target_language)
+    batches = build_batches(
+        document,
+        source_language=source_language,
+        target_language=target_language,
+        dialogue_register=settings.dialogue_register,
+        glossary=settings.glossary,
+        max_batch_cues=settings.max_batch_cues,
+        context_cues=settings.context_cues,
+        scene_gap_us=settings.scene_gap_us,
+    )
+    translated: dict[str, str] = {}
+    for batch in batches:
+        result = _translate_with_fallback(provider, batch)
+        translated.update({item.cue_id: item.text for item in result.translations})
+
+    missing = [cue.id for cue in document.cues if cue.id not in translated]
+    if missing:
+        raise ProviderResponseError(f"Provider omitted cue IDs: {', '.join(missing)}")
+    return TimedDocument(
+        language=target_language,
+        cues=[
+            SubtitleCue(
+                id=cue.id,
+                start_us=cue.start_us,
+                end_us=cue.end_us,
+                text=translated[cue.id],
+            )
+            for cue in document.cues
+        ],
+    )
+
+
+def build_batches(
+    document: TimedDocument,
+    *,
+    source_language: str,
+    target_language: str,
+    dialogue_register: str,
+    glossary: dict[str, str],
+    max_batch_cues: int,
+    context_cues: int,
+    scene_gap_us: int,
+) -> list[TranslationBatch]:
+    scenes = _split_scenes(document.cues, scene_gap_us)
+    batches: list[TranslationBatch] = []
+    for scene in scenes:
+        for start in range(0, len(scene), max_batch_cues):
+            end = min(start + max_batch_cues, len(scene))
+            batches.append(
+                TranslationBatch(
+                    source_language=source_language,
+                    target_language=target_language,
+                    dialogue_register=dialogue_register,
+                    glossary=glossary,
+                    context_before=[
+                        _translation_text(cue)
+                        for cue in scene[max(0, start - context_cues) : start]
+                    ],
+                    cues=[_translation_text(cue) for cue in scene[start:end]],
+                    context_after=[
+                        _translation_text(cue)
+                        for cue in scene[end : min(len(scene), end + context_cues)]
+                    ],
+                )
+            )
+    return batches
+
+
+def _translate_with_fallback(
+    provider: TranslationProvider,
+    batch: TranslationBatch,
+) -> TranslationResult:
+    try:
+        result = provider.translate(batch)
+        _validate_result(batch, result)
+        return result
+    except ProviderResponseError:
+        if len(batch.cues) == 1:
+            raise
+        midpoint = len(batch.cues) // 2
+        left = batch.model_copy(
+            update={
+                "cues": batch.cues[:midpoint],
+                "context_after": batch.cues[midpoint:] + batch.context_after,
+            }
+        )
+        right = batch.model_copy(
+            update={
+                "context_before": batch.context_before + batch.cues[:midpoint],
+                "cues": batch.cues[midpoint:],
+            }
+        )
+        left_result = _translate_with_fallback(provider, left)
+        right_result = _translate_with_fallback(provider, right)
+        return TranslationResult(translations=left_result.translations + right_result.translations)
+
+
+def _validate_result(batch: TranslationBatch, result: TranslationResult) -> None:
+    expected = [cue.cue_id for cue in batch.cues]
+    received = [cue.cue_id for cue in result.translations]
+    if len(received) != len(set(received)):
+        raise ProviderResponseError("Provider returned duplicate cue IDs")
+    if set(received) != set(expected):
+        raise ProviderResponseError("Provider returned missing or unexpected cue IDs")
+    if any(not cue.text.strip() for cue in result.translations):
+        raise ProviderResponseError("Provider returned an empty translation")
+
+
+def _split_scenes(cues: list[SubtitleCue], scene_gap_us: int) -> list[list[SubtitleCue]]:
+    scenes: list[list[SubtitleCue]] = []
+    current: list[SubtitleCue] = []
+    previous: SubtitleCue | None = None
+    for cue in cues:
+        if previous is not None and cue.start_us - previous.end_us > scene_gap_us:
+            scenes.append(current)
+            current = []
+        current.append(cue)
+        previous = cue
+    if current:
+        scenes.append(current)
+    return scenes
+
+
+def _translation_text(cue: SubtitleCue) -> TranslationText:
+    return TranslationText(cue_id=cue.id, text=cue.text)

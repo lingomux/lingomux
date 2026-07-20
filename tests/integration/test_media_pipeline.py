@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from lingomux.media import extract_subtitle, mux_subtitle, probe_media, verify_muxed_media
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture()
+def sample_media(tmp_path: Path) -> Path:
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("ffmpeg is not installed")
+    subtitle = tmp_path / "english.srt"
+    subtitle.write_text(
+        "1\n00:00:00,100 --> 00:00:01,500\nTest subtitle.\n",
+        encoding="utf-8",
+    )
+    media = tmp_path / "source.mkv"
+    subprocess.run(
+        (
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=160x90:r=24:d=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000:duration=2",
+            "-i",
+            str(subtitle),
+            "-map",
+            "0:v",
+            "-map",
+            "1:a",
+            "-map",
+            "2:s",
+            "-c:v",
+            "mpeg4",
+            "-q:v",
+            "5",
+            "-c:a",
+            "aac",
+            "-c:s",
+            "srt",
+            "-metadata:s:s:0",
+            "language=eng",
+            "-metadata:s:s:0",
+            "title=English",
+            str(media),
+        ),
+        check=True,
+    )
+    return media
+
+
+def test_inspect_extract_mux_and_verify(sample_media: Path, tmp_path: Path) -> None:
+    source_report = probe_media(sample_media)
+    subtitle_stream = source_report.streams_of_type("subtitle")[0]
+    assert [stream.kind for stream in source_report.streams] == ["video", "audio", "subtitle"]
+
+    extracted = extract_subtitle(
+        sample_media,
+        stream_index=subtitle_stream.index,
+        output=tmp_path / "extracted.srt",
+    )
+    assert "Test subtitle." in extracted.read_text(encoding="utf-8")
+
+    persian = tmp_path / "persian.srt"
+    persian.write_text(
+        "1\n00:00:00,100 --> 00:00:01,500\nزیرنویس آزمایشی.\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "output.mkv"
+    mux_result = mux_subtitle(
+        sample_media,
+        persian,
+        output=output,
+        language="fa",
+        title="Persian",
+    )
+    assert mux_result.verification.passed
+
+    verification = verify_muxed_media(
+        sample_media,
+        output,
+        language="fa",
+        title="Persian",
+        expected_subtitle=persian,
+        hash_media=True,
+        decode_seconds=1,
+    )
+    assert verification.passed
+    assert verification.media_hashes_checked == 2
+    assert verification.subtitle_stream_index == 3

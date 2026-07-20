@@ -1,0 +1,51 @@
+{
+  "streams": [
+    {
+      "index": 0,
+      "codec_name": "h264",
+      "codec_long_name": "H.264 / AVC",
+      "profile": "High",
+      "codec_type": "video",
+      "width": 1920,
+      "height": 1080,
+      "avg_frame_rate": "24000/1001",
+      "disposition": {"default": 1, "forced": 0},
+      "tags": {"language": "eng", "title": "Main video"}
+    },
+    {
+      "index": 1,
+      "codec_name": "aac",
+      "codec_type": "audio",
+      "channels": 2,
+      "channel_layout": "stereo",
+      "disposition": {"default": 1, "forced": 0},
+      "tags": {"language": "eng"}
+    },
+    {
+      "index": 2,
+      "codec_name": "subrip",
+      "codec_type": "subtitle",
+      "disposition": {"default": 0, "forced": 0},
+      "tags": {"language": "fas", "title": "Persian"}
+    }
+  ],
+  "chapters": [
+    {
+      "id": 0,
+      "start_time": "0.000000",
+      "end_time": "30.000000",
+      "tags": {"title": "Opening"}
+    }
+  ],
+  "format": {
+    "filename": "sample.mkv",
+    "nb_streams": 3,
+    "nb_programs": 0,
+    "format_name": "matroska,webm",
+    "format_long_name": "Matroska / WebM",
+    "duration": "30.000000",
+    "size": "1000000",
+    "bit_rate": "266666",
+    "tags": {"title": "Sample"}
+  }
+}

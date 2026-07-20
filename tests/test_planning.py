@@ -1,0 +1,72 @@
+from pathlib import Path
+
+from pytest import MonkeyPatch
+
+from lingomux.media.models import MediaReport, StreamInfo
+from lingomux.planning import plan_pipeline
+
+
+def report_with_subtitles(*streams: StreamInfo) -> MediaReport:
+    return MediaReport(
+        path=str(Path("film.mkv").resolve()),
+        format_name="matroska",
+        streams=[
+            StreamInfo(index=0, kind="video", codec="h264"),
+            StreamInfo(index=1, kind="audio", codec="aac", language="eng"),
+            *streams,
+        ],
+    )
+
+
+def test_plan_stops_when_target_track_exists(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(index=2, kind="subtitle", codec="subrip", language="fas")
+        )
+
+    monkeypatch.setattr(
+        "lingomux.planning.probe_media",
+        fake_probe,
+    )
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="fa")
+
+    assert plan.already_present
+    assert plan.output is None
+    assert plan.steps[-1].status == "skipped"
+
+
+def test_plan_selects_requested_source_language(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles(
+            StreamInfo(index=2, kind="subtitle", codec="subrip", language="deu"),
+            StreamInfo(index=3, kind="subtitle", codec="ass", language="eng"),
+        )
+
+    monkeypatch.setattr(
+        "lingomux.planning.probe_media",
+        fake_probe,
+    )
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="fa", source_language="en")
+
+    assert plan.source_stream_index == 3
+    assert plan.source_language == "en"
+    assert plan.ready_to_run
+    assert not any(step.encodes_media for step in plan.steps)
+
+
+def test_plan_reports_missing_transcription_stage(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles()
+
+    monkeypatch.setattr(
+        "lingomux.planning.probe_media",
+        fake_probe,
+    )
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="fa", source_language="en")
+
+    assert not plan.ready_to_run
+    assert plan.source_kind == "speech-recognition"
+    assert plan.steps[1].status == "planned"

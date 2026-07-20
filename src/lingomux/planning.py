@@ -1,0 +1,201 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+from lingomux.errors import InvalidInputError
+from lingomux.languages import normalize_language_tag
+from lingomux.media import probe_media
+from lingomux.media.extract import TEXT_SUBTITLE_CODECS
+from lingomux.media.models import StreamInfo
+
+
+class PlanStep(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    detail: str
+    status: Literal["ready", "planned", "skipped"]
+    network: bool = False
+    encodes_media: bool = False
+
+
+class PipelinePlan(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    media: str
+    target_language: str
+    source_kind: str
+    source_stream_index: int | None = None
+    source_language: str | None = None
+    output: str | None = None
+    already_present: bool = False
+    ready_to_run: bool
+    steps: list[PlanStep]
+
+
+def plan_pipeline(
+    media: Path,
+    *,
+    target_language: str,
+    source_language: str | None = None,
+) -> PipelinePlan:
+    report = probe_media(media)
+    target = normalize_language_tag(target_language)
+    requested_source = normalize_language_tag(source_language) if source_language else None
+    text_streams = [
+        stream
+        for stream in report.streams_of_type("subtitle")
+        if stream.codec in TEXT_SUBTITLE_CODECS
+    ]
+    target_stream = next(
+        (stream for stream in text_streams if _same_language(stream.language, target)),
+        None,
+    )
+    inspect_step = PlanStep(
+        name="inspect",
+        detail=f"Read {len(report.streams)} streams and {len(report.chapters)} chapters",
+        status="ready",
+    )
+    if target_stream is not None:
+        return PipelinePlan(
+            media=report.path,
+            target_language=target,
+            source_kind="embedded-target",
+            source_stream_index=target_stream.index,
+            source_language=target,
+            already_present=True,
+            ready_to_run=True,
+            steps=[
+                inspect_step,
+                PlanStep(
+                    name="validate",
+                    detail=f"Check existing target subtitle stream {target_stream.index}",
+                    status="ready",
+                ),
+                PlanStep(
+                    name="mux",
+                    detail="No new track is needed",
+                    status="skipped",
+                ),
+            ],
+        )
+
+    source_stream = _select_source(text_streams, requested_source)
+    output = _default_output(Path(report.path), target)
+    if source_stream is not None:
+        source_tag = _normalized_stream_language(source_stream)
+        return PipelinePlan(
+            media=report.path,
+            target_language=target,
+            source_kind="embedded-text",
+            source_stream_index=source_stream.index,
+            source_language=source_tag,
+            output=str(output),
+            ready_to_run=True,
+            steps=[
+                inspect_step,
+                PlanStep(
+                    name="extract",
+                    detail=f"Extract text subtitle stream {source_stream.index} as UTF-8 SRT",
+                    status="ready",
+                ),
+                PlanStep(
+                    name="translate",
+                    detail=f"Translate scene batches from {source_tag} to {target}",
+                    status="ready",
+                    network=True,
+                ),
+                PlanStep(
+                    name="validate",
+                    detail=f"Apply timing and {target} language checks",
+                    status="ready",
+                ),
+                PlanStep(
+                    name="mux",
+                    detail="Add a selectable Matroska track with video and audio stream copy",
+                    status="ready",
+                ),
+                PlanStep(
+                    name="verify",
+                    detail="Check stream inventory, metadata, packet hashes, and decoding",
+                    status="ready",
+                ),
+            ],
+        )
+
+    return PipelinePlan(
+        media=report.path,
+        target_language=target,
+        source_kind="speech-recognition",
+        source_language=requested_source,
+        output=str(output),
+        ready_to_run=False,
+        steps=[
+            inspect_step,
+            PlanStep(
+                name="transcribe",
+                detail="Create source text and word timing from the selected audio",
+                status="planned",
+            ),
+            PlanStep(
+                name="translate",
+                detail=f"Translate scene batches to {target}",
+                status="ready",
+                network=True,
+            ),
+            PlanStep(
+                name="validate",
+                detail=f"Apply timing and {target} language checks",
+                status="ready",
+            ),
+            PlanStep(
+                name="mux",
+                detail="Add a selectable Matroska track with video and audio stream copy",
+                status="ready",
+            ),
+            PlanStep(
+                name="verify",
+                detail="Check stream inventory, metadata, packet hashes, and decoding",
+                status="ready",
+            ),
+        ],
+    )
+
+
+def _select_source(
+    streams: list[StreamInfo],
+    requested_language: str | None,
+) -> StreamInfo | None:
+    candidates = streams
+    if requested_language:
+        candidates = [
+            stream for stream in streams if _same_language(stream.language, requested_language)
+        ]
+    return next((stream for stream in candidates if stream.is_default), None) or next(
+        iter(candidates), None
+    )
+
+
+def _same_language(raw: str, expected: str) -> bool:
+    try:
+        actual = normalize_language_tag(raw)
+    except InvalidInputError:
+        return False
+    return (
+        actual == expected or actual.split("-", maxsplit=1)[0] == expected.split("-", maxsplit=1)[0]
+    )
+
+
+def _normalized_stream_language(stream: StreamInfo) -> str:
+    try:
+        return normalize_language_tag(stream.language)
+    except InvalidInputError:
+        return stream.language
+
+
+def _default_output(media: Path, target_language: str) -> Path:
+    safe_language = target_language.replace("-", ".")
+    return media.with_name(f"{media.stem}.{safe_language}.mkv")

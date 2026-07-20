@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from lingomux.languages import normalize_language_tag
+
+
+class SubtitleCue(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    id: str = Field(min_length=1)
+    start_us: int = Field(ge=0)
+    end_us: int = Field(gt=0)
+    text: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_interval(self) -> SubtitleCue:
+        if self.end_us <= self.start_us:
+            raise ValueError("cue end must be after cue start")
+        if not self.text.strip():
+            raise ValueError("cue text cannot be blank")
+        return self
+
+    @property
+    def duration_us(self) -> int:
+        return self.end_us - self.start_us
+
+
+class TimedDocument(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    language: str = "und"
+    cues: list[SubtitleCue] = []
+
+    @model_validator(mode="after")
+    def validate_document(self) -> TimedDocument:
+        normalized = normalize_language_tag(self.language)
+        if normalized != self.language:
+            object.__setattr__(self, "language", normalized)
+        cue_ids = [cue.id for cue in self.cues]
+        if len(cue_ids) != len(set(cue_ids)):
+            raise ValueError("cue IDs must be unique")
+        return self
+
+    @property
+    def duration_us(self) -> int:
+        return max((cue.end_us for cue in self.cues), default=0)

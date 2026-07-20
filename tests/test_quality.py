@@ -1,0 +1,49 @@
+from lingomux.subtitles import SubtitleCue, TimedDocument, lint_document
+
+
+def test_report_overlap_and_reading_speed() -> None:
+    document = TimedDocument(
+        language="en",
+        cues=[
+            SubtitleCue(id="1", start_us=0, end_us=1_000_000, text="A short cue."),
+            SubtitleCue(
+                id="2",
+                start_us=900_000,
+                end_us=1_500_000,
+                text="This line contains enough text to exceed the reading speed limit.",
+            ),
+        ],
+    )
+
+    report = lint_document(document)
+    codes = {issue.code for issue in report.issues}
+
+    assert "cue-overlap" in codes
+    assert "reading-speed" in codes
+    assert report.error_count == 1
+
+
+def test_report_persian_controls_as_error() -> None:
+    document = TimedDocument(
+        language="fa",
+        cues=[SubtitleCue(id="1", start_us=0, end_us=2_000_000, text="سلام\u202e دنیا")],
+    )
+
+    report = lint_document(document)
+
+    assert report.error_count == 1
+    assert report.issues[0].code == "fa-bidi-control"
+
+
+def test_clean_persian_cues_pass() -> None:
+    document = TimedDocument(
+        language="fa",
+        cues=[
+            SubtitleCue(id="1", start_us=0, end_us=2_000_000, text="سلام دنیا"),
+            SubtitleCue(id="2", start_us=2_100_000, end_us=4_000_000, text="حالت چطوره؟"),
+        ],
+    )
+
+    report = lint_document(document)
+
+    assert report.issues == []

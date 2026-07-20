@@ -1,0 +1,131 @@
+from __future__ import annotations
+
+import statistics
+from difflib import SequenceMatcher
+
+import regex
+from pydantic import BaseModel, ConfigDict
+
+from lingomux.errors import InvalidInputError
+from lingomux.subtitles import SubtitleCue, TimedDocument
+
+
+class AlignmentReport(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    mode: str
+    scale: float
+    offset_us: int
+    anchor_count: int
+    coverage: float
+    median_residual_us: int
+    p95_residual_us: int
+
+
+def align_to_reference(
+    reference: TimedDocument,
+    candidate: TimedDocument,
+    *,
+    minimum_anchors: int = 3,
+    minimum_coverage: float = 0.1,
+    maximum_p95_residual_us: int = 750_000,
+    minimum_scale: float = 0.95,
+    maximum_scale: float = 1.05,
+) -> tuple[TimedDocument, AlignmentReport]:
+    anchors = _text_anchors(reference, candidate)
+    coverage = len(anchors) / max(len(reference.cues), len(candidate.cues), 1)
+    if len(anchors) < minimum_anchors:
+        raise InvalidInputError(
+            f"Only {len(anchors)} text anchors matched; at least {minimum_anchors} are required"
+        )
+    if coverage < minimum_coverage:
+        raise InvalidInputError(
+            f"Text-anchor coverage is {coverage:.1%}; at least {minimum_coverage:.1%} is required"
+        )
+
+    sampled = _sample_anchors(anchors, maximum=200)
+    scale = _median_scale(sampled)
+    if not minimum_scale <= scale <= maximum_scale:
+        raise InvalidInputError(
+            f"Estimated timing scale {scale:.6f} is outside {minimum_scale:.3f} to "
+            f"{maximum_scale:.3f}"
+        )
+    offsets = [reference_us - scale * candidate_us for candidate_us, reference_us in anchors]
+    offset = statistics.median(offsets)
+    residuals = sorted(
+        abs(reference_us - (scale * candidate_us + offset))
+        for candidate_us, reference_us in anchors
+    )
+    median_residual = int(round(statistics.median(residuals)))
+    p95_residual = int(round(residuals[min(len(residuals) - 1, int(len(residuals) * 0.95))]))
+    if p95_residual > maximum_p95_residual_us:
+        raise InvalidInputError(
+            f"Anchor p95 residual is {p95_residual / 1_000:.0f} ms; limit is "
+            f"{maximum_p95_residual_us / 1_000:.0f} ms"
+        )
+
+    aligned = TimedDocument(
+        language=candidate.language,
+        cues=[_transform_cue(cue, scale, offset) for cue in candidate.cues],
+    )
+    report = AlignmentReport(
+        mode="offset" if abs(scale - 1.0) < 0.0001 else "affine",
+        scale=scale,
+        offset_us=int(round(offset)),
+        anchor_count=len(anchors),
+        coverage=coverage,
+        median_residual_us=median_residual,
+        p95_residual_us=p95_residual,
+    )
+    return aligned, report
+
+
+def _text_anchors(
+    reference: TimedDocument,
+    candidate: TimedDocument,
+) -> list[tuple[int, int]]:
+    reference_text = [_normalized_text(cue.text) for cue in reference.cues]
+    candidate_text = [_normalized_text(cue.text) for cue in candidate.cues]
+    matcher = SequenceMatcher(a=candidate_text, b=reference_text, autojunk=False)
+    anchors: list[tuple[int, int]] = []
+    for block in matcher.get_matching_blocks():
+        for offset in range(block.size):
+            candidate_cue = candidate.cues[block.a + offset]
+            reference_cue = reference.cues[block.b + offset]
+            if candidate_text[block.a + offset]:
+                anchors.append((_midpoint(candidate_cue), _midpoint(reference_cue)))
+    return anchors
+
+
+def _normalized_text(text: str) -> str:
+    return " ".join(regex.findall(r"[\p{L}\p{N}]+", text.casefold()))
+
+
+def _midpoint(cue: SubtitleCue) -> int:
+    return (cue.start_us + cue.end_us) // 2
+
+
+def _sample_anchors(
+    anchors: list[tuple[int, int]],
+    *,
+    maximum: int,
+) -> list[tuple[int, int]]:
+    if len(anchors) <= maximum:
+        return anchors
+    return [anchors[index * (len(anchors) - 1) // (maximum - 1)] for index in range(maximum)]
+
+
+def _median_scale(anchors: list[tuple[int, int]]) -> float:
+    slopes: list[float] = []
+    for index, (candidate_a, reference_a) in enumerate(anchors):
+        for candidate_b, reference_b in anchors[index + 1 :]:
+            candidate_delta = candidate_b - candidate_a
+            if candidate_delta >= 1_000_000:
+                slopes.append((reference_b - reference_a) / candidate_delta)
+    return statistics.median(slopes) if slopes else 1.0
+
+
+def _transform_cue(cue: SubtitleCue, scale: float, offset: float) -> SubtitleCue:
+    start = max(0, int(round(cue.start_us * scale + offset)))
+    end = max(start + 1_000, int(round(cue.end_us * scale + offset)))
+    return cue.model_copy(update={"start_us": start, "end_us": end})
