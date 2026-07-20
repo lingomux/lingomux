@@ -48,10 +48,10 @@ uv run lingomux plan film.mkv --from en --to fa --json
 
 Useful automation fields:
 
-- `already_present` tells a caller to validate instead of adding another target track.
+- `already_present` tells a caller that no new target track should be added. Existing-track validation is planned.
 - `source_kind` identifies an embedded text source or a missing speech-recognition stage.
 - `source_stream_index` can be passed to `extract`.
-- `ready_to_run` is false when a required stage is not implemented.
+- `ready_to_run` is false when a required stage is not implemented or a source subtitle such as MP4 `mov_text` cannot be copied into Matroska.
 - each step reports `network` and `encodes_media` separately.
 
 ## Full embedded text run

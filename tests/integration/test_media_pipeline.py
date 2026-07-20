@@ -9,6 +9,7 @@ import pytest
 from lingomux.errors import InvalidInputError
 from lingomux.media import extract_subtitle, mux_subtitle, probe_media, verify_muxed_media
 from lingomux.pipeline import run_embedded_subtitle_pipeline
+from lingomux.planning import plan_pipeline
 from lingomux.translation import (
     TranslationBatch,
     TranslationResult,
@@ -186,6 +187,35 @@ def test_mux_preserves_an_attachment(sample_media: Path, tmp_path: Path) -> None
         "subtitle",
         "attachment",
     ]
+
+
+def test_plan_blocks_mp4_mov_text_packaging(sample_media: Path, tmp_path: Path) -> None:
+    source = tmp_path / "source.mp4"
+    subprocess.run(
+        (
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-v",
+            "error",
+            "-i",
+            str(sample_media),
+            "-map",
+            "0",
+            "-c",
+            "copy",
+            "-c:s",
+            "mov_text",
+            str(source),
+        ),
+        check=True,
+    )
+
+    plan = plan_pipeline(source, target_language="fa", source_language="en")
+
+    assert not plan.ready_to_run
+    assert plan.source_stream_index == 2
+    assert "mov_text" in plan.steps[-2].detail
 
 
 def test_run_embedded_pipeline_writes_manifest(sample_media: Path, tmp_path: Path) -> None:

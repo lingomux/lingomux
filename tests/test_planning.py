@@ -34,6 +34,8 @@ def test_plan_stops_when_target_track_exists(monkeypatch: MonkeyPatch) -> None:
 
     assert plan.already_present
     assert plan.output is None
+    assert not plan.ready_to_run
+    assert plan.steps[1].status == "planned"
     assert plan.steps[-1].status == "skipped"
 
 
@@ -148,3 +150,25 @@ def test_plan_matches_common_container_language_codes(
     assert plan.source_kind == "embedded-text"
     assert plan.source_stream_index == 2
     assert plan.source_language == requested_language
+
+
+def test_plan_blocks_mov_text_stream_copy_to_matroska(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return MediaReport(
+            path=str(Path("film.mp4").resolve()),
+            format_name="mov,mp4,m4a,3gp,3g2,mj2",
+            streams=[
+                StreamInfo(index=0, kind="video", codec="h264"),
+                StreamInfo(index=1, kind="audio", codec="aac", language="eng"),
+                StreamInfo(index=2, kind="subtitle", codec="mov_text", language="eng"),
+            ],
+        )
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(Path("film.mp4"), target_language="fa", source_language="en")
+
+    assert plan.source_kind == "embedded-text"
+    assert not plan.ready_to_run
+    assert "mov_text" in plan.steps[-2].detail
+    assert plan.steps[-2].status == "planned"

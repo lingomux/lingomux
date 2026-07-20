@@ -1,9 +1,11 @@
 from pathlib import Path
 
 import pytest
+from pytest import MonkeyPatch
 
 from lingomux.errors import InvalidInputError
 from lingomux.pipeline import run_embedded_subtitle_pipeline
+from lingomux.planning import PipelinePlan, PlanStep
 from lingomux.translation import (
     TranslationBatch,
     TranslationResult,
@@ -68,6 +70,54 @@ def test_pipeline_rejects_an_empty_title_before_media_work(tmp_path: Path) -> No
             source_language="en",
             target_language="fa",
             title="  ",
+            provider=UnusedProvider(),
+            model_name="unused",
+            settings=TranslationSettings(source_language="en", target_language="fa"),
+        )
+
+
+def test_pipeline_rejects_a_nonrunnable_media_plan(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    def fake_plan(
+        _media: Path,
+        *,
+        target_language: str,
+        source_language: str | None,
+    ) -> PipelinePlan:
+        del target_language, source_language
+        return PipelinePlan(
+            media=str(tmp_path / "source.mp4"),
+            target_language="fa",
+            source_kind="embedded-text",
+            source_stream_index=2,
+            source_language="en",
+            output=str(tmp_path / "output.mkv"),
+            ready_to_run=False,
+            steps=[
+                PlanStep(
+                    name="mux",
+                    detail="Convert stream 2 (mov_text) before Matroska packaging",
+                    status="planned",
+                )
+            ],
+        )
+
+    monkeypatch.setattr(
+        "lingomux.pipeline.plan_pipeline",
+        fake_plan,
+    )
+
+    with pytest.raises(InvalidInputError, match="mov_text"):
+        run_embedded_subtitle_pipeline(
+            tmp_path / "source.mp4",
+            output=tmp_path / "output.mkv",
+            subtitle_output=tmp_path / "output.srt",
+            manifest_output=tmp_path / "output.json",
+            source_language="en",
+            target_language="fa",
+            title="Persian",
             provider=UnusedProvider(),
             model_name="unused",
             settings=TranslationSettings(source_language="en", target_language="fa"),

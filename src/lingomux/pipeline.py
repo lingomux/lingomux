@@ -94,6 +94,9 @@ def run_embedded_subtitle_pipeline(
         raise InvalidInputError(
             "The current run command requires an embedded text subtitle in the source language"
         )
+    if not plan.ready_to_run:
+        planned_step = next(step for step in plan.steps if step.status == "planned")
+        raise InvalidInputError(f"Pipeline plan is not runnable: {planned_step.detail}")
 
     media_target = prepare_output(output, inputs=(source,), overwrite=overwrite, suffix=".mkv")
     subtitle_target = prepare_output(

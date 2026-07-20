@@ -11,6 +11,8 @@ from lingomux.media import probe_media
 from lingomux.media.extract import TEXT_SUBTITLE_CODECS
 from lingomux.media.models import StreamInfo
 
+MATROSKA_STREAM_COPY_INCOMPATIBLE_SUBTITLE_CODECS = frozenset({"mov_text"})
+
 
 class PlanStep(BaseModel):
     model_config = ConfigDict(frozen=True)
@@ -67,13 +69,13 @@ def plan_pipeline(
             source_stream_index=target_stream.index,
             source_language=target,
             already_present=True,
-            ready_to_run=True,
+            ready_to_run=False,
             steps=[
                 inspect_step,
                 PlanStep(
                     name="validate",
                     detail=f"Check existing target subtitle stream {target_stream.index}",
-                    status="ready",
+                    status="planned",
                 ),
                 PlanStep(
                     name="mux",
@@ -87,6 +89,19 @@ def plan_pipeline(
     output = _default_output(Path(report.path), target)
     if source_stream is not None:
         source_tag = _normalized_stream_language(source_stream)
+        incompatible_streams = [
+            stream
+            for stream in report.streams_of_type("subtitle")
+            if stream.codec in MATROSKA_STREAM_COPY_INCOMPATIBLE_SUBTITLE_CODECS
+        ]
+        can_stream_copy = not incompatible_streams
+        if can_stream_copy:
+            mux_detail = "Add a selectable Matroska track with video and audio stream copy"
+        else:
+            rendered = ", ".join(
+                f"stream {stream.index} ({stream.codec})" for stream in incompatible_streams
+            )
+            mux_detail = f"Convert {rendered} before Matroska packaging"
         return PipelinePlan(
             media=report.path,
             target_language=target,
@@ -94,7 +109,7 @@ def plan_pipeline(
             source_stream_index=source_stream.index,
             source_language=source_tag,
             output=str(output),
-            ready_to_run=True,
+            ready_to_run=can_stream_copy,
             steps=[
                 inspect_step,
                 PlanStep(
@@ -104,7 +119,7 @@ def plan_pipeline(
                 ),
                 PlanStep(
                     name="translate",
-                    detail=f"Translate scene batches from {source_tag} to {target}",
+                    detail=f"Translate gap-bounded cue batches from {source_tag} to {target}",
                     status="ready",
                     network=True,
                 ),
@@ -115,13 +130,13 @@ def plan_pipeline(
                 ),
                 PlanStep(
                     name="mux",
-                    detail="Add a selectable Matroska track with video and audio stream copy",
-                    status="ready",
+                    detail=mux_detail,
+                    status="ready" if can_stream_copy else "planned",
                 ),
                 PlanStep(
                     name="verify",
                     detail="Check stream inventory, metadata, packet hashes, and decoding",
-                    status="ready",
+                    status="ready" if can_stream_copy else "planned",
                 ),
             ],
         )
@@ -142,7 +157,7 @@ def plan_pipeline(
             ),
             PlanStep(
                 name="translate",
-                detail=f"Translate scene batches to {target}",
+                detail=f"Translate gap-bounded cue batches to {target}",
                 status="ready",
                 network=True,
             ),

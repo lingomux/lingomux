@@ -10,7 +10,7 @@ flowchart LR
     B -->|Target track| C[Validate existing track]
     B -->|Source track| D[Extract text]
     B -->|No text| E[Transcribe audio]
-    D --> F[Translate scene batches]
+    D --> F[Translate gap-bounded cue batches]
     E --> G[Align source words]
     G --> F
     F --> H[Fit target cues]
@@ -20,7 +20,7 @@ flowchart LR
     K --> L[Verify output]
 ```
 
-The transcription and audio-alignment nodes are planned work. The other nodes have staged CLI commands, and `run` executes the embedded text path.
+The transcription, audio-alignment, and existing-track validation nodes are planned work. `run` executes an embedded text path only when every source stream can be copied into Matroska.
 
 ## Core contracts
 

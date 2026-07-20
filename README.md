@@ -36,15 +36,15 @@ The current release target is local media with at least one embedded text subtit
 ```mermaid
 flowchart LR
     A[Inspect] --> B{Target track exists?}
-    B -->|Yes| C[Validate and stop]
+    B -->|Yes| C[Stop, validation command planned]
     B -->|No| D{Text source exists?}
     D -->|Yes| E[Extract SRT]
     D -->|No| F[Speech recognition, planned]
-    E --> G[Translate scene batches]
+    E --> G[Translate gap-bounded cue batches]
     G --> H[Lint target text]
     H --> I[Mux new MKV]
     I --> J[Round-trip and verify]
-    J --> K[Write sidecar and manifest]
+    J --> K[Commit media, sidecar, and manifest]
 ```
 
 Translation providers receive stable cue IDs, source text, nearby dialogue, a register, and glossary entries. They do not receive timestamps or file paths. Only application code can change timing or construct media commands.
@@ -93,7 +93,7 @@ output     film.fa.mkv
 
 ready    inspect      Read 3 streams and 0 chapters
 ready    extract      Extract text subtitle stream 2 as UTF-8 SRT
-ready    translate    Translate scene batches from en to fa network
+ready    translate    Translate gap-bounded cue batches from en to fa network
 ready    validate     Apply timing and fa language checks
 ready    mux          Add a selectable Matroska track with video and audio stream copy
 ready    verify       Check stream inventory, metadata, packet hashes, and decoding
