@@ -9,6 +9,8 @@ from typer.testing import CliRunner
 from lingomux.cli import app
 from lingomux.doctor import ToolStatus
 from lingomux.media.models import MediaReport
+from lingomux.planning import PipelinePlan
+from lingomux.subtitles import SubtitleSubtype
 from lingomux.transcription import WhisperTranscriptionReport
 
 runner = CliRunner()
@@ -389,6 +391,40 @@ def test_transcribe_json_contract(
     payload = json.loads(result.stdout)
     assert payload["audio_stream_index"] == 1
     assert payload["model"] == "turbo"
+
+
+def test_plan_displays_track_subtypes(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "movie.mkv"
+    media.write_bytes(b"media")
+
+    def fake_plan(_media: Path, **options: object) -> PipelinePlan:
+        assert options["target_subtype"] is SubtitleSubtype.SDH
+        return PipelinePlan(
+            media=str(media),
+            target_language="fa",
+            target_subtype=SubtitleSubtype.SDH,
+            source_kind="embedded-text",
+            source_stream_index=2,
+            source_language="en",
+            source_subtype=SubtitleSubtype.FULL_DIALOGUE,
+            output=str(tmp_path / "movie.fa.mkv"),
+            ready_to_run=True,
+            steps=[],
+        )
+
+    monkeypatch.setattr("lingomux.cli.plan_pipeline", fake_plan)
+
+    result = runner.invoke(
+        app,
+        ["plan", str(media), "--to", "fa", "--target-subtype", "sdh"],
+    )
+
+    assert result.exit_code == 0
+    assert "target     fa (sdh)" in result.stdout
+    assert "source     embedded-text (full)" in result.stdout
 
 
 def test_module_cli_writes_a_unicode_output_path(tmp_path: Path) -> None:

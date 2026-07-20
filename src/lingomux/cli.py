@@ -21,7 +21,7 @@ from lingomux.media import (
 from lingomux.paths import prepare_output
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
-from lingomux.subtitles import Severity, lint_document, read_srt, write_srt
+from lingomux.subtitles import Severity, SubtitleSubtype, lint_document, read_srt, write_srt
 from lingomux.transcription import transcribe_media_with_whisper
 from lingomux.translation import (
     OllamaProvider,
@@ -539,6 +539,13 @@ def plan_media_pipeline(
         int | None,
         typer.Option("--source-track", min=0, help="Use this absolute subtitle stream index."),
     ] = None,
+    target_subtype: Annotated[
+        SubtitleSubtype,
+        typer.Option(
+            "--target-subtype",
+            help="Required target track type: full, forced, sdh, commentary, lyrics, or signs.",
+        ),
+    ] = SubtitleSubtype.FULL_DIALOGUE,
     as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
 ) -> None:
     """Inspect a media file and show the proposed subtitle pipeline."""
@@ -548,6 +555,7 @@ def plan_media_pipeline(
             target_language=target_language,
             source_language=source_language,
             source_stream_index=source_track,
+            target_subtype=target_subtype,
         )
     except LingoMuxError as error:
         typer.echo(f"error: {error}", err=True)
@@ -556,8 +564,9 @@ def plan_media_pipeline(
     if as_json:
         typer.echo(plan.model_dump_json(indent=2))
         return
-    typer.echo(f"target     {plan.target_language}")
-    typer.echo(f"source     {plan.source_kind}")
+    typer.echo(f"target     {plan.target_language} ({plan.target_subtype.value})")
+    source_subtype = f" ({plan.source_subtype.value})" if plan.source_subtype else ""
+    typer.echo(f"source     {plan.source_kind}{source_subtype}")
     if plan.source_stream_index is not None:
         typer.echo(f"stream     {plan.source_stream_index}")
     typer.echo(f"output     {plan.output or 'no new file'}")
