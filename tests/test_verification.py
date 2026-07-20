@@ -1,10 +1,13 @@
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 from pytest import MonkeyPatch
 
+from lingomux.errors import ExternalToolError
 from lingomux.media.models import MediaReport, StreamInfo
-from lingomux.media.verify import verify_muxed_media
+from lingomux.media.verify import stream_hashes, verify_muxed_media
+from lingomux.process import CommandResult
 
 
 def report(path: str, *streams: StreamInfo) -> MediaReport:
@@ -34,10 +37,10 @@ def test_hashing_reports_a_missing_output_stream(monkeypatch: MonkeyPatch) -> No
     )
     use_reports(monkeypatch, source, output)
 
-    def fake_hash(_path: Path, _index: int) -> str:
-        return "hash"
+    def fake_hashes(_path: Path, indexes: tuple[int, ...]) -> list[str]:
+        return ["hash" for _ in indexes]
 
-    monkeypatch.setattr("lingomux.media.verify.stream_hash", fake_hash)
+    monkeypatch.setattr("lingomux.media.verify.stream_hashes", fake_hashes)
 
     result = verify_muxed_media(
         Path("source.mkv"),
@@ -114,13 +117,13 @@ def test_hashing_uses_the_matching_output_position(monkeypatch: MonkeyPatch) -> 
         StreamInfo(index=5, kind="subtitle", codec="subrip", language="fas", title="Persian"),
     )
     use_reports(monkeypatch, source, output)
-    calls: list[tuple[str, int]] = []
+    calls: list[tuple[str, tuple[int, ...]]] = []
 
-    def fake_hash(path: Path, index: int) -> str:
-        calls.append((path.name, index))
-        return "same"
+    def fake_hashes(path: Path, indexes: tuple[int, ...]) -> list[str]:
+        calls.append((path.name, indexes))
+        return ["same" for _ in indexes]
 
-    monkeypatch.setattr("lingomux.media.verify.stream_hash", fake_hash)
+    monkeypatch.setattr("lingomux.media.verify.stream_hashes", fake_hashes)
 
     result = verify_muxed_media(
         Path("source.mkv"),
@@ -132,10 +135,8 @@ def test_hashing_uses_the_matching_output_position(monkeypatch: MonkeyPatch) -> 
 
     assert result.passed
     assert calls == [
-        ("source.mkv", 0),
-        ("output.mkv", 0),
-        ("source.mkv", 3),
-        ("output.mkv", 4),
+        ("source.mkv", (0, 3)),
+        ("output.mkv", (0, 4)),
     ]
 
 
@@ -233,3 +234,32 @@ def test_verification_rejects_wrong_new_subtitle_disposition(
 
     assert not result.passed
     assert "subtitle-disposition" in {issue.code for issue in result.issues}
+
+
+def test_stream_hashes_parses_one_hash_per_mapped_stream(monkeypatch: MonkeyPatch) -> None:
+    def fake_run(_args: Sequence[str | Path]) -> CommandResult:
+        return CommandResult(
+            args=("ffmpeg",),
+            stdout="0,v,SHA256=video-hash\n1,a,SHA256=audio-hash\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(
+        "lingomux.media.verify.run_command",
+        fake_run,
+    )
+
+    assert stream_hashes(Path("source.mkv"), (0, 3)) == ["video-hash", "audio-hash"]
+
+
+def test_stream_hashes_rejects_incomplete_output(monkeypatch: MonkeyPatch) -> None:
+    def fake_run(_args: Sequence[str | Path]) -> CommandResult:
+        return CommandResult(args=("ffmpeg",), stdout="", stderr="")
+
+    monkeypatch.setattr(
+        "lingomux.media.verify.run_command",
+        fake_run,
+    )
+
+    with pytest.raises(ExternalToolError, match="0 hashes for 2 mapped streams"):
+        stream_hashes(Path("source.mkv"), (0, 1))

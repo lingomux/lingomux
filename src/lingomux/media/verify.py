@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
+from lingomux.errors import ExternalToolError
 from lingomux.languages import matroska_language_code
 from lingomux.media.ffprobe import probe_media
 from lingomux.media.models import MediaReport, StreamInfo
@@ -96,6 +97,7 @@ def verify_muxed_media(
 
     hashes_checked = 0
     if hash_media:
+        hash_pairs: list[tuple[StreamInfo, StreamInfo]] = []
         for source_stream, output_stream in stream_mapping:
             if source_stream.kind not in {"video", "audio"}:
                 continue
@@ -123,8 +125,25 @@ def verify_muxed_media(
                     )
                 )
                 continue
-            source_hash = stream_hash(source, source_stream.index)
-            output_hash = stream_hash(output, output_stream.index)
+            hash_pairs.append((source_stream, output_stream))
+        if hash_pairs:
+            source_hashes = stream_hashes(
+                source,
+                tuple(source_stream.index for source_stream, _ in hash_pairs),
+            )
+            output_hashes = stream_hashes(
+                output,
+                tuple(output_stream.index for _, output_stream in hash_pairs),
+            )
+        else:
+            source_hashes = []
+            output_hashes = []
+        for (source_stream, _), source_hash, output_hash in zip(
+            hash_pairs,
+            source_hashes,
+            output_hashes,
+            strict=True,
+        ):
             hashes_checked += 1
             if source_hash != output_hash:
                 issues.append(
@@ -262,6 +281,13 @@ def _new_subtitle(source: MediaReport, output: MediaReport) -> StreamInfo | None
 
 
 def stream_hash(path: Path, stream_index: int) -> str:
+    return stream_hashes(path, (stream_index,))[0]
+
+
+def stream_hashes(path: Path, stream_indexes: tuple[int, ...]) -> list[str]:
+    if not stream_indexes:
+        return []
+    maps = tuple(item for index in stream_indexes for item in ("-map", f"0:{index}"))
     result = run_command(
         (
             "ffmpeg",
@@ -271,8 +297,7 @@ def stream_hash(path: Path, stream_index: int) -> str:
             "error",
             "-i",
             path.resolve(),
-            "-map",
-            f"0:{stream_index}",
+            *maps,
             "-c",
             "copy",
             "-f",
@@ -283,7 +308,12 @@ def stream_hash(path: Path, stream_index: int) -> str:
         )
     )
     lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-    return "\n".join(lines)
+    hashes = [line.rsplit("=", maxsplit=1)[-1] for line in lines if "=" in line]
+    if len(hashes) != len(stream_indexes):
+        raise ExternalToolError(
+            f"FFmpeg returned {len(hashes)} hashes for {len(stream_indexes)} mapped streams"
+        )
+    return hashes
 
 
 def extract_subtitle_document(
