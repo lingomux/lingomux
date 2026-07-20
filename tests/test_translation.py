@@ -65,6 +65,21 @@ class CountingProvider(EchoProvider):
         return super().translate(batch)
 
 
+class GlossarySplitProvider:
+    name = "glossary-split"
+
+    def __init__(self) -> None:
+        self.glossaries: list[dict[str, str]] = []
+
+    def translate(self, batch: TranslationBatch) -> TranslationResult:
+        self.glossaries.append(dict(batch.glossary))
+        if len(batch.cues) > 1:
+            raise ProviderResponseError("batch rejected")
+        return TranslationResult(
+            translations=[TranslationText(cue_id=batch.cues[0].cue_id, text="translated")]
+        )
+
+
 def sample_document() -> TimedDocument:
     return TimedDocument(
         language="en",
@@ -171,6 +186,184 @@ def test_batches_reject_one_oversized_utf8_cue() -> None:
             context_cues=0,
             scene_gap_us=8_000_000,
         )
+
+
+def test_batch_glossary_keeps_related_terms_in_source_order() -> None:
+    document = TimedDocument(
+        language="en",
+        cues=[
+            SubtitleCue(
+                id="1",
+                start_us=0,
+                end_us=1_000_000,
+                text="Captain, meet me at Central Station.",
+            )
+        ],
+    )
+
+    batch = build_batches(
+        document,
+        source_language="en",
+        target_language="fa",
+        dialogue_register="natural dialogue",
+        glossary={
+            "Harbor": "bandar",
+            "Captain": "kapitan",
+            "Central Station": "istgah markazi",
+        },
+        max_batch_cues=16,
+        context_cues=0,
+        scene_gap_us=8_000_000,
+    )[0]
+
+    assert list(batch.glossary) == ["Captain", "Central Station"]
+    assert dict(batch.glossary) == {
+        "Captain": "kapitan",
+        "Central Station": "istgah markazi",
+    }
+    assert not isinstance(batch.glossary, dict)
+
+
+def test_batch_glossary_omits_unrelated_terms() -> None:
+    batch = build_batches(
+        sample_document(),
+        source_language="en",
+        target_language="fa",
+        dialogue_register="natural dialogue",
+        glossary={"Captain": "kapitan", "Station": "istgah"},
+        max_batch_cues=16,
+        context_cues=0,
+        scene_gap_us=20_000_000,
+    )[0]
+
+    assert dict(batch.glossary) == {}
+
+
+def test_batch_glossary_matches_unicode_case_variants() -> None:
+    document = TimedDocument(
+        language="de",
+        cues=[
+            SubtitleCue(
+                id="1",
+                start_us=0,
+                end_us=1_000_000,
+                text="DIE STRASSE IST GESPERRT.",
+            )
+        ],
+    )
+
+    batch = build_batches(
+        document,
+        source_language="de",
+        target_language="fa",
+        dialogue_register="natural dialogue",
+        glossary={"Stra\u00dfe": "khiyaban"},
+        max_batch_cues=16,
+        context_cues=0,
+        scene_gap_us=8_000_000,
+    )[0]
+
+    assert dict(batch.glossary) == {"Stra\u00dfe": "khiyaban"}
+
+
+def test_batch_glossary_rejects_substring_matches() -> None:
+    document = TimedDocument(
+        language="en",
+        cues=[
+            SubtitleCue(
+                id="1",
+                start_us=0,
+                end_us=1_000_000,
+                text="The captaincy changed after concatenation.",
+            )
+        ],
+    )
+
+    batch = build_batches(
+        document,
+        source_language="en",
+        target_language="fa",
+        dialogue_register="natural dialogue",
+        glossary={"Captain": "kapitan", "cat": "gorbe"},
+        max_batch_cues=16,
+        context_cues=0,
+        scene_gap_us=8_000_000,
+    )[0]
+
+    assert dict(batch.glossary) == {}
+
+
+def test_batch_glossary_includes_context_only_matches() -> None:
+    document = TimedDocument(
+        language="en",
+        cues=[
+            SubtitleCue(
+                id="1",
+                start_us=0,
+                end_us=1_000_000,
+                text="The Captain is waiting.",
+            ),
+            SubtitleCue(
+                id="2",
+                start_us=1_100_000,
+                end_us=2_000_000,
+                text="Leave now.",
+            ),
+        ],
+    )
+
+    second_batch = build_batches(
+        document,
+        source_language="en",
+        target_language="fa",
+        dialogue_register="natural dialogue",
+        glossary={"Captain": "kapitan"},
+        max_batch_cues=1,
+        context_cues=1,
+        scene_gap_us=8_000_000,
+    )[1]
+
+    assert "Captain" not in second_batch.cues[0].text
+    assert dict(second_batch.glossary) == {"Captain": "kapitan"}
+
+
+def test_split_batches_recalculate_relevant_glossary() -> None:
+    document = TimedDocument(
+        language="en",
+        cues=[
+            SubtitleCue(
+                id="1",
+                start_us=0,
+                end_us=1_000_000,
+                text="Captain arrived.",
+            ),
+            SubtitleCue(
+                id="2",
+                start_us=1_100_000,
+                end_us=2_000_000,
+                text="Station closed.",
+            ),
+        ],
+    )
+    provider = GlossarySplitProvider()
+
+    translate_document(
+        document,
+        provider,
+        TranslationSettings(
+            source_language="en",
+            target_language="fa",
+            glossary={"Captain": "kapitan", "Station": "istgah"},
+            max_batch_cues=2,
+            context_cues=0,
+        ),
+    )
+
+    assert provider.glossaries == [
+        {"Captain": "kapitan", "Station": "istgah"},
+        {"Captain": "kapitan"},
+        {"Station": "istgah"},
+    ]
 
 
 def test_translation_contracts_copy_and_freeze_collections() -> None:

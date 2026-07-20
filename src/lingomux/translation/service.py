@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Mapping, Sequence
 
+import regex
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 from lingomux.errors import InvalidInputError, ProviderResponseError
@@ -17,6 +19,7 @@ from lingomux.translation.contracts import (
 
 DEFAULT_MAX_BATCH_CHARACTERS = 12_000
 DEFAULT_MAX_BATCH_BYTES = 48_000
+GLOSSARY_WORD_CHARACTER = regex.compile(r"[\p{L}\p{N}\p{M}_]")
 
 
 class TranslationSettings(BaseModel):
@@ -117,21 +120,25 @@ def build_batches(
             max_batch_characters,
             max_batch_bytes,
         ):
+            context_before = [
+                _translation_text(cue) for cue in scene[max(0, start - context_cues) : start]
+            ]
+            requested_cues = [_translation_text(cue) for cue in scene[start:end]]
+            context_after = [
+                _translation_text(cue) for cue in scene[end : min(len(scene), end + context_cues)]
+            ]
             batches.append(
                 TranslationBatch(
                     source_language=source_language,
                     target_language=target_language,
                     dialogue_register=dialogue_register,
-                    glossary=glossary,
-                    context_before=[
-                        _translation_text(cue)
-                        for cue in scene[max(0, start - context_cues) : start]
-                    ],
-                    cues=[_translation_text(cue) for cue in scene[start:end]],
-                    context_after=[
-                        _translation_text(cue)
-                        for cue in scene[end : min(len(scene), end + context_cues)]
-                    ],
+                    glossary=_relevant_glossary(
+                        glossary,
+                        (*context_before, *requested_cues, *context_after),
+                    ),
+                    context_before=context_before,
+                    cues=requested_cues,
+                    context_after=context_after,
                 )
             )
     return batches
@@ -188,16 +195,8 @@ def _translate_with_fallback(
         if len(batch.cues) == 1:
             raise
         midpoint = len(batch.cues) // 2
-        left = batch.model_copy(
-            update={
-                "cues": batch.cues[:midpoint],
-            }
-        )
-        right = batch.model_copy(
-            update={
-                "cues": batch.cues[midpoint:],
-            }
-        )
+        left = _batch_with_cues(batch, batch.cues[:midpoint])
+        right = _batch_with_cues(batch, batch.cues[midpoint:])
         left_result = _translate_with_fallback(provider, left)
         right_result = _translate_with_fallback(provider, right)
         return TranslationResult(
@@ -229,6 +228,50 @@ def _split_scenes(cues: Sequence[SubtitleCue], scene_gap_us: int) -> list[list[S
     if current:
         scenes.append(current)
     return scenes
+
+
+def _batch_with_cues(
+    batch: TranslationBatch,
+    cues: Sequence[TranslationText],
+) -> TranslationBatch:
+    relevant_text = (*batch.context_before, *cues, *batch.context_after)
+    return TranslationBatch(
+        source_language=batch.source_language,
+        target_language=batch.target_language,
+        dialogue_register=batch.dialogue_register,
+        glossary=_relevant_glossary(batch.glossary, relevant_text),
+        context_before=batch.context_before,
+        cues=cues,
+        context_after=batch.context_after,
+    )
+
+
+def _relevant_glossary(
+    glossary: Mapping[str, str],
+    text_items: Sequence[TranslationText],
+) -> dict[str, str]:
+    normalized_texts = tuple(_normalized_match_text(item.text) for item in text_items)
+    return {
+        source: target
+        for source, target in glossary.items()
+        if any(_contains_glossary_source(text, source) for text in normalized_texts)
+    }
+
+
+def _contains_glossary_source(normalized_text: str, source: str) -> bool:
+    normalized_source = _normalized_match_text(source)
+    if not normalized_source:
+        return False
+    pattern = regex.escape(normalized_source)
+    if GLOSSARY_WORD_CHARACTER.fullmatch(normalized_source[0]):
+        pattern = rf"(?<![\p{{L}}\p{{N}}\p{{M}}_]){pattern}"
+    if GLOSSARY_WORD_CHARACTER.fullmatch(normalized_source[-1]):
+        pattern = rf"{pattern}(?![\p{{L}}\p{{N}}\p{{M}}_])"
+    return regex.search(pattern, normalized_text) is not None
+
+
+def _normalized_match_text(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
 def _translation_text(cue: SubtitleCue) -> TranslationText:
