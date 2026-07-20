@@ -21,6 +21,27 @@ class UnusedProvider:
         raise AssertionError("Provider must not run for invalid pipeline settings")
 
 
+@pytest.mark.parametrize("decode_seconds", [float("nan"), float("inf"), float("-inf"), -1.0])
+def test_pipeline_rejects_invalid_decode_seconds(
+    decode_seconds: float,
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(InvalidInputError, match="finite nonnegative"):
+        run_embedded_subtitle_pipeline(
+            tmp_path / "missing.mkv",
+            output=tmp_path / "output.mkv",
+            subtitle_output=tmp_path / "output.srt",
+            manifest_output=tmp_path / "output.json",
+            source_language="en",
+            target_language="fa",
+            title="Persian",
+            provider=UnusedProvider(),
+            model_name="unused",
+            settings=TranslationSettings(source_language="en", target_language="fa"),
+            decode_seconds=decode_seconds,
+        )
+
+
 @pytest.mark.parametrize(
     ("source_language", "target_language", "settings", "message"),
     [

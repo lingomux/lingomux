@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import platform
 import tempfile
 from pathlib import Path
@@ -64,6 +65,8 @@ def run_embedded_subtitle_pipeline(
     forced: bool = False,
     source_stream_index: int | None = None,
 ) -> PipelineResult:
+    if not math.isfinite(decode_seconds) or decode_seconds < 0:
+        raise InvalidInputError("Decode seconds must be a finite nonnegative number")
     normalized_source_language = normalize_language_tag(source_language)
     normalized_target_language = normalize_translation_target(target_language)
     settings_source_language = normalize_language_tag(settings.source_language)
