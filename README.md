@@ -231,6 +231,33 @@ uv run lingomux transcribe episode.mkv --audio-track 1 --model medium --initial-
 
 This stage writes source-language SRT. Use `translate`, `lint`, and `mux` for the remaining stages. The `run` command does not yet connect this audio path automatically.
 
+Library code can join those stages and publish the source transcription, translated sidecar, and
+muxed media in one artifact transaction:
+
+```python
+from pathlib import Path
+
+from lingomux import run_speech_subtitle_pipeline
+from lingomux.translation import OllamaProvider, TranslationSettings
+
+result = run_speech_subtitle_pipeline(
+    Path("film.mkv"),
+    output=Path("film.fa.mkv"),
+    transcription_output=Path("film.en.srt"),
+    subtitle_output=Path("film.fa.srt"),
+    source_language="en",
+    target_language="fa",
+    title="Persian",
+    provider=OllamaProvider(model="qwen2.5:14b"),
+    provider_model="qwen2.5:14b",
+    whisper_model="small",
+    settings=TranslationSettings(source_language="en", target_language="fa"),
+)
+```
+
+The result keeps the Whisper model and translation model in separate fields. It also contains the
+audio selection, translation quality, subtitle lint, and final media verification reports.
+
 ### 3. Correct external timing when needed
 
 If you have a source-language SRT from another release, align it to a known-good embedded reference:
@@ -476,7 +503,8 @@ The integration suite generates a short MKV with video, audio, English SRT, and 
 
 ## Current limits
 
-- `run` requires an embedded text source track; `transcribe` is a separate stage.
+- `run` requires an embedded text source track. Library callers can use
+  `run_speech_subtitle_pipeline` for the joined Whisper, translation, and soft-subtitle mux path.
 - Ollama is the only translation adapter.
 - Styled output uses ASS and depends on player support. MP4-family output uses `mov_text`.
 - Hard-sub output supports software `libx264` and `libx265` encoding. Hardware encoders and WebM output are not exposed yet.

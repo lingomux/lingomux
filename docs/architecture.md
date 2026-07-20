@@ -20,10 +20,10 @@ flowchart LR
     K --> L[Verify output]
 ```
 
-Local transcription is available as a staged command through an installed OpenAI Whisper CLI.
-Audio alignment, target cue fitting, and existing-track validation remain planned. `run` executes
-an embedded text path only when every source stream can be copied into Matroska. Joining local
-transcription to that one-command path is separate work.
+Local transcription is available through an installed OpenAI Whisper CLI. Library callers can run
+the speech path from audio selection through checked soft-subtitle muxing. Audio alignment and
+target cue fitting remain planned. The `run` command still accepts only an embedded text source,
+so CLI wiring for the speech path remains separate work.
 
 ## Core contracts
 
@@ -68,8 +68,9 @@ Automatic audio selection favors a requested language, then default or original 
 
 ### Media output
 
-Standalone muxing writes a temporary sibling for MKV, MP4, M4V, or MOV output. The pipeline
-still targets Matroska and stages its media, sidecar, and manifest separately before promotion.
+Standalone muxing writes a temporary sibling for MKV, MP4, M4V, or MOV output. Pipelines still
+target Matroska. The embedded path stages media, translated sidecar, and manifest together. The
+speech path stages media, source transcription, and translated sidecar together.
 FFmpeg maps every input stream and the new subtitle. It copies video and audio. The MP4 adapter
 converts the new subtitle to `mov_text`; the Matroska adapter preserves ASS and SSA or converts
 WebVTT to SRT. Before promotion, LingoMux checks:
