@@ -115,11 +115,13 @@ is parsed, linted, checked against its declared script, and compared with media 
 encoding. An invalid local candidate is skipped in favor of the next source.
 
 When no target exists, the service can translate a tagged local source or embedded source through
-a lazy offline provider. Optional Whisper transcription is the last source and does not permit a
-model download by default. The source report is passed to Whisper and the burn service, avoiding
-two repeated ffprobe calls. Accepted provider, translated, and transcribed targets are copied to a
-content-addressed sidecar beside the media before encoding. A later run finds that sidecar before
-opening a provider or model. Embedded extraction and other working files stay temporary.
+a lazy offline provider. Optional local speech transcription is the last source and does not
+permit a model download by default. Automatic selection prefers an installed faster-whisper
+Python package, then uses OpenAI Whisper. The source report is passed to either engine and the burn
+service, avoiding two repeated ffprobe calls. Accepted provider, translated, and transcribed
+targets are copied to a content-addressed sidecar beside the media before encoding. A later run
+finds that sidecar before opening a provider or model. Embedded extraction and other working files
+stay temporary.
 
 Encoder selection starts a one-frame NVENC probe before choosing NVENC or libx264. Output
 verification remains identical to the direct `burn` path.

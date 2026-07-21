@@ -355,16 +355,17 @@ Translate an English sidecar or embedded English track with installed Argos pack
 lingomux auto-burn film.mkv -l fa --from en
 ```
 
-Use cached OpenAI Whisper only when there is no usable text source:
+Use a cached local speech model only when there is no usable text source:
 
 ```console
 lingomux auto-burn film.mkv -l fa --from en --whisper --whisper-model small
 ```
 
-The Whisper fallback is opt-in because a full film transcription can take time. Model downloads
-are off unless `--allow-model-download` is supplied. When transcription or translation creates
-the target, the accepted target sidecar is saved for later runs. Use `--temporary-subtitle` when
-the sidecar should exist only for the current job.
+The speech fallback is opt-in because a full film transcription can take time. `auto` prefers a
+discovered faster-whisper installation and otherwise uses OpenAI Whisper. Model downloads are off
+unless `--allow-model-download` is supplied. When transcription or translation creates the target,
+the accepted target sidecar is saved for later runs. Use `--temporary-subtitle` when the sidecar
+should exist only for the current job.
 
 Automatic selection with appearance settings:
 

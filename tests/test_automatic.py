@@ -1,4 +1,6 @@
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
 from pytest import MonkeyPatch
@@ -14,7 +16,8 @@ from lingomux.errors import InvalidInputError
 from lingomux.media import BurnResult, BurnVerification
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.subtitles import AssStyle
-from lingomux.transcription import WhisperTranscriptionReport
+from lingomux.transcription import FasterWhisperTranscriptionReport, WhisperTranscriptionReport
+from lingomux.transcription.discovery import PythonModuleRuntime
 from lingomux.translation import TranslationBatch, TranslationResult, TranslationText
 
 VALID_PERSIAN_SRT = "1\n00:00:00,100 --> 00:00:01,500\nاین یک زیرنویس فارسی است.\n"
@@ -350,15 +353,80 @@ def test_automatic_burn_transcribes_then_translates_offline(
         translation_provider_factory=OfflineProvider,
         source_language="en",
         whisper_fallback=True,
+        speech_engine="whisper",
         whisper_model="small",
         whisper_device="cuda",
         audio_stream_index=1,
     )
 
     assert result.selection.source == "translated"
+    assert result.selection.transcription_engine == "whisper"
     assert result.selection.transcription_model == "small"
     assert result.selection.translated_from == "en"
     assert result.saved_subtitle is not None
+
+
+def test_automatic_burn_prefers_discovered_faster_whisper(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+    output = tmp_path / "out.mkv"
+    report = _media_report(
+        media,
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(index=1, kind="audio", codec="aac", language="fa"),
+    )
+    python = tmp_path / "python.exe"
+    python.write_bytes(b"python")
+
+    _use_media_report(monkeypatch, report)
+    monkeypatch.setattr("lingomux.automatic.select_automatic_video_encoder", lambda: "libx264")
+
+    def fake_discovery(**_options: object) -> PythonModuleRuntime:
+        return PythonModuleRuntime(
+            executable=python,
+            python_version="3.12.10",
+            package="faster-whisper",
+            package_version="1.2.1",
+        )
+
+    def fake_transcribe(_media: Path, **options: object) -> FasterWhisperTranscriptionReport:
+        assert options["python_executable"] == python.resolve()
+        assert options["media_report"] is report
+        assert options["compute_type"] == "int8"
+        subtitle = Path(str(options["output"]))
+        subtitle.write_text(VALID_PERSIAN_SRT, encoding="utf-8")
+        return cast(
+            FasterWhisperTranscriptionReport,
+            SimpleNamespace(output=str(subtitle), language="fa", model="small"),
+        )
+
+    def fake_burn(_media: Path, selected: Path, **_options: object) -> BurnResult:
+        assert selected.read_text(encoding="utf-8") == VALID_PERSIAN_SRT
+        return _burn_result(output, encoder="libx264")
+
+    monkeypatch.setattr("lingomux.automatic.discover_python_module", fake_discovery)
+    monkeypatch.setattr(
+        "lingomux.automatic.transcribe_media_with_faster_whisper",
+        fake_transcribe,
+    )
+    monkeypatch.setattr("lingomux.automatic.burn_subtitle", fake_burn)
+
+    result = burn_automatically(
+        media,
+        language="fa",
+        output=output,
+        source_language="fa",
+        whisper_fallback=True,
+        whisper_model="small",
+        faster_compute_type="int8",
+    )
+
+    assert result.selection.source == "transcribed"
+    assert result.selection.transcription_engine == "faster-whisper"
+    assert result.selection.transcription_model == "small"
 
 
 def test_automatic_burn_uses_provider_only_as_fallback(

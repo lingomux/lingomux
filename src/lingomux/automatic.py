@@ -37,7 +37,11 @@ from lingomux.subtitles import (
     read_subtitle,
     write_srt,
 )
-from lingomux.transcription import transcribe_media_with_whisper
+from lingomux.transcription import (
+    transcribe_media_with_faster_whisper,
+    transcribe_media_with_whisper,
+)
+from lingomux.transcription.discovery import discover_python_module
 from lingomux.translation import (
     TranslationProvider,
     TranslationSettings,
@@ -74,6 +78,7 @@ class AutomaticSubtitleSelection(BaseModel):
     synchronized: bool = False
     translated_from: str | None = None
     translation_provider: str | None = None
+    transcription_engine: str | None = None
     transcription_model: str | None = None
 
 
@@ -154,10 +159,12 @@ def burn_automatically(
     translation_provider_factory: TranslationProviderFactory | None = None,
     source_language: str | None = None,
     whisper_fallback: bool = False,
+    speech_engine: Literal["auto", "whisper", "faster-whisper"] = "auto",
     whisper_model: str = "turbo",
     whisper_model_directory: Path | None = None,
     whisper_device: str | None = None,
     whisper_threads: int = 0,
+    faster_compute_type: str = "default",
     allow_model_download: bool = False,
     search_local: bool = True,
     search_embedded: bool = True,
@@ -212,10 +219,12 @@ def burn_automatically(
             translation_provider_factory=translation_provider_factory,
             source_language=source_language,
             whisper_fallback=whisper_fallback,
+            speech_engine=speech_engine,
             whisper_model=whisper_model,
             whisper_model_directory=whisper_model_directory,
             whisper_device=whisper_device,
             whisper_threads=whisper_threads,
+            faster_compute_type=faster_compute_type,
             allow_model_download=allow_model_download,
             search_local=search_local,
             search_embedded=search_embedded,
@@ -298,10 +307,12 @@ def _select_subtitle_source(
     translation_provider_factory: TranslationProviderFactory | None,
     source_language: str | None,
     whisper_fallback: bool,
+    speech_engine: Literal["auto", "whisper", "faster-whisper"],
     whisper_model: str,
     whisper_model_directory: Path | None,
     whisper_device: str | None,
     whisper_threads: int,
+    faster_compute_type: str,
     allow_model_download: bool,
     search_local: bool,
     search_embedded: bool,
@@ -439,10 +450,12 @@ def _select_subtitle_source(
             provider_factory=translation_provider_factory,
             work_directory=work_directory,
             audio_stream_index=audio_stream_index,
+            speech_engine=speech_engine,
             model=whisper_model,
             model_directory=whisper_model_directory,
             device=whisper_device,
             threads=whisper_threads,
+            faster_compute_type=faster_compute_type,
             allow_model_download=allow_model_download,
         )
 
@@ -531,6 +544,7 @@ def _translate_selected_subtitle(
     source_detail: str,
     provider_factory: TranslationProviderFactory,
     work_directory: Path,
+    transcription_engine: str | None = None,
     transcription_model: str | None = None,
 ) -> tuple[Path, AutomaticSubtitleSelection, SubtitleMediaFit]:
     document = read_subtitle(subtitle_path, language=source_language)
@@ -564,6 +578,7 @@ def _translate_selected_subtitle(
             detail=f"{source_detail} through {provider.name}",
             translated_from=source_language,
             translation_provider=provider.name,
+            transcription_engine=transcription_engine,
             transcription_model=transcription_model,
         ),
         fit,
@@ -579,24 +594,43 @@ def _transcribe_fallback(
     provider_factory: TranslationProviderFactory | None,
     work_directory: Path,
     audio_stream_index: int | None,
+    speech_engine: Literal["auto", "whisper", "faster-whisper"],
     model: str,
     model_directory: Path | None,
     device: str | None,
     threads: int,
+    faster_compute_type: str,
     allow_model_download: bool,
 ) -> tuple[Path, AutomaticSubtitleSelection, SubtitleMediaFit]:
-    transcription = transcribe_media_with_whisper(
-        media,
-        output=work_directory / "speech.srt",
-        media_report=report,
-        language=source_language,
-        audio_stream_index=audio_stream_index,
-        model=model,
-        model_directory=model_directory,
-        device=device,
-        threads=threads,
-        allow_model_download=allow_model_download,
-    )
+    selected_engine, python_executable = _select_speech_engine(speech_engine)
+    if selected_engine == "faster-whisper":
+        transcription = transcribe_media_with_faster_whisper(
+            media,
+            output=work_directory / "speech.srt",
+            media_report=report,
+            language=source_language,
+            audio_stream_index=audio_stream_index,
+            model=model,
+            model_directory=model_directory,
+            python_executable=python_executable,
+            device=device or "auto",
+            compute_type=faster_compute_type,
+            threads=threads,
+            allow_model_download=allow_model_download,
+        )
+    else:
+        transcription = transcribe_media_with_whisper(
+            media,
+            output=work_directory / "speech.srt",
+            media_report=report,
+            language=source_language,
+            audio_stream_index=audio_stream_index,
+            model=model,
+            model_directory=model_directory,
+            device=device,
+            threads=threads,
+            allow_model_download=allow_model_download,
+        )
     speech_path = Path(transcription.output)
     if languages_match(transcription.language, target_language):
         fit = assess_subtitle_fit(
@@ -608,7 +642,8 @@ def _transcribe_fallback(
             speech_path,
             AutomaticSubtitleSelection(
                 source="transcribed",
-                detail=f"Whisper {transcription.model}",
+                detail=f"{selected_engine} {transcription.model}",
+                transcription_engine=selected_engine,
                 transcription_model=transcription.model,
             ),
             fit,
@@ -622,11 +657,23 @@ def _transcribe_fallback(
         report,
         source_language=transcription.language,
         target_language=target_language,
-        source_detail=f"Whisper {transcription.model}",
+        source_detail=f"{selected_engine} {transcription.model}",
         provider_factory=provider_factory,
         work_directory=work_directory,
+        transcription_engine=selected_engine,
         transcription_model=transcription.model,
     )
+
+
+def _select_speech_engine(
+    requested: Literal["auto", "whisper", "faster-whisper"],
+) -> tuple[Literal["whisper", "faster-whisper"], Path | None]:
+    if requested != "auto":
+        return requested, None
+    runtime = discover_python_module(module="faster_whisper", distribution="faster-whisper")
+    if runtime is not None:
+        return "faster-whisper", runtime.executable
+    return "whisper", None
 
 
 def _select_translation_source(

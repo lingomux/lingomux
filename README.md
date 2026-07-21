@@ -79,8 +79,10 @@ Translation providers receive stable cue IDs, source text, nearby dialogue, a re
 without an LLM or local server. Install it in the LingoMux Python environment and install the
 language packages you need. [OpenAI Whisper](https://github.com/openai/whisper) is optional.
 LingoMux can find its command on `PATH` or its package in a discoverable Python environment.
-Whisper model downloads stay disabled unless `--allow-model-download` is present. `mkvmerge` is
-also optional. `lingomux doctor` reports command-line tools.
+[faster-whisper](https://github.com/SYSTRAN/faster-whisper) is also discovered across local Python
+environments and is preferred by the automatic speech fallback when installed. Model downloads
+stay disabled unless `--allow-model-download` is present. `mkvmerge` is also optional.
+`lingomux doctor` reports command-line tools.
 
 The `burn` command requires an FFmpeg build with the libass `ass` filter. Common FFmpeg packages include it. FFmpeg reports a direct filter error when a local build does not.
 
@@ -122,8 +124,8 @@ The command checks these sources in order:
 3. OpenSubtitles, using file hash and release evidence, when a key and `--allow-network` are
    present.
 4. A local or embedded source-language subtitle translated by installed Argos packages.
-5. Installed OpenAI Whisper when `--whisper` is present, followed by Argos when the detected
-   speech language differs from the target.
+5. Installed faster-whisper or OpenAI Whisper when `--whisper` is present, followed by Argos when
+   the detected speech language differs from the target.
 
 Each candidate is parsed before encoding. Blocking cue errors, an incompatible language script,
 or a subtitle that ends well after the media causes that candidate to be skipped. The command
@@ -159,11 +161,12 @@ If the video has no text subtitle, opt in to cached local Whisper transcription 
 lingomux auto-burn "Example.Show.S03E05.mkv" -l fa --from en --whisper --whisper-model small
 ```
 
-That command does not download a Whisper model by default. Cache the model first, or add
-`--allow-model-download` for the initial run. Whisper transcription and Argos translation are
-model outputs. The timing, script, number, glossary, and subtitle rules can reject clear failures,
-but they cannot prove that every line has the intended meaning. Review remains necessary for a
-release.
+The default `--speech-engine auto` selects a discovered faster-whisper installation first, then
+OpenAI Whisper. Use `--speech-engine whisper` or `--speech-engine faster-whisper` to require one.
+The command does not download a model by default. Cache the model first, or add
+`--allow-model-download` for the initial run. Speech transcription and Argos translation are model
+outputs. The timing, script, number, glossary, and subtitle rules can reject clear failures, but
+they cannot prove that every line has the intended meaning. Review remains necessary for a release.
 
 The [offline automation and speed plan](docs/offline-automation.md) records the tool comparison,
 decision order, current evidence, and next performance work.

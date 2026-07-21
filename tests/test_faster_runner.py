@@ -99,6 +99,68 @@ def test_transcribe_media_runs_faster_whisper_worker(
     assert "--language" in calls[1]
 
 
+def test_faster_whisper_reuses_a_matching_media_report(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    media = tmp_path / "movie.mkv"
+    media.write_bytes(b"media")
+    python = tmp_path / "python.exe"
+    python.write_bytes(b"python")
+    report = MediaReport(
+        path=str(media.resolve()),
+        format_name="matroska",
+        streams=[StreamInfo(index=1, kind="audio", codec="aac", language="en")],
+    )
+
+    def reject_probe(_path: Path) -> MediaReport:
+        raise AssertionError("media should not be probed")
+
+    def fake_discovery(**_options: object) -> PythonModuleRuntime:
+        return PythonModuleRuntime(
+            executable=python,
+            python_version="3.12.10",
+            package="faster-whisper",
+            package_version="1.2.1",
+        )
+
+    def fake_run(
+        arguments: Sequence[str | Path],
+        *,
+        timeout: float | None = None,
+    ) -> CommandResult:
+        del timeout
+        rendered = tuple(str(item) for item in arguments)
+        if rendered[0] == str(python):
+            Path(rendered[3]).write_text(
+                '{"model":"small","device":"cpu","compute_type":"int8",'
+                '"language":"en","segments":['
+                '{"start":0.0,"end":1.0,"text":"Hello","words":[]}]}',
+                encoding="utf-8",
+            )
+        return CommandResult(args=rendered, stdout="", stderr="")
+
+    monkeypatch.setattr("lingomux.transcription.faster_runner.probe_media", reject_probe)
+    monkeypatch.setattr(
+        "lingomux.transcription.faster_runner.discover_python_module",
+        fake_discovery,
+    )
+    monkeypatch.setattr("lingomux.transcription.faster_runner.run_command", fake_run)
+
+    result = transcribe_media_with_faster_whisper(
+        media,
+        output=tmp_path / "movie.en.srt",
+        media_report=report,
+        language="en",
+        model="small",
+        python_executable=python,
+        device="cpu",
+        compute_type="int8",
+    )
+
+    assert result.cue_count == 1
+
+
 def test_transcription_package_exports_faster_whisper() -> None:
     from lingomux import transcription
 

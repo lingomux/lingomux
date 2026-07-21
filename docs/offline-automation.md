@@ -13,7 +13,7 @@ language is missing.
 
 LingoMux supports these local choices:
 
-- OpenAI Whisper for optional speech recognition
+- faster-whisper or OpenAI Whisper for optional speech recognition
 - Argos Translate for optional offline machine translation
 - FFmpeg and libass for media inspection, rendering, encoding, and decode checks
 
@@ -29,15 +29,16 @@ source and requires explicit consent.
 | 3 | Valid embedded target text | Low | No translation is needed |
 | 4 | Ranked provider target | Low to medium | A human target subtitle is usually better than local MT |
 | 5 | Local or embedded source plus Argos | Medium | Timing is retained, only text changes |
-| 6 | Whisper plus Argos | High | Audio must be decoded and transcribed before translation |
+| 6 | Local speech recognition plus Argos | High | Audio must be decoded and transcribed before translation |
 
 Each accepted target is parsed and linted. The declared language script is checked, and the last
 cue is compared with media duration. A failed local candidate is skipped before video encoding.
 Provider and generated targets receive content-addressed sidecar names, which makes a later run
 local and avoids repeated work.
 
-Whisper is opt-in because a film-length transcription may take much longer than acquisition or
-translation. Model download is a separate opt-in action.
+Speech recognition is opt-in because a film-length transcription may take much longer than
+acquisition or translation. The automatic engine prefers a discovered faster-whisper package and
+otherwise uses OpenAI Whisper. Model download is a separate opt-in action.
 
 ## Related projects
 
@@ -48,7 +49,7 @@ translation. Model download is a separate opt-in action.
 | [ffsubsync](https://github.com/smacke/ffsubsync) | Language-independent speech activity alignment and offset search | Use activity correlation only when match confidence and margin pass fixed thresholds |
 | [alass](https://github.com/kaegi/alass) | Interval alignment with split and constant-offset modes | Add piecewise alignment only after edition mismatch checks can reject missing or reordered scenes |
 | [OpenAI Whisper](https://github.com/openai/whisper) | Local multilingual ASR with several model sizes | Support an installed command or discovered Python package, require a cached model by default |
-| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | CTranslate2 inference, quantized compute, batching, word timing, and optional VAD | Keep it as the preferred future speed tier when evidence thresholds are complete |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | CTranslate2 inference, quantized compute, batching, word timing, and optional VAD | Prefer a discovered install for the current automatic speech tier, while keeping confidence gates open work |
 | [WhisperX](https://github.com/m-bain/whisperX) | VAD, batching, and forced word alignment | Keep it optional for timing-sensitive review because it adds language-specific alignment models |
 | [Argos Translate](https://github.com/argosopentech/argos-translate) | Offline OpenNMT packages, Python API, and installed-language pivoting | Use installed packages only, preserve cue identity, and pass output through existing checks |
 | [CTranslate2](https://github.com/OpenNMT/CTranslate2) | CPU and GPU Transformer inference with quantized compute types | Use through supported adapters instead of adding another model runtime to core |
@@ -80,7 +81,7 @@ Translate an English text source with installed Argos packages:
 lingomux auto-burn film.mkv -l fa --from en
 ```
 
-Use cached Whisper only when no text source exists:
+Use a cached local speech model only when no text source exists:
 
 ```console
 lingomux auto-burn film.mkv -l fa --from en --whisper --whisper-model small
@@ -114,7 +115,7 @@ anchor distribution remain open work.
 1. Save stage state so an interrupted encode does not repeat acquisition, ASR, or translation.
 2. Add series batch processing that skips accepted outputs and respects provider quotas.
 3. Add a provider cache policy with expiry, terms, attribution, and removal behavior.
-4. Select faster-whisper when its installed model and confidence policy are known.
+4. Add faster-whisper batch inference after the confidence policy and memory limits are measured.
 5. Extract audio once and share it between ASR and synchronization.
 6. Cache encoder capability by FFmpeg identity and a short expiry, then retry safely if hardware
    availability changes.

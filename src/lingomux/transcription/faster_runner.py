@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from lingomux.errors import InvalidInputError, TranscriptionError
 from lingomux.languages import normalize_language_tag
 from lingomux.media import probe_media
+from lingomux.media.models import MediaReport
 from lingomux.paths import prepare_output, promote_outputs
 from lingomux.process import run_command
 from lingomux.subtitles import lint_document, read_srt, write_srt
@@ -52,6 +53,7 @@ def transcribe_media_with_faster_whisper(
     media: Path,
     *,
     output: Path,
+    media_report: MediaReport | None = None,
     language: str | None = None,
     audio_stream_index: int | None = None,
     model: str = "large-v3",
@@ -93,9 +95,11 @@ def transcribe_media_with_faster_whisper(
             "faster-whisper is not installed in a discoverable Python environment; "
             "pass --python-executable"
         )
-    media_report = probe_media(source)
+    source_report = media_report or probe_media(source)
+    if media_report is not None and Path(source_report.path).resolve() != source:
+        raise InvalidInputError("Media report does not describe the faster-whisper source")
     selection = select_audio_track(
-        media_report,
+        source_report,
         language=normalized_language,
         stream_index=audio_stream_index,
     )

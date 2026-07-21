@@ -982,6 +982,10 @@ def auto_burn_subtitle(
             help="Transcribe media when no usable text subtitle exists.",
         ),
     ] = False,
+    speech_engine: Annotated[
+        Literal["auto", "whisper", "faster-whisper"],
+        typer.Option(help="Speech engine used by the automatic fallback."),
+    ] = "auto",
     whisper_model: Annotated[
         str,
         typer.Option(help="Cached OpenAI Whisper model used by automatic transcription."),
@@ -1003,6 +1007,10 @@ def auto_burn_subtitle(
         int,
         typer.Option(min=0, help="CPU threads used by Whisper, zero is automatic."),
     ] = 0,
+    faster_compute_type: Annotated[
+        str,
+        typer.Option(help="faster-whisper compute type such as default, int8, or float16."),
+    ] = "default",
     allow_model_download: Annotated[
         bool,
         typer.Option(help="Permit Whisper to download a missing model."),
@@ -1183,10 +1191,12 @@ def auto_burn_subtitle(
             ),
             source_language=source_language,
             whisper_fallback=whisper_fallback,
+            speech_engine=speech_engine,
             whisper_model=whisper_model,
             whisper_model_directory=whisper_model_directory,
             whisper_device=whisper_device,
             whisper_threads=whisper_threads,
+            faster_compute_type=faster_compute_type,
             allow_model_download=allow_model_download,
             search_local=search_local,
             search_embedded=search_embedded,
