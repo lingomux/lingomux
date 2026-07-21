@@ -56,6 +56,36 @@ def test_studio_server_bootstraps_session_and_lists_files(tmp_path: Path) -> Non
         assert commands.status == 200
         assert "transcribe-fast" in {item["name"] for item in commands_payload}
 
+        preview_body = json.dumps({"command": "inspect", "values": {"media": "film.mkv"}}).encode()
+        preview_headers = {
+            "Content-Type": "application/json",
+            "Cookie": session_cookie,
+            "Origin": origin,
+            "X-LingoMux-CSRF": session_payload["csrf_token"],
+        }
+        connection.request(
+            "POST",
+            "/api/v1/preview",
+            body=preview_body,
+            headers=preview_headers,
+        )
+        preview = connection.getresponse()
+        preview_payload = json.loads(preview.read())
+        assert preview.status == 200
+        assert preview_payload["arguments"] == ["inspect", "film.mkv"]
+
+        denied_headers = dict(preview_headers)
+        del denied_headers["X-LingoMux-CSRF"]
+        connection.request(
+            "POST",
+            "/api/v1/preview",
+            body=preview_body,
+            headers=denied_headers,
+        )
+        denied_preview = connection.getresponse()
+        denied_preview.read()
+        assert denied_preview.status == 403
+
         connection.request("GET", "/api/v1/files", headers={"Cookie": session_cookie})
         listing = connection.getresponse()
         listing_payload = json.loads(listing.read())

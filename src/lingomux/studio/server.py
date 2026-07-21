@@ -9,19 +9,23 @@ from pathlib import Path
 from typing import cast
 from urllib.parse import parse_qs, quote, urlsplit
 
+from pydantic import ValidationError
+
 from lingomux import __version__
 from lingomux.errors import InvalidInputError, LingoMuxError, sanitize_external_text
 from lingomux.studio.auth import StudioSessionStore, StudioSessionTokens, session_cookie
 from lingomux.studio.capabilities import StudioCapability, collect_studio_capabilities
 from lingomux.studio.jobs import StudioJobManager
-from lingomux.studio.models import CommandDefinition, StudioSession, StudioStatus
-from lingomux.studio.workspace import StudioWorkspace
+from lingomux.studio.models import CommandDefinition, CommandRequest, StudioSession, StudioStatus
+from lingomux.studio.preview import preview_command
+from lingomux.studio.workspace import StudioWorkspace, validate_workspace_request
 
 STATIC_TYPES = {
     "app.css": "text/css; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8",
     "index.html": "text/html; charset=utf-8",
 }
+MAXIMUM_API_BYTES = 1_000_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +119,12 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         if route == "/api/v1/session":
             self._bootstrap_session()
             return
+        session = self._authorized_session()
+        if session is None or not self._valid_csrf(session):
+            return
+        if route == "/api/v1/preview":
+            self._preview_command()
+            return
         self._send_error(HTTPStatus.NOT_FOUND, "route-not-found", "Route was not found")
 
     def _bootstrap_session(self) -> None:
@@ -141,6 +151,19 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         )
         self._send_json(HTTPStatus.OK, status.model_dump(mode="json"))
 
+    def _preview_command(self) -> None:
+        request = self._read_command_request()
+        if request is None:
+            return
+        state = self.studio_server.studio_state
+        try:
+            validated = validate_workspace_request(state.catalog, request, state.workspace)
+            preview = preview_command(state.catalog, validated)
+        except LingoMuxError as error:
+            self._send_error(HTTPStatus.BAD_REQUEST, "invalid-command", str(error))
+            return
+        self._send_json(HTTPStatus.OK, preview.model_dump(mode="json"))
+
     def _send_listing(self, selected: str) -> None:
         try:
             listing = self.studio_server.studio_state.workspace.listing(selected)
@@ -160,6 +183,43 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 "Studio session is required",
             )
         return session
+
+    def _valid_csrf(self, session: StudioSessionTokens) -> bool:
+        supplied = self.headers.get("X-LingoMux-CSRF")
+        if not self.studio_server.studio_state.sessions.valid_csrf(session, supplied):
+            self._send_error(HTTPStatus.FORBIDDEN, "invalid-csrf", "CSRF token is invalid")
+            return False
+        return True
+
+    def _read_command_request(self) -> CommandRequest | None:
+        content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().casefold()
+        if content_type != "application/json":
+            self._send_error(
+                HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
+                "json-required",
+                "Content-Type must be application/json",
+            )
+            return None
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            length = -1
+        if length < 1:
+            self._send_error(HTTPStatus.BAD_REQUEST, "invalid-length", "Request body is empty")
+            return None
+        if length > MAXIMUM_API_BYTES:
+            self._send_error(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                "request-too-large",
+                "Request body is too large",
+            )
+            return None
+        try:
+            payload = json.loads(self.rfile.read(length))
+            return CommandRequest.model_validate(payload)
+        except (json.JSONDecodeError, UnicodeDecodeError, ValidationError) as error:
+            self._send_error(HTTPStatus.BAD_REQUEST, "invalid-json", str(error))
+            return None
 
     def _valid_host(self) -> bool:
         supplied = self.headers.get("Host", "")
