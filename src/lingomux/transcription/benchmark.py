@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import statistics
+
 import regex
 from pydantic import BaseModel, ConfigDict, Field
+
+from lingomux.transcription.evidence import WordTiming
 
 
 class WordErrorReport(BaseModel):
@@ -13,6 +17,16 @@ class WordErrorReport(BaseModel):
     deletions: int = Field(ge=0)
     insertions: int = Field(ge=0)
     word_error_rate: float = Field(ge=0, allow_inf_nan=False)
+
+
+class WordBoundaryReport(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    matched_word_count: int = Field(ge=0)
+    unmatched_word_count: int = Field(ge=0)
+    median_error_us: int = Field(ge=0)
+    p95_error_us: int = Field(ge=0)
+    worst_error_us: int = Field(ge=0)
 
 
 def measure_word_error(reference: str, hypothesis: str) -> WordErrorReport:
@@ -28,6 +42,40 @@ def measure_word_error(reference: str, hypothesis: str) -> WordErrorReport:
         deletions=deletions,
         insertions=insertions,
         word_error_rate=errors / denominator,
+    )
+
+
+def measure_word_boundaries(
+    reference: tuple[WordTiming, ...],
+    hypothesis: tuple[WordTiming, ...],
+) -> WordBoundaryReport:
+    errors: list[int] = []
+    matched = 0
+    unmatched = abs(len(reference) - len(hypothesis))
+    for expected, actual in zip(reference, hypothesis, strict=False):
+        if (
+            expected.text.casefold() != actual.text.casefold()
+            or expected.start_us is None
+            or expected.end_us is None
+            or actual.start_us is None
+            or actual.end_us is None
+        ):
+            unmatched += 1
+            continue
+        matched += 1
+        errors.extend(
+            (
+                abs(expected.start_us - actual.start_us),
+                abs(expected.end_us - actual.end_us),
+            )
+        )
+    ordered = sorted(errors)
+    return WordBoundaryReport(
+        matched_word_count=matched,
+        unmatched_word_count=unmatched,
+        median_error_us=int(statistics.median(ordered)) if ordered else 0,
+        p95_error_us=ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))] if ordered else 0,
+        worst_error_us=ordered[-1] if ordered else 0,
     )
 
 
