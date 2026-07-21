@@ -361,3 +361,73 @@ Keep glossary files in source control only when their contents are safe to publi
 ```
 
 The job manifest stores a SHA-256 hash of this mapping, not its contents. This identifies which glossary state was used without copying terms into the audit record.
+
+## Local word-timed transcription
+
+Use the installed `faster_whisper` package without moving it into the project environment:
+
+```powershell
+lingomux transcribe-fast interview.mp4 -o interview.en.srt -l en --python-executable C:\Python312\python.exe --model base.en --device cuda --compute-type float16 --initial-prompt "LingoMux is the product name."
+```
+
+Example summary:
+
+```text
+output      interview.en.srt
+language    en (99.8%)
+audio track 1 (en)
+model       base.en on cuda float16
+engine      faster-whisper 1.2.1 on Python 3.12
+cues        2; words 15; timed 100.0%
+```
+
+The first uncached run includes model loading. A warm run is much faster. Compare the transcript
+against known text with the library benchmark helpers before changing prompts or beam size across
+a collection.
+
+## Live provider matching
+
+```powershell
+$env:OPENSUBTITLES_API_KEY="YOUR_API_KEY"
+lingomux search-subtitles "Example.Film.2026.mkv" -l fa --allow-network --json
+```
+
+Use the returned `candidate_id` when the first rank is tied:
+
+```powershell
+lingomux fetch-subtitle "Example.Film.2026.mkv" -l fa -o "Example.Film.2026.fa.srt" --candidate-id file:501 --allow-network
+```
+
+`fetch-subtitle` does not treat a provider score as proof that the subtitle matches the cut. Check
+the opening, a middle scene, and the ending before muxing.
+
+## Bitmap subtitle OCR
+
+List media tracks, find the absolute PGS or VobSub stream index, then run Tesseract:
+
+```powershell
+lingomux inspect disc-rip.mkv
+lingomux ocr disc-rip.mkv -o disc-rip.fa.srt -l fa --stream 4 --ocr-language fas --minimum-confidence 0.45
+```
+
+Use `--no-preprocess` when the source palette already produces clean high-resolution glyphs. Use
+`--scale 3 --contrast 1.7` for a small DVD bitmap. Low-confidence images are counted as rejected,
+not emitted as empty subtitle cues.
+
+## Browser review
+
+```powershell
+lingomux review film.mp4 film.fa.srt -l fa
+```
+
+The desktop layout keeps video beside timed text:
+
+![Desktop subtitle review](assets/review-ui.png)
+
+At a narrow viewport, controls and cue fields stack. The example below also shows cue filtering and
+RTL input:
+
+![Mobile subtitle review](assets/review-ui-mobile.png)
+
+The browser page never receives a filesystem path for media access. It requests a token-checked
+media route with HTTP ranges, and the server maps that route to the selected local file.
