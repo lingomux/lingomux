@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shutil
 import tempfile
@@ -58,6 +59,15 @@ LANGUAGE_NAME_ALIASES: dict[str, frozenset[str]] = {
     "he": frozenset({"hebrew"}),
     "ur": frozenset({"urdu"}),
 }
+FASTER_AUTO_MODELS: tuple[tuple[str, str], ...] = (
+    ("large-v3-turbo", "mobiuslabsgmbh/faster-whisper-large-v3-turbo"),
+    ("large-v3", "Systran/faster-whisper-large-v3"),
+    ("medium", "Systran/faster-whisper-medium"),
+    ("small", "Systran/faster-whisper-small"),
+    ("base", "Systran/faster-whisper-base"),
+    ("tiny", "Systran/faster-whisper-tiny"),
+)
+OPENAI_AUTO_MODELS = ("turbo", "large-v3", "medium", "small", "base", "tiny")
 
 SubtitleProviderFactory = Callable[[], SubtitleAcquisitionProvider]
 TranslationProviderFactory = Callable[[], TranslationProvider]
@@ -160,7 +170,7 @@ def burn_automatically(
     source_language: str | None = None,
     whisper_fallback: bool = False,
     speech_engine: Literal["auto", "whisper", "faster-whisper"] = "auto",
-    whisper_model: str = "turbo",
+    whisper_model: str = "auto",
     whisper_model_directory: Path | None = None,
     whisper_device: str | None = None,
     whisper_threads: int = 0,
@@ -603,6 +613,13 @@ def _transcribe_fallback(
     allow_model_download: bool,
 ) -> tuple[Path, AutomaticSubtitleSelection, SubtitleMediaFit]:
     selected_engine, python_executable = _select_speech_engine(speech_engine)
+    selected_model = select_cached_speech_model(
+        selected_engine,
+        model,
+        source_language=source_language,
+        model_directory=model_directory,
+        allow_model_download=allow_model_download,
+    )
     if selected_engine == "faster-whisper":
         transcription = transcribe_media_with_faster_whisper(
             media,
@@ -610,7 +627,7 @@ def _transcribe_fallback(
             media_report=report,
             language=source_language,
             audio_stream_index=audio_stream_index,
-            model=model,
+            model=selected_model,
             model_directory=model_directory,
             python_executable=python_executable,
             device=device or "auto",
@@ -625,7 +642,7 @@ def _transcribe_fallback(
             media_report=report,
             language=source_language,
             audio_stream_index=audio_stream_index,
-            model=model,
+            model=selected_model,
             model_directory=model_directory,
             device=device,
             threads=threads,
@@ -674,6 +691,97 @@ def _select_speech_engine(
     if runtime is not None:
         return "faster-whisper", runtime.executable
     return "whisper", None
+
+
+def select_cached_speech_model(
+    engine: Literal["whisper", "faster-whisper"],
+    requested: str,
+    *,
+    source_language: str | None,
+    model_directory: Path | None,
+    allow_model_download: bool,
+) -> str:
+    normalized = requested.strip()
+    if not normalized:
+        raise InvalidInputError("Speech model cannot be empty")
+    if normalized.casefold() != "auto":
+        return normalized
+    if engine == "faster-whisper":
+        return _automatic_faster_model(
+            source_language=source_language,
+            model_directory=model_directory,
+            allow_model_download=allow_model_download,
+        )
+    cache = (model_directory or _default_openai_model_cache()).resolve()
+    for model in OPENAI_AUTO_MODELS:
+        if (cache / f"{model}.pt").is_file():
+            return model
+    if allow_model_download:
+        return "turbo"
+    raise InvalidInputError(
+        f"No cached OpenAI Whisper model was found in {cache}; "
+        "choose --whisper-model or pass --allow-model-download"
+    )
+
+
+def _automatic_faster_model(
+    *,
+    source_language: str | None,
+    model_directory: Path | None,
+    allow_model_download: bool,
+) -> str:
+    if model_directory is not None and _is_ctranslate_model(model_directory):
+        return str(model_directory.resolve())
+    cache = (model_directory or _default_hugging_face_cache()).resolve()
+    candidates = list(FASTER_AUTO_MODELS)
+    if source_language is not None and languages_match(source_language, "en"):
+        english_models = tuple(
+            (name, f"Systran/faster-whisper-{name}")
+            for name in ("medium.en", "small.en", "base.en", "tiny.en")
+        )
+        candidates[2:2] = english_models
+    for model, repository in candidates:
+        if _cached_hugging_face_model(cache, repository):
+            return model
+    if allow_model_download:
+        return "large-v3-turbo"
+    raise InvalidInputError(
+        f"No cached faster-whisper model was found in {cache}; "
+        "choose --whisper-model or pass --allow-model-download"
+    )
+
+
+def _default_hugging_face_cache() -> Path:
+    explicit = os.environ.get("HUGGINGFACE_HUB_CACHE")
+    if explicit:
+        return Path(explicit)
+    hugging_face_home = os.environ.get("HF_HOME")
+    if hugging_face_home:
+        return Path(hugging_face_home) / "hub"
+    cache_home = os.environ.get("XDG_CACHE_HOME")
+    root = Path(cache_home) if cache_home else Path.home() / ".cache"
+    return root / "huggingface" / "hub"
+
+
+def _default_openai_model_cache() -> Path:
+    cache_home = os.environ.get("XDG_CACHE_HOME")
+    root = Path(cache_home) if cache_home else Path.home() / ".cache"
+    return root / "whisper"
+
+
+def _cached_hugging_face_model(cache: Path, repository: str) -> bool:
+    repository_directory = cache / f"models--{repository.replace('/', '--')}" / "snapshots"
+    if not repository_directory.is_dir():
+        return False
+    try:
+        snapshots = repository_directory.iterdir()
+        return any(_is_ctranslate_model(snapshot) for snapshot in snapshots)
+    except OSError:
+        return False
+
+
+def _is_ctranslate_model(path: Path) -> bool:
+    return path.is_dir() and (path / "config.json").is_file() and (path / "model.bin").is_file()
 
 
 def _select_translation_source(

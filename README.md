@@ -158,7 +158,7 @@ lingomux auto-burn "Example.Show.S03E05.mkv" -l fa --from en
 If the video has no text subtitle, opt in to cached local Whisper transcription on the same line:
 
 ```powershell
-lingomux auto-burn "Example.Show.S03E05.mkv" -l fa --from en --whisper --whisper-model small
+lingomux auto-burn "Example.Show.S03E05.mkv" -l fa --from en --whisper
 ```
 
 The default `--speech-engine auto` selects a discovered faster-whisper installation first, then

@@ -84,7 +84,7 @@ lingomux auto-burn film.mkv -l fa --from en
 Use a cached local speech model only when no text source exists:
 
 ```console
-lingomux auto-burn film.mkv -l fa --from en --whisper --whisper-model small
+lingomux auto-burn film.mkv -l fa --from en --whisper
 ```
 
 All appearance and encoder options can stay on the same command. The accepted target sidecar is

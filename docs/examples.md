@@ -358,7 +358,7 @@ lingomux auto-burn film.mkv -l fa --from en
 Use a cached local speech model only when there is no usable text source:
 
 ```console
-lingomux auto-burn film.mkv -l fa --from en --whisper --whisper-model small
+lingomux auto-burn film.mkv -l fa --from en --whisper
 ```
 
 The speech fallback is opt-in because a full film transcription can take time. `auto` prefers a

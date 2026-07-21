@@ -1538,6 +1538,7 @@ def test_auto_burn_runs_with_only_media_and_language(
     assert received["source_language"] is None
     assert received["whisper_fallback"] is False
     assert received["speech_engine"] == "auto"
+    assert received["whisper_model"] == "auto"
     assert received["allow_model_download"] is False
     style = cast(AssStyle, received["style"])
     assert style.font_name == "Vazirmatn"

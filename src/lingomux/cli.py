@@ -988,8 +988,8 @@ def auto_burn_subtitle(
     ] = "auto",
     whisper_model: Annotated[
         str,
-        typer.Option(help="Cached OpenAI Whisper model used by automatic transcription."),
-    ] = "turbo",
+        typer.Option(help="Cached speech model, or auto to select an installed model."),
+    ] = "auto",
     whisper_model_directory: Annotated[
         Path | None,
         typer.Option(

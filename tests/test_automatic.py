@@ -10,6 +10,7 @@ from lingomux.acquisition.workflow import SubtitleAcquisitionReport
 from lingomux.automatic import (
     burn_automatically,
     find_local_subtitle,
+    select_cached_speech_model,
     select_embedded_subtitle,
 )
 from lingomux.errors import InvalidInputError
@@ -79,6 +80,48 @@ def test_find_local_subtitle_prefers_a_checked_target_language_file(tmp_path: Pa
 
 def test_automatic_workflow_is_in_the_library_api() -> None:
     assert lingomux.burn_automatically is burn_automatically
+
+
+def test_automatic_model_selects_a_cached_faster_model(tmp_path: Path) -> None:
+    snapshot = tmp_path / "models--Systran--faster-whisper-large-v3" / "snapshots" / "revision"
+    snapshot.mkdir(parents=True)
+    (snapshot / "config.json").write_text("{}", encoding="utf-8")
+    (snapshot / "model.bin").write_bytes(b"model")
+
+    selected = select_cached_speech_model(
+        "faster-whisper",
+        "auto",
+        source_language="en",
+        model_directory=tmp_path,
+        allow_model_download=False,
+    )
+
+    assert selected == "large-v3"
+
+
+def test_automatic_model_selects_a_cached_openai_model(tmp_path: Path) -> None:
+    (tmp_path / "small.pt").write_bytes(b"model")
+
+    selected = select_cached_speech_model(
+        "whisper",
+        "auto",
+        source_language="en",
+        model_directory=tmp_path,
+        allow_model_download=False,
+    )
+
+    assert selected == "small"
+
+
+def test_automatic_model_requires_a_cache_without_download_consent(tmp_path: Path) -> None:
+    with pytest.raises(InvalidInputError, match="No cached faster-whisper model"):
+        select_cached_speech_model(
+            "faster-whisper",
+            "auto",
+            source_language=None,
+            model_directory=tmp_path,
+            allow_model_download=False,
+        )
 
 
 def test_find_local_subtitle_accepts_persian_name(tmp_path: Path) -> None:
