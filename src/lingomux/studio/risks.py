@@ -21,9 +21,7 @@ def active_command_risks(
             continue
         field = fields.get(risk.trigger_field)
         if field is None:
-            raise InvalidInputError(
-                f"Studio risk trigger is not defined: {risk.trigger_field}"
-            )
+            raise InvalidInputError(f"Studio risk trigger is not defined: {risk.trigger_field}")
         value = request.values.get(field.name, field.default)
         if value == risk.trigger_value:
             active.append(risk)

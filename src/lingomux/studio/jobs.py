@@ -100,9 +100,7 @@ class StudioJobManager:
         acknowledged = set(request.acknowledged_risks)
         missing = sorted(risk.kind.value for risk in active_risks if risk.kind not in acknowledged)
         if missing:
-            raise InvalidInputError(
-                f"Studio acknowledgement required: {', '.join(missing)}"
-            )
+            raise InvalidInputError(f"Studio acknowledgement required: {', '.join(missing)}")
         validated = StudioJobRequest(
             operation=operation,
             acknowledged_risks=request.acknowledged_risks,
@@ -181,8 +179,7 @@ class StudioJobManager:
             active_jobs = tuple(
                 record.job_id
                 for record in self._jobs.values()
-                if record.status
-                not in {JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED}
+                if record.status not in {JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED}
             )
         for job_id in active_jobs:
             self.cancel(job_id)

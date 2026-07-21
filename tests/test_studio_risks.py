@@ -50,10 +50,13 @@ def risk_catalog() -> tuple[CommandDefinition, ...]:
 
 
 def test_active_command_risks_use_field_defaults() -> None:
-    assert active_command_risks(
-        risk_catalog(),
-        CommandRequest(command="transcribe-fast"),
-    ) == ()
+    assert (
+        active_command_risks(
+            risk_catalog(),
+            CommandRequest(command="transcribe-fast"),
+        )
+        == ()
+    )
 
 
 def test_active_command_risks_include_enabled_conditions() -> None:

@@ -28,6 +28,26 @@ def catalog():
     return build_command_catalog(cast(TyperGroup, get_command(app)))
 
 
+@pytest.mark.parametrize("workers", [0, 17])
+def test_job_manager_rejects_invalid_worker_limits(tmp_path: Path, workers: int) -> None:
+    with pytest.raises(ValueError, match="worker count"):
+        StudioJobManager(
+            catalog(),
+            StudioWorkspace(tmp_path),
+            maximum_workers=workers,
+        )
+
+
+@pytest.mark.parametrize("history", [0, 10_001])
+def test_job_manager_rejects_invalid_history_limits(tmp_path: Path, history: int) -> None:
+    with pytest.raises(ValueError, match="history limit"):
+        StudioJobManager(
+            catalog(),
+            StudioWorkspace(tmp_path),
+            maximum_history=history,
+        )
+
+
 def test_job_manager_runs_validated_arguments(tmp_path: Path) -> None:
     manager = StudioJobManager(
         catalog(),
@@ -481,9 +501,7 @@ def test_job_manager_keeps_cancellation_before_worker_entry(tmp_path: Path) -> N
     assert future.set_running_or_notify_cancel() is True
     try:
         with patch.object(cast(Any, manager)._executor, "submit", return_value=future):
-            submitted = manager.submit(
-                StudioJobRequest(operation=CommandRequest(command="doctor"))
-            )
+            submitted = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
         requested = manager.cancel(submitted.job_id)
         cast(Any, manager)._run(submitted.job_id)
         finished = manager.get(submitted.job_id)
