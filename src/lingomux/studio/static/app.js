@@ -612,6 +612,7 @@ function fieldHint(field) {
 
 function collectCommandRequest(reportErrors = false) {
   if (!state.selectedCommand) return null;
+  validateLanguagePair();
   const valid = reportErrors
     ? elements.commandForm.reportValidity()
     : elements.commandForm.checkValidity();
@@ -642,6 +643,20 @@ function collectCommandRequest(reportErrors = false) {
     values,
     shell: elements.shellKind.value,
   };
+}
+
+function validateLanguagePair() {
+  const source = document.querySelector("#field-source_language");
+  const target = document.querySelector("#field-target_language");
+  if (!target) return true;
+  target.setCustomValidity("");
+  const sourceTag = source?.value.trim().replaceAll("_", "-").toLowerCase();
+  const targetTag = target.value.trim().replaceAll("_", "-").toLowerCase();
+  if (sourceTag && sourceTag === targetTag) {
+    target.setCustomValidity("Choose a target language that differs from the source language.");
+    return false;
+  }
+  return true;
 }
 
 function schedulePreview() {
@@ -1215,8 +1230,14 @@ function bindEvents() {
   });
 
   elements.toolSearch.addEventListener("input", renderToolList);
-  elements.commandForm.addEventListener("input", schedulePreview);
-  elements.commandForm.addEventListener("change", schedulePreview);
+  elements.commandForm.addEventListener("input", () => {
+    validateLanguagePair();
+    schedulePreview();
+  });
+  elements.commandForm.addEventListener("change", () => {
+    validateLanguagePair();
+    schedulePreview();
+  });
   elements.shellKind.addEventListener("change", schedulePreview);
   elements.copyCommand.addEventListener("click", copyPreview);
   elements.runCommand.addEventListener("click", submitSelectedCommand);

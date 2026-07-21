@@ -80,6 +80,8 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert "function suggestOutputPath(fieldName)" in script
     assert "suggest.dataset.suggestPath = field.name" in script
     assert 'input.setAttribute("list", "language-tags")' in script
+    assert "function validateLanguagePair()" in script
+    assert "Choose a target language that differs" in script
 
 
 def test_studio_client_has_accessible_local_controls() -> None:
