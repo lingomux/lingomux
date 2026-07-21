@@ -5,6 +5,7 @@ from lingomux.ocr.models import (
     OcrCue,
 )
 from lingomux.ocr.packets import BitmapPacketTiming, parse_bitmap_packet_timing
+from lingomux.ocr.pipeline import recognize_bitmap_cues
 from lingomux.ocr.png import read_png_dimensions
 from lingomux.ocr.preprocess import (
     OcrPreprocessSettings,
@@ -42,6 +43,7 @@ __all__ = [
     "parse_bitmap_packet_timing",
     "preprocess_ocr_image",
     "recognize_subtitle_image",
+    "recognize_bitmap_cues",
     "read_png_dimensions",
     "render_bitmap_cues",
     "select_bitmap_subtitle_stream",
