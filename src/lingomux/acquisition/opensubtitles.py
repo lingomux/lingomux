@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from fractions import Fraction
 from urllib.parse import urlencode
@@ -34,6 +35,7 @@ OPENSUBTITLES_HOSTS = frozenset(
 )
 OPENSUBTITLES_TERMS_URL = "https://opensubtitles.stoplight.io/docs/opensubtitles-api"
 OPENSUBTITLES_API_KEY_ENV = "OPENSUBTITLES_API_KEY"
+MEDIA_TYPE_PATTERN = re.compile(r"^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$")
 
 
 class OpenSubtitlesProvider:
@@ -129,9 +131,7 @@ def opensubtitles_from_environment(
     values = os.environ if environment is None else environment
     api_key = values.get(OPENSUBTITLES_API_KEY_ENV, "").strip()
     if not api_key:
-        raise ExternalToolError(
-            f"Set {OPENSUBTITLES_API_KEY_ENV} before using OpenSubtitles"
-        )
+        raise ExternalToolError(f"Set {OPENSUBTITLES_API_KEY_ENV} before using OpenSubtitles")
     return OpenSubtitlesProvider(
         api_key=SecretStr(api_key),
         policy=policy,
@@ -289,8 +289,10 @@ def _download_media_type(headers: Mapping[str, str], file_name: str) -> str:
         (value for key, value in headers.items() if key.casefold() == "content-type"),
         None,
     )
-    if content_type is not None and "/" in content_type:
-        return content_type.partition(";")[0].strip().casefold()
+    if content_type is not None:
+        normalized_type = content_type.partition(";")[0].strip().casefold()
+        if MEDIA_TYPE_PATTERN.fullmatch(normalized_type) is not None:
+            return normalized_type
     extension = file_name.rpartition(".")[2].casefold()
     return {
         "ass": "text/x-ssa",

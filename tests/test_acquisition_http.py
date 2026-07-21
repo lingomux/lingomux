@@ -47,6 +47,7 @@ def test_provider_http_client_returns_bounded_bytes() -> None:
         headers={"content-type": "application/x-subrip"},
         content=b"1\n00:00:00,000 --> 00:00:01,000\nHello\n",
     )
+
     def transport(
         request: urllib.request.Request,
         *,

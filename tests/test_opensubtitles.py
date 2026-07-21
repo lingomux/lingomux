@@ -135,7 +135,11 @@ def test_opensubtitles_provider_searches_with_consent() -> None:
     assert result.provider.provider_id == "opensubtitles"
 
 
-def test_opensubtitles_provider_downloads_candidate() -> None:
+@pytest.mark.parametrize(
+    "response_media_type",
+    ["application/x-subrip; charset=utf-8", "application/x-subrip invalid"],
+)
+def test_opensubtitles_provider_downloads_candidate(response_media_type: str) -> None:
     requests: list[urllib.request.Request] = []
 
     def transport(
@@ -160,7 +164,7 @@ def test_opensubtitles_provider_downloads_candidate() -> None:
         return HttpPayload(
             status=200,
             final_url=request.full_url,
-            headers={"content-type": "application/x-subrip; charset=utf-8"},
+            headers={"content-type": response_media_type},
             content=b"1\n00:00:00,000 --> 00:00:01,000\nSalam\n",
         )
 
@@ -210,8 +214,7 @@ def test_opensubtitles_download_honors_request_limit() -> None:
         maximum_bytes: int,
     ) -> HttpPayload:
         content = (
-            b'{"link":"https://dl.opensubtitles.com/download/501",'
-            b'"file_name":"Example.fa.srt"}'
+            b'{"link":"https://dl.opensubtitles.com/download/501","file_name":"Example.fa.srt"}'
             if request.full_url.endswith("/download")
             else b"too large"
         )
