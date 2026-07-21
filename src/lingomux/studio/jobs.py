@@ -1,0 +1,236 @@
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from secrets import token_hex
+from threading import RLock, Thread
+
+from lingomux.errors import InvalidInputError, sanitize_external_text
+from lingomux.studio.models import (
+    CommandDefinition,
+    CommandPreview,
+    JobStatus,
+    StudioJobRequest,
+    StudioJobSnapshot,
+)
+from lingomux.studio.preview import preview_command
+from lingomux.studio.workspace import StudioWorkspace, validate_workspace_request
+
+MAXIMUM_LOG_BYTES = 1_000_000
+
+
+@dataclass(slots=True)
+class _JobRecord:
+    job_id: str
+    sequence: int
+    request: StudioJobRequest
+    preview: CommandPreview
+    created_at: datetime
+    status: JobStatus = JobStatus.QUEUED
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    exit_code: int | None = None
+    stdout: str = ""
+    stderr: str = ""
+    output_truncated: bool = False
+    failure: str | None = None
+    future: Future[None] | None = field(default=None, repr=False)
+    process: subprocess.Popen[bytes] | None = field(default=None, repr=False)
+
+
+class StudioJobManager:
+    def __init__(
+        self,
+        catalog: tuple[CommandDefinition, ...],
+        workspace: StudioWorkspace,
+        *,
+        command_prefix: tuple[str, ...] | None = None,
+        maximum_workers: int = 2,
+    ) -> None:
+        if maximum_workers < 1 or maximum_workers > 16:
+            raise ValueError("Studio worker count must be between 1 and 16")
+        self._catalog = catalog
+        self._workspace = workspace
+        self._command_prefix = command_prefix or (sys.executable, "-m", "lingomux")
+        self._executor = ThreadPoolExecutor(
+            max_workers=maximum_workers,
+            thread_name_prefix="lingomux",
+        )
+        self._lock = RLock()
+        self._jobs: dict[str, _JobRecord] = {}
+        self._next_sequence = 0
+        self._closed = False
+
+    def submit(self, request: StudioJobRequest) -> StudioJobSnapshot:
+        with self._lock:
+            if self._closed:
+                raise InvalidInputError("Studio job manager is closed")
+        operation = validate_workspace_request(
+            self._catalog,
+            request.operation,
+            self._workspace,
+        )
+        validated = StudioJobRequest(operation=operation)
+        preview = preview_command(self._catalog, operation)
+        with self._lock:
+            self._next_sequence += 1
+            record = _JobRecord(
+                job_id=token_hex(16),
+                sequence=self._next_sequence,
+                request=validated,
+                preview=preview,
+                created_at=datetime.now(UTC),
+            )
+            self._jobs[record.job_id] = record
+            record.future = self._executor.submit(self._run, record.job_id)
+            return self._snapshot(record)
+
+    def get(self, job_id: str) -> StudioJobSnapshot:
+        with self._lock:
+            record = self._jobs.get(job_id)
+            if record is None:
+                raise InvalidInputError("Studio job was not found")
+            return self._snapshot(record)
+
+    def list(self) -> tuple[StudioJobSnapshot, ...]:
+        with self._lock:
+            records = sorted(self._jobs.values(), key=lambda item: item.sequence, reverse=True)
+            return tuple(self._snapshot(record) for record in records)
+
+    def wait(self, job_id: str, *, timeout: float | None = None) -> StudioJobSnapshot:
+        with self._lock:
+            record = self._jobs.get(job_id)
+            if record is None:
+                raise InvalidInputError("Studio job was not found")
+            future = record.future
+        if future is not None:
+            future.result(timeout=timeout)
+        return self.get(job_id)
+
+    def close(self, *, wait: bool = True) -> None:
+        with self._lock:
+            self._closed = True
+        self._executor.shutdown(wait=wait, cancel_futures=True)
+
+    def _run(self, job_id: str) -> None:
+        with self._lock:
+            record = self._jobs[job_id]
+            record.status = JobStatus.RUNNING
+            record.started_at = datetime.now(UTC)
+            command = (*self._command_prefix, *record.preview.arguments)
+        try:
+            process = subprocess.Popen(
+                command,
+                cwd=self._workspace.root,
+                env=_job_environment(),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                creationflags=_creation_flags(),
+            )
+        except OSError as error:
+            with self._lock:
+                record.status = JobStatus.FAILED
+                record.finished_at = datetime.now(UTC)
+                record.failure = sanitize_external_text(str(error))
+            return
+        with self._lock:
+            record.process = process
+        stdout = bytearray()
+        stderr = bytearray()
+        stdout_truncated = [False]
+        stderr_truncated = [False]
+        stdout_thread = Thread(
+            target=_consume_stream,
+            args=(process.stdout, stdout, stdout_truncated),
+            daemon=True,
+        )
+        stderr_thread = Thread(
+            target=_consume_stream,
+            args=(process.stderr, stderr, stderr_truncated),
+            daemon=True,
+        )
+        stdout_thread.start()
+        stderr_thread.start()
+        exit_code = process.wait()
+        stdout_thread.join()
+        stderr_thread.join()
+        stdout_text = _clean_log(stdout)
+        stderr_text = _clean_log(stderr)
+        with self._lock:
+            record.process = None
+            record.exit_code = exit_code
+            record.stdout = stdout_text
+            record.stderr = stderr_text
+            record.output_truncated = stdout_truncated[0] or stderr_truncated[0]
+            record.finished_at = datetime.now(UTC)
+            if exit_code == 0:
+                record.status = JobStatus.SUCCEEDED
+            else:
+                record.status = JobStatus.FAILED
+                record.failure = _failure_message(stderr_text, exit_code)
+
+    @staticmethod
+    def _snapshot(record: _JobRecord) -> StudioJobSnapshot:
+        return StudioJobSnapshot(
+            job_id=record.job_id,
+            status=record.status,
+            preview=record.preview,
+            created_at=record.created_at,
+            started_at=record.started_at,
+            finished_at=record.finished_at,
+            exit_code=record.exit_code,
+            stdout=record.stdout,
+            stderr=record.stderr,
+            output_truncated=record.output_truncated,
+            failure=record.failure,
+        )
+
+
+def _consume_stream(
+    stream: subprocess.Popen[bytes] | object,
+    output: bytearray,
+    truncated: list[bool],
+) -> None:
+    reader = getattr(stream, "read", None)
+    if not callable(reader):
+        return
+    while True:
+        block = reader(64 * 1024)
+        if not isinstance(block, bytes) or not block:
+            break
+        remaining = MAXIMUM_LOG_BYTES - len(output)
+        if remaining > 0:
+            output.extend(block[:remaining])
+        if len(block) > remaining:
+            truncated[0] = True
+
+
+def _clean_log(content: bytearray) -> str:
+    decoded = bytes(content).decode("utf-8", errors="replace")
+    return "\n".join(sanitize_external_text(line, limit=10_000) for line in decoded.splitlines())
+
+
+def _failure_message(stderr: str, exit_code: int) -> str:
+    lines = [line for line in stderr.splitlines() if line]
+    if lines:
+        return sanitize_external_text(lines[-1])
+    return f"Command exited with code {exit_code}"
+
+
+def _job_environment() -> dict[str, str]:
+    environment = dict(os.environ)
+    environment["NO_COLOR"] = "1"
+    environment["PYTHONIOENCODING"] = "utf-8"
+    environment["PYTHONUNBUFFERED"] = "1"
+    return environment
+
+
+def _creation_flags() -> int:
+    if os.name != "nt":
+        return 0
+    return subprocess.CREATE_NO_WINDOW

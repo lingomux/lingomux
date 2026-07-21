@@ -1,0 +1,107 @@
+import sys
+from pathlib import Path
+from typing import cast
+
+import pytest
+from typer.core import TyperGroup
+from typer.main import get_command
+
+from lingomux.cli import app
+from lingomux.errors import InvalidInputError
+from lingomux.studio import (
+    CommandRequest,
+    JobStatus,
+    StudioJobManager,
+    StudioJobRequest,
+    StudioWorkspace,
+    build_command_catalog,
+)
+
+
+def catalog():
+    return build_command_catalog(cast(TyperGroup, get_command(app)))
+
+
+def test_job_manager_runs_validated_arguments(tmp_path: Path) -> None:
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(
+            sys.executable,
+            "-c",
+            "import sys; print('|'.join(sys.argv[1:]))",
+        ),
+    )
+    try:
+        submitted = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+        finished = manager.wait(submitted.job_id, timeout=10)
+    finally:
+        manager.close()
+
+    assert finished.status is JobStatus.SUCCEEDED
+    assert finished.stdout == "doctor"
+    assert finished.exit_code == 0
+    assert finished.started_at is not None
+    assert finished.finished_at is not None
+
+
+def test_job_manager_records_process_failures(tmp_path: Path) -> None:
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(
+            sys.executable,
+            "-c",
+            "import sys; print('bad input', file=sys.stderr); raise SystemExit(7)",
+        ),
+    )
+    try:
+        submitted = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+        finished = manager.wait(submitted.job_id, timeout=10)
+    finally:
+        manager.close()
+
+    assert finished.status is JobStatus.FAILED
+    assert finished.stderr == "bad input"
+    assert finished.failure == "bad input"
+    assert finished.exit_code == 7
+
+
+def test_job_manager_rejects_paths_outside_workspace(tmp_path: Path) -> None:
+    manager = StudioJobManager(catalog(), StudioWorkspace(tmp_path))
+    try:
+        request = StudioJobRequest(
+            operation=CommandRequest(command="inspect", values={"media": "../film.mkv"})
+        )
+        with pytest.raises(InvalidInputError, match="outside"):
+            manager.submit(request)
+    finally:
+        manager.close()
+
+
+def test_job_manager_lists_newest_first(tmp_path: Path) -> None:
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(sys.executable, "-c", "pass"),
+        maximum_workers=1,
+    )
+    try:
+        first = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+        second = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+        manager.wait(first.job_id, timeout=10)
+        manager.wait(second.job_id, timeout=10)
+        listed = manager.list()
+    finally:
+        manager.close()
+
+    assert [item.job_id for item in listed] == [second.job_id, first.job_id]
+
+
+def test_job_manager_rejects_missing_jobs(tmp_path: Path) -> None:
+    manager = StudioJobManager(catalog(), StudioWorkspace(tmp_path))
+    try:
+        with pytest.raises(InvalidInputError, match="not found"):
+            manager.get("0" * 32)
+    finally:
+        manager.close()

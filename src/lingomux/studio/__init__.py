@@ -1,5 +1,6 @@
 from lingomux.studio.arguments import build_command_arguments
 from lingomux.studio.catalog import build_command_catalog
+from lingomux.studio.jobs import StudioJobManager
 from lingomux.studio.models import (
     CommandDefinition,
     CommandField,
@@ -32,6 +33,7 @@ __all__ = [
     "JobStatus",
     "ShellKind",
     "StudioJobRequest",
+    "StudioJobManager",
     "StudioJobSnapshot",
     "build_command_catalog",
     "build_command_arguments",
