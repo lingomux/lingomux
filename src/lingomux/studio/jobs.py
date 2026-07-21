@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
@@ -182,6 +183,7 @@ class StudioJobManager:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 creationflags=_creation_flags(),
+                start_new_session=os.name != "nt",
             )
         except OSError as error:
             with self._lock:
@@ -349,12 +351,16 @@ def _job_environment() -> dict[str, str]:
 def _creation_flags() -> int:
     if os.name != "nt":
         return 0
-    return subprocess.CREATE_NO_WINDOW
+    return subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
 
 
 def _request_process_stop(process: subprocess.Popen[bytes]) -> None:
+    if os.name == "nt":
+        _stop_windows_process_tree(process.pid, force=False)
+        Thread(target=_kill_after_grace, args=(process,), daemon=True).start()
+        return
     try:
-        process.terminate()
+        os.killpg(process.pid, signal.SIGTERM)
     except OSError:
         return
     Thread(target=_kill_after_grace, args=(process,), daemon=True).start()
@@ -366,7 +372,27 @@ def _kill_after_grace(process: subprocess.Popen[bytes], grace_seconds: float = 2
         if process.poll() is not None:
             return
         sleep(0.05)
+    if os.name == "nt":
+        _stop_windows_process_tree(process.pid, force=True)
+        return
     try:
-        process.kill()
+        os.killpg(process.pid, signal.SIGKILL)
+    except OSError:
+        return
+
+
+def _stop_windows_process_tree(process_id: int, *, force: bool) -> None:
+    command = ["taskkill", "/PID", str(process_id), "/T"]
+    if force:
+        command.append("/F")
+    try:
+        subprocess.run(
+            command,
+            check=False,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
     except OSError:
         return

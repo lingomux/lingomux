@@ -1,3 +1,5 @@
+import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -242,6 +244,32 @@ def test_job_manager_rejects_submissions_after_close(tmp_path: Path) -> None:
         manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
 
 
+def test_job_manager_cancels_descendant_processes(tmp_path: Path) -> None:
+    code = (
+        "import pathlib,subprocess,sys; "
+        "child=subprocess.Popen([sys.executable,'-c','import time; time.sleep(30)']); "
+        "pathlib.Path('child.pid').write_text(str(child.pid), encoding='utf-8'); "
+        "child.wait()"
+    )
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(sys.executable, "-c", code),
+    )
+    try:
+        submitted = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+        _wait_for_status(manager, submitted.job_id, JobStatus.RUNNING)
+        child_pid = _wait_for_child_pid(tmp_path / "child.pid")
+        assert _process_exists(child_pid)
+        manager.cancel(submitted.job_id)
+        finished = manager.wait(submitted.job_id, timeout=10)
+        _wait_for_process_exit(child_pid)
+    finally:
+        manager.close()
+
+    assert finished.status is JobStatus.CANCELLED
+
+
 def _wait_for_status(
     manager: StudioJobManager,
     job_id: str,
@@ -255,3 +283,39 @@ def _wait_for_status(
             return
         time.sleep(0.01)
     pytest.fail(f"Job did not reach {status}")
+
+
+def _wait_for_child_pid(path: Path, *, timeout: float = 5.0) -> int:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            return int(path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            time.sleep(0.01)
+    pytest.fail("Child process ID was not written")
+
+
+def _wait_for_process_exit(process_id: int, *, timeout: float = 5.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not _process_exists(process_id):
+            return
+        time.sleep(0.05)
+    pytest.fail("Descendant process did not exit")
+
+
+def _process_exists(process_id: int) -> bool:
+    if os.name == "nt":
+        result = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {process_id}", "/FO", "CSV", "/NH"],
+            check=False,
+            capture_output=True,
+            text=True,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        return f'"{process_id}"' in result.stdout
+    try:
+        os.kill(process_id, 0)
+    except ProcessLookupError:
+        return False
+    return True
