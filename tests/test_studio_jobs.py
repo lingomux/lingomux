@@ -222,6 +222,30 @@ def test_job_manager_records_created_output_artifacts(tmp_path: Path) -> None:
     assert finished.artifacts[0].size_bytes == 8
 
 
+def test_job_manager_does_not_claim_unchanged_output(tmp_path: Path) -> None:
+    (tmp_path / "film.mkv").write_bytes(b"video")
+    (tmp_path / "film.fa.srt").write_text("existing", encoding="utf-8")
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(sys.executable, "-c", "pass"),
+    )
+    request = StudioJobRequest(
+        operation=CommandRequest(
+            command="transcribe-fast",
+            values={"media": "film.mkv", "output": "film.fa.srt"},
+        )
+    )
+    try:
+        submitted = manager.submit(request)
+        finished = manager.wait(submitted.job_id, timeout=10)
+    finally:
+        manager.close()
+
+    assert finished.status is JobStatus.SUCCEEDED
+    assert finished.artifacts == ()
+
+
 def test_job_manager_stops_active_jobs_when_closed(tmp_path: Path) -> None:
     manager = StudioJobManager(
         catalog(),

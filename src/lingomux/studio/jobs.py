@@ -30,6 +30,12 @@ from lingomux.studio.workspace import StudioWorkspace, validate_workspace_reques
 MAXIMUM_LOG_BYTES = 1_000_000
 
 
+@dataclass(frozen=True, slots=True)
+class _ExpectedOutput:
+    path: Path
+    previous_marker: tuple[int, int, int, int] | None
+
+
 @dataclass(slots=True)
 class _JobRecord:
     job_id: str
@@ -45,7 +51,7 @@ class _JobRecord:
     stderr: str = ""
     output_truncated: bool = False
     failure: str | None = None
-    expected_outputs: tuple[Path, ...] = field(default=(), repr=False)
+    expected_outputs: tuple[_ExpectedOutput, ...] = field(default=(), repr=False)
     artifacts: tuple[StudioArtifact, ...] = ()
     future: Future[None] | None = field(default=None, repr=False)
     process: subprocess.Popen[bytes] | None = field(default=None, repr=False)
@@ -300,7 +306,7 @@ def _expected_output_paths(
     catalog: tuple[CommandDefinition, ...],
     request: CommandRequest,
     workspace: StudioWorkspace,
-) -> tuple[Path, ...]:
+) -> tuple[_ExpectedOutput, ...]:
     definition = next(command for command in catalog if command.name == request.command)
     outputs: list[Path] = []
     for descriptor in definition.fields:
@@ -313,20 +319,26 @@ def _expected_output_paths(
             outputs.extend(
                 workspace.resolve(item) for item in value if isinstance(item, str) and item
             )
-    return tuple(dict.fromkeys(outputs))
+    return tuple(
+        _ExpectedOutput(path=path, previous_marker=_file_marker(path))
+        for path in dict.fromkeys(outputs)
+    )
 
 
 def _output_artifacts(
-    outputs: tuple[Path, ...],
+    outputs: tuple[_ExpectedOutput, ...],
     workspace: StudioWorkspace,
 ) -> tuple[StudioArtifact, ...]:
     artifacts: list[StudioArtifact] = []
-    for output in outputs:
+    for expected in outputs:
+        output = expected.path
         try:
             if not output.is_file():
                 continue
             size = output.stat().st_size
         except OSError:
+            continue
+        if _file_marker(output) == expected.previous_marker:
             continue
         artifacts.append(
             StudioArtifact(
@@ -337,6 +349,16 @@ def _output_artifacts(
             )
         )
     return tuple(artifacts)
+
+
+def _file_marker(path: Path) -> tuple[int, int, int, int] | None:
+    try:
+        status = path.stat()
+    except OSError:
+        return None
+    if not path.is_file():
+        return None
+    return (status.st_dev, status.st_ino, status.st_size, status.st_mtime_ns)
 
 
 def _cancel_requested(record: _JobRecord) -> bool:
