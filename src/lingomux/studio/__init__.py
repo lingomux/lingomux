@@ -11,6 +11,12 @@ from lingomux.studio.models import (
 )
 from lingomux.studio.preview import preview_command
 from lingomux.studio.shells import render_shell_command
+from lingomux.studio.workspace import (
+    StudioWorkspace,
+    WorkspaceEntry,
+    WorkspaceEntryKind,
+    WorkspaceListing,
+)
 
 __all__ = [
     "CommandDefinition",
@@ -24,4 +30,8 @@ __all__ = [
     "build_command_arguments",
     "render_shell_command",
     "preview_command",
+    "StudioWorkspace",
+    "WorkspaceEntry",
+    "WorkspaceEntryKind",
+    "WorkspaceListing",
 ]
