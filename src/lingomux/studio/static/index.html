@@ -245,6 +245,29 @@
       <p id="path-message" class="inline-message" role="status"></p>
     </dialog>
 
+    <dialog id="risk-dialog" class="risk-dialog" aria-labelledby="risk-dialog-title">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">Review before running</p>
+          <h2 id="risk-dialog-title">Confirm this command</h2>
+        </div>
+        <button id="close-risk-dialog" class="icon-button" type="button">
+          Cancel
+        </button>
+      </div>
+      <p id="risk-dialog-summary" class="dialog-copy"></p>
+      <ul id="risk-list" class="risk-list"></ul>
+      <p class="dialog-copy">
+        Continue only if these actions match what you intend to do with the selected files.
+      </p>
+      <div class="dialog-actions">
+        <button id="cancel-risk-command" class="secondary-button" type="button">Go back</button>
+        <button id="confirm-risk-command" class="primary-button" type="button">
+          Confirm and run
+        </button>
+      </div>
+    </dialog>
+
     <template id="field-template">
       <div class="form-field">
         <div class="field-label-row">

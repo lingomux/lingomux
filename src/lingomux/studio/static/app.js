@@ -48,6 +48,8 @@ const state = {
   pathField: null,
   pathListing: null,
   lastDirectory: ".",
+  pendingOperation: null,
+  pendingRisks: [],
 };
 
 const elements = {
@@ -88,6 +90,9 @@ const elements = {
   pathActions: document.querySelector("#path-actions"),
   pathList: document.querySelector("#path-list"),
   pathMessage: document.querySelector("#path-message"),
+  riskDialog: document.querySelector("#risk-dialog"),
+  riskDialogSummary: document.querySelector("#risk-dialog-summary"),
+  riskList: document.querySelector("#risk-list"),
   toastRegion: document.querySelector("#toast-region"),
   fieldTemplate: document.querySelector("#field-template"),
   jobTemplate: document.querySelector("#job-template"),
@@ -609,10 +614,67 @@ async function submitSelectedCommand() {
     showToast("Complete the required fields before starting the job.", true);
     return;
   }
+  const risks = activeCommandRisks(operation);
+  if (risks.length) {
+    showRiskDialog(operation, risks);
+    return;
+  }
+  await startOperation(operation, []);
+}
+
+function activeCommandRisks(operation) {
+  const command = state.selectedCommand;
+  if (!command || !Array.isArray(command.risks)) return [];
+  const fields = new Map(command.fields.map((field) => [field.name, field]));
+  return command.risks.filter((risk) => {
+    if (!risk.trigger_field) return true;
+    const field = fields.get(risk.trigger_field);
+    if (!field) return false;
+    const value = Object.hasOwn(operation.values, field.name)
+      ? operation.values[field.name]
+      : field.default;
+    return value === risk.trigger_value;
+  });
+}
+
+function showRiskDialog(operation, risks) {
+  state.pendingOperation = operation;
+  state.pendingRisks = risks;
+  elements.riskDialogSummary.textContent = `${humanize(operation.command)} requests ${risks.length} action${risks.length === 1 ? "" : "s"} that need confirmation.`;
+  elements.riskList.replaceChildren();
+  risks.forEach((risk) => {
+    const item = document.createElement("li");
+    const title = document.createElement("strong");
+    title.textContent = risk.title;
+    const detail = document.createElement("span");
+    detail.textContent = risk.detail;
+    item.append(title, detail);
+    elements.riskList.append(item);
+  });
+  elements.riskDialog.showModal();
+}
+
+function closeRiskDialog() {
+  state.pendingOperation = null;
+  state.pendingRisks = [];
+  elements.riskDialog.close();
+}
+
+async function confirmRiskCommand() {
+  const operation = state.pendingOperation;
+  const acknowledgements = state.pendingRisks.map((risk) => risk.kind);
+  closeRiskDialog();
+  if (operation) await startOperation(operation, acknowledgements);
+}
+
+async function startOperation(operation, acknowledgedRisks) {
   elements.runCommand.disabled = true;
   elements.runCommand.textContent = "Starting job";
   try {
-    const job = await postJson(`${API}/jobs`, { operation });
+    const job = await postJson(`${API}/jobs`, {
+      operation,
+      acknowledged_risks: acknowledgedRisks,
+    });
     state.jobs = [job, ...state.jobs.filter((item) => item.job_id !== job.job_id)];
     renderJobs();
     renderRecentJobs();
@@ -991,6 +1053,9 @@ function bindEvents() {
   document.querySelector("#refresh-button").addEventListener("click", refreshAllData);
   document.querySelector("#refresh-jobs").addEventListener("click", () => refreshJobs(true));
   document.querySelector("#close-path-dialog").addEventListener("click", () => elements.pathDialog.close());
+  document.querySelector("#close-risk-dialog").addEventListener("click", closeRiskDialog);
+  document.querySelector("#cancel-risk-command").addEventListener("click", closeRiskDialog);
+  document.querySelector("#confirm-risk-command").addEventListener("click", confirmRiskCommand);
   document.querySelector("#direction-toggle").addEventListener("click", toggleDirection);
   elements.pathDialog.addEventListener("click", (event) => {
     if (event.target === elements.pathDialog) elements.pathDialog.close();

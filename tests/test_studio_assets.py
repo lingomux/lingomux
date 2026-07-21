@@ -43,6 +43,7 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert 'id="advanced-section"' in html
     assert 'id="command-preview-text"' in html
     assert 'id="path-dialog"' in html
+    assert 'id="risk-dialog"' in html
     assert 'id="job-list"' in html
     assert 'class="job-artifacts"' in html
     assert "command.fields.forEach" in script
@@ -50,6 +51,8 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert "X-LingoMux-CSRF" in script
     assert "/artifacts/${index}" in script
     assert "link.download = artifact.name" in script
+    assert "function activeCommandRisks(operation)" in script
+    assert "acknowledged_risks: acknowledgedRisks" in script
 
 
 def test_studio_client_has_accessible_local_controls() -> None:
