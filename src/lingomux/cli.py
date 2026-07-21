@@ -9,8 +9,10 @@ import typer
 
 from lingomux import __version__
 from lingomux.acquisition import AcquisitionRequestLimits, ProviderNetworkPolicy
+from lingomux.acquisition.download import write_subtitle_download
 from lingomux.acquisition.opensubtitles import opensubtitles_from_environment
 from lingomux.acquisition.search import search_media_subtitles
+from lingomux.acquisition.selection import select_download_candidate
 from lingomux.alignment import align_to_reference, synchronize_subtitle_to_audio
 from lingomux.doctor import collect_tool_status
 from lingomux.errors import LingoMuxError
@@ -184,6 +186,63 @@ def search_subtitles(
             f"{item.rank:>3}  {item.score:>4}  {candidate.candidate_id:<14} "
             f"{candidate.file_name or candidate.release_name or 'unnamed'}"
         )
+
+
+@app.command("fetch-subtitle")
+def fetch_subtitle(
+    media: InputFile,
+    output: OutputFile,
+    language: Annotated[str, typer.Option("--language", "-l", help="Wanted BCP 47 language.")],
+    title: Annotated[str | None, typer.Option(help="Film or series title.")] = None,
+    year: Annotated[int | None, typer.Option(min=1878, max=9999)] = None,
+    season: Annotated[int | None, typer.Option(min=0)] = None,
+    episode: Annotated[int | None, typer.Option(min=0)] = None,
+    candidate_id: Annotated[
+        str | None,
+        typer.Option(help="Provider candidate ID. Required when the best score is tied."),
+    ] = None,
+    max_candidates: Annotated[int, typer.Option(min=1, max=1_000)] = 50,
+    max_bytes: Annotated[int, typer.Option(min=1, max=100_000_000)] = 20_000_000,
+    timeout: Annotated[float, typer.Option(min=1, max=300)] = 30.0,
+    allow_network: Annotated[
+        bool,
+        typer.Option(help="Permit OpenSubtitles network requests."),
+    ] = False,
+    overwrite: Annotated[bool, typer.Option(help="Replace an existing output file.")] = False,
+) -> None:
+    """Find, download, and save the best subtitle match."""
+    try:
+        policy = ProviderNetworkPolicy(
+            allow_network=allow_network,
+            timeout_seconds=timeout,
+            maximum_response_bytes=max_bytes,
+        )
+        limits = AcquisitionRequestLimits(
+            max_candidates=max_candidates,
+            max_download_bytes=max_bytes,
+        )
+        provider = opensubtitles_from_environment(policy=policy)
+        report = search_media_subtitles(
+            provider,
+            media,
+            language=language,
+            title=title,
+            year=year,
+            season=season,
+            episode=episode,
+            limits=limits,
+        )
+        candidate = select_download_candidate(report.ranking, candidate_id=candidate_id)
+        downloaded = provider.download(candidate, limits=limits)
+        written = write_subtitle_download(downloaded, output, overwrite=overwrite)
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    typer.echo(f"wrote       {written}")
+    typer.echo(f"provider    {report.result.provider.display_name}")
+    typer.echo(f"candidate   {candidate.candidate_id}")
+    typer.echo(f"bytes       {downloaded.size_bytes}")
 
 
 @app.command("inspect")
