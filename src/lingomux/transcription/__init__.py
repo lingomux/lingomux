@@ -4,6 +4,12 @@ from lingomux.transcription.audio import (
     build_audio_extraction_plan,
     select_audio_track,
 )
+from lingomux.transcription.benchmark import (
+    WordBoundaryReport,
+    WordErrorReport,
+    measure_word_boundaries,
+    measure_word_error,
+)
 from lingomux.transcription.evidence import (
     SegmentEvidence,
     SpeechBackend,
@@ -35,9 +41,13 @@ __all__ = [
     "SpeechBackend",
     "TranscriptionEvidence",
     "WhisperTranscriptionReport",
+    "WordBoundaryReport",
+    "WordErrorReport",
     "WordTiming",
     "WordTimingStatus",
     "build_audio_extraction_plan",
+    "measure_word_boundaries",
+    "measure_word_error",
     "parse_faster_whisper_payload",
     "parse_whisper_payload",
     "read_faster_whisper_json",

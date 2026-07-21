@@ -61,3 +61,12 @@ def test_word_boundary_report_counts_untimed_words() -> None:
 
     assert report.matched_word_count == 0
     assert report.unmatched_word_count == 1
+
+
+def test_transcription_package_exports_benchmark_metrics() -> None:
+    from lingomux import transcription
+
+    assert transcription.measure_word_error is measure_word_error
+    assert transcription.measure_word_boundaries is measure_word_boundaries
+    assert "WordErrorReport" in transcription.__all__
+    assert "WordBoundaryReport" in transcription.__all__
