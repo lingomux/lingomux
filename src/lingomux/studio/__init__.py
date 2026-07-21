@@ -1,3 +1,4 @@
+from lingomux.studio.arguments import build_command_arguments
 from lingomux.studio.catalog import build_command_catalog
 from lingomux.studio.models import (
     CommandDefinition,
@@ -18,4 +19,5 @@ __all__ = [
     "CommandValueKind",
     "ShellKind",
     "build_command_catalog",
+    "build_command_arguments",
 ]
