@@ -105,7 +105,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         session = self._authorized_session()
         if session is None:
             return
-        if route == "/api/v1/status":
+        if route == "/api/v1/session":
+            payload = StudioSession(csrf_token=session.csrf_token)
+            self._send_json(HTTPStatus.OK, payload.model_dump(mode="json"))
+        elif route == "/api/v1/status":
             self._send_status()
         elif route == "/api/v1/commands":
             self._send_json(

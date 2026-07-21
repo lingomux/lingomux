@@ -47,6 +47,12 @@ def test_studio_server_bootstraps_session_and_lists_files(tmp_path: Path) -> Non
         assert cookie is not None
         session_cookie = cookie.split(";", 1)[0]
 
+        connection.request("GET", "/api/v1/session", headers={"Cookie": session_cookie})
+        resumed = connection.getresponse()
+        resumed_payload = json.loads(resumed.read())
+        assert resumed.status == 200
+        assert resumed_payload["csrf_token"] == session_payload["csrf_token"]
+
         connection.request("GET", "/api/v1/status", headers={"Cookie": session_cookie})
         status = connection.getresponse()
         status_payload = json.loads(status.read())
