@@ -4,6 +4,7 @@ from lingomux.ocr.models import (
     BitmapSubtitleCodec,
     OcrCue,
 )
+from lingomux.ocr.packets import BitmapPacketTiming, parse_bitmap_packet_timing
 from lingomux.ocr.preprocess import (
     OcrPreprocessSettings,
     build_ocr_preprocess_command,
@@ -21,6 +22,7 @@ __all__ = [
     "BitmapCueImage",
     "BitmapOcrReport",
     "BitmapSubtitleCodec",
+    "BitmapPacketTiming",
     "OcrCue",
     "OcrPreprocessSettings",
     "TesseractInstallation",
@@ -29,6 +31,7 @@ __all__ = [
     "build_ocr_preprocess_command",
     "inspect_tesseract",
     "parse_tesseract_tsv",
+    "parse_bitmap_packet_timing",
     "preprocess_ocr_image",
     "recognize_subtitle_image",
     "select_bitmap_subtitle_stream",
