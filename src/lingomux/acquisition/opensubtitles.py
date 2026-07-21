@@ -1,13 +1,102 @@
 from __future__ import annotations
 
 from fractions import Fraction
+from urllib.parse import urlencode
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
+from lingomux.acquisition.http import HttpTransport, ProviderHttpClient
 from lingomux.acquisition.models import FrameRate
-from lingomux.acquisition.provider import SubtitleCandidate
+from lingomux.acquisition.network import ProviderNetworkPolicy
+from lingomux.acquisition.provider import (
+    AcquisitionProviderCapabilities,
+    AcquisitionProviderIdentity,
+    ProviderAttribution,
+    SubtitleCandidate,
+    SubtitleSearchRequest,
+    SubtitleSearchResult,
+)
 from lingomux.errors import ExternalToolError
 from lingomux.subtitles import SubtitleSubtype
+
+OPENSUBTITLES_API_BASE = "https://api.opensubtitles.com/api/v1"
+OPENSUBTITLES_HOSTS = frozenset({"api.opensubtitles.com", "vip-api.opensubtitles.com"})
+OPENSUBTITLES_TERMS_URL = "https://opensubtitles.stoplight.io/docs/opensubtitles-api"
+
+
+class OpenSubtitlesProvider:
+    def __init__(
+        self,
+        *,
+        api_key: SecretStr,
+        policy: ProviderNetworkPolicy,
+        transport: HttpTransport | None = None,
+        api_base: str = OPENSUBTITLES_API_BASE,
+    ) -> None:
+        secret = api_key.get_secret_value().strip()
+        if not secret:
+            raise ExternalToolError("OpenSubtitles API key cannot be empty")
+        self._api_key = SecretStr(secret)
+        self._policy = policy
+        self._api_base = api_base.rstrip("/")
+        self._client = ProviderHttpClient(
+            provider_name="OpenSubtitles",
+            policy=policy,
+            allowed_hosts=OPENSUBTITLES_HOSTS,
+            secret=secret,
+            transport=transport,
+        )
+
+    @property
+    def identity(self) -> AcquisitionProviderIdentity:
+        return AcquisitionProviderIdentity(
+            provider_id="opensubtitles",
+            display_name="OpenSubtitles.com",
+            terms_url=OPENSUBTITLES_TERMS_URL,
+            attribution=ProviderAttribution(
+                text="Subtitle metadata and files from OpenSubtitles.com",
+                url="https://www.opensubtitles.com/",
+            ),
+            capabilities=AcquisitionProviderCapabilities(provider_id="opensubtitles"),
+        )
+
+    def search(self, request: SubtitleSearchRequest) -> SubtitleSearchResult:
+        query = _search_query(request)
+        url = f"{self._api_base}/subtitles?{urlencode(sorted(query.items()))}"
+        payload = self._client.request_json("GET", url, headers=self._headers())
+        parsed = parse_opensubtitles_search(
+            payload,
+            maximum_candidates=request.limits.max_candidates,
+        )
+        return SubtitleSearchResult(provider=self.identity, candidates=parsed.candidates)
+
+    def _headers(self) -> dict[str, str]:
+        return {
+            "Accept": "application/json",
+            "Api-Key": self._api_key.get_secret_value(),
+            "User-Agent": self._policy.user_agent.replace("/", " v", 1),
+        }
+
+
+def _search_query(request: SubtitleSearchRequest) -> dict[str, str]:
+    media = request.media
+    query = {
+        "languages": request.language.split("-", maxsplit=1)[0],
+        "query": media.title,
+    }
+    if media.year is not None:
+        query["year"] = str(media.year)
+    if media.season is not None:
+        query["season_number"] = str(media.season)
+    if media.episode is not None:
+        query["episode_number"] = str(media.episode)
+    imdb_id = next(
+        (item.value for item in media.evidence if item.field.casefold() in {"imdb", "imdb-id"}),
+        None,
+    )
+    if imdb_id is not None:
+        query["imdb_id"] = imdb_id.removeprefix("tt")
+    return query
 
 
 class OpenSubtitlesFile(BaseModel):

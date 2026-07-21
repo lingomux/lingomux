@@ -1,4 +1,12 @@
-from lingomux.acquisition.opensubtitles import parse_opensubtitles_search
+import urllib.request
+
+from pydantic import SecretStr
+
+from lingomux.acquisition.http import HttpPayload
+from lingomux.acquisition.models import MediaIdentity
+from lingomux.acquisition.network import ProviderNetworkPolicy
+from lingomux.acquisition.opensubtitles import OpenSubtitlesProvider, parse_opensubtitles_search
+from lingomux.acquisition.provider import SubtitleSearchRequest
 
 
 def test_parse_opensubtitles_search_builds_file_candidates() -> None:
@@ -73,3 +81,45 @@ def test_parse_opensubtitles_search_honors_candidate_limit() -> None:
     )
 
     assert [item.candidate_id for item in report.candidates] == ["file:501"]
+
+
+def test_opensubtitles_provider_searches_with_consent() -> None:
+    seen_url = ""
+
+    def transport(
+        request: urllib.request.Request,
+        *,
+        timeout: float,
+        maximum_bytes: int,
+    ) -> HttpPayload:
+        nonlocal seen_url
+        seen_url = request.full_url
+        assert request.headers["Api-key"] == "example-api-key"
+        assert request.headers["User-agent"] == "LingoMux v0.1"
+        return HttpPayload(
+            status=200,
+            final_url=request.full_url,
+            headers={},
+            content=(
+                b'{"data":[{"id":"100","attributes":{"language":"fa","files":['
+                b'{"file_id":501,"file_name":"Example.fa.srt"}]}}]}'
+            ),
+        )
+
+    provider = OpenSubtitlesProvider(
+        api_key=SecretStr("example-api-key"),
+        policy=ProviderNetworkPolicy(allow_network=True),
+        transport=transport,
+    )
+    result = provider.search(
+        SubtitleSearchRequest(
+            media=MediaIdentity(title="Example Film", year=2026),
+            language="fa",
+        )
+    )
+
+    assert "languages=fa" in seen_url
+    assert "query=Example+Film" in seen_url
+    assert "year=2026" in seen_url
+    assert result.candidates[0].candidate_id == "file:501"
+    assert result.provider.provider_id == "opensubtitles"
