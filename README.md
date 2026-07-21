@@ -633,14 +633,13 @@ See [Architecture](docs/architecture.md) for trust boundaries, [Examples](docs/e
 
 ```console
 uv sync --all-groups
-uv run ruff format --check .
-uv run ruff check .
-uv run pyright
-uv run pytest --cov=lingomux --cov-report=term-missing
+uv run python scripts/run_checks.py
 uv build
 ```
 
-Coverage must remain at or above 88 percent.
+Coverage must remain at or above 88 percent. The private repository uses a self-hosted runner so
+these checks do not consume paid Actions minutes. See [CI without paid Actions minutes](docs/ci.md)
+for the `$0` budget guard and runner setup.
 
 The integration suite generates a short MKV with video, audio, English SRT, and an attachment case. It extracts subtitles, creates Persian output through a test provider, checks wrong-language rejection, muxes the new track, round-trips it, compares packet hashes, decodes the output, and checks transactional manifest creation. No copyrighted film fixture is required.
 

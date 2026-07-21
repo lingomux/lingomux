@@ -59,10 +59,7 @@ demo can also be exercised by following
 Before requesting review for a code change, run the repository checks:
 
 ```console
-uv run ruff format --check .
-uv run ruff check .
-uv run pyright
-uv run pytest --cov=lingomux --cov-report=term-missing
+uv run python scripts/run_checks.py
 uv build
 ```
 
@@ -79,14 +76,13 @@ A repository failure normally contains a checked-out revision, named steps, and 
 account-level rejection is different: every job ends within a few seconds, the step list is empty,
 and there is no job log.
 
-Open the check annotation before changing workflow files. If it says that recent account payments
-failed or the Actions spending limit must be increased, an organization owner must open GitHub
-**Billing**, correct the payment method, then check **Budgets and alerts** for an Actions budget that
-stops usage. Rerun the workflow after GitHub accepts hosted jobs again.
+Open the check annotation before changing workflow files. If it reports exhausted Actions minutes,
+do not add paid hosted-runner capacity. The private repository is configured for a repository-level
+self-hosted Windows runner. Follow [CI without paid Actions minutes](ci.md) to set the `$0` spending
+guard and register the `lingomux-ci` runner.
 
 Do not remove test jobs, disable required checks, or reduce the test command to make a zero-step run
-look green. Workflow changes cannot repair a hosted-runner billing rejection. Local results should
-still be recorded while the account setting is being corrected.
+look green. Local results should still be recorded while the self-hosted runner is offline.
 
 ## Keep changes reviewable
 
