@@ -857,6 +857,12 @@ function createJobCard(job) {
   }
 
   const actions = fragment.querySelector(".job-actions");
+  const edit = document.createElement("button");
+  edit.type = "button";
+  edit.className = "secondary-button";
+  edit.dataset.editJob = job.job_id;
+  edit.textContent = "Edit settings";
+  actions.append(edit);
   const copy = document.createElement("button");
   copy.type = "button";
   copy.className = "secondary-button";
@@ -933,6 +939,16 @@ async function copyJobCommand(jobId) {
   } catch (error) {
     showToast(normalizedError(error, "Could not copy the job command."), true);
   }
+}
+
+function editJobSettings(jobId) {
+  const job = state.jobs.find((item) => item.job_id === jobId);
+  if (!job?.operation) return;
+  selectCommand(job.operation.command);
+  state.commandDrafts.set(job.operation.command, {...job.operation.values});
+  renderCommandForm(state.selectedCommand);
+  elements.shellKind.value = job.operation.shell || "powershell";
+  schedulePreview();
 }
 
 function findCommandField(name) {
@@ -1131,7 +1147,12 @@ function bindEvents() {
       return;
     }
     const copy = event.target.closest("[data-copy-job]");
-    if (copy) copyJobCommand(copy.dataset.copyJob);
+    if (copy) {
+      copyJobCommand(copy.dataset.copyJob);
+      return;
+    }
+    const edit = event.target.closest("[data-edit-job]");
+    if (edit) editJobSettings(edit.dataset.editJob);
   });
 
   elements.toolSearch.addEventListener("input", renderToolList);

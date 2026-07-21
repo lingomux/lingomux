@@ -58,6 +58,8 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert "function restoreDirection()" in script
     assert 'localStorage.setItem("lingomux-direction"' in script
     assert 'filter === "active"' in script
+    assert "function editJobSettings(jobId)" in script
+    assert "edit.dataset.editJob = job.job_id" in script
     assert "X-LingoMux-CSRF" in script
     assert "function clearLaunchToken(url)" in script
     assert script.index("clearLaunchToken(url);") < script.index("const launchToken")
