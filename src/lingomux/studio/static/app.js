@@ -536,6 +536,10 @@ function createCommandField(field) {
   input.dataset.valueKind = field.value_kind;
   input.dir = "auto";
   input.autocomplete = "off";
+  if (field.value_kind === "text" && field.name.endsWith("language")) {
+    input.setAttribute("list", "language-tags");
+    input.autocapitalize = "none";
+  }
   const initialValue = draftFieldValue(field);
   if (initialValue !== null && initialValue !== undefined) {
     input.value = Array.isArray(initialValue) ? initialValue.join("\n") : String(initialValue);
@@ -584,6 +588,9 @@ function saveCurrentDraft() {
 }
 
 function fieldHint(field) {
+  if (field.name.endsWith("language")) {
+    return "Enter a BCP 47 language tag, such as en, fa, or pt-BR.";
+  }
   if (field.value_kind === "path") {
     const location = field.path_exists
       ? "Select an existing path inside the Studio workspace."

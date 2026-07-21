@@ -45,6 +45,8 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert 'id="command-readiness"' in html
     assert 'id="path-dialog"' in html
     assert 'id="risk-dialog"' in html
+    assert 'id="language-tags"' in html
+    assert '<option value="fa">Persian</option>' in html
     assert 'id="job-list"' in html
     assert 'id="job-status-filter"' in html
     assert 'class="job-artifacts"' in html
@@ -77,6 +79,7 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert 'Accepted file types: ${field.suffixes.join(", ")}.' in script
     assert "function suggestOutputPath(fieldName)" in script
     assert "suggest.dataset.suggestPath = field.name" in script
+    assert 'input.setAttribute("list", "language-tags")' in script
 
 
 def test_studio_client_has_accessible_local_controls() -> None:
