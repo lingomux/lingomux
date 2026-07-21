@@ -10,6 +10,10 @@ from lingomux.ocr.preprocess import (
     build_ocr_preprocess_command,
     preprocess_ocr_image,
 )
+from lingomux.ocr.render import (
+    build_bitmap_packet_probe_command,
+    build_bitmap_render_command,
+)
 from lingomux.ocr.selection import bitmap_subtitle_streams, select_bitmap_subtitle_stream
 from lingomux.ocr.tesseract import (
     TesseractInstallation,
@@ -29,6 +33,8 @@ __all__ = [
     "TesseractOcrResult",
     "bitmap_subtitle_streams",
     "build_ocr_preprocess_command",
+    "build_bitmap_packet_probe_command",
+    "build_bitmap_render_command",
     "inspect_tesseract",
     "parse_tesseract_tsv",
     "parse_bitmap_packet_timing",
