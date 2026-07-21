@@ -16,7 +16,7 @@ from lingomux.acquisition import (
     SubtitleAcquisitionProvider,
     acquire_media_subtitle,
 )
-from lingomux.errors import InvalidInputError
+from lingomux.errors import InvalidInputError, LingoMuxError
 from lingomux.languages import languages_match, normalize_language_tag
 from lingomux.media import (
     BurnResult,
@@ -34,6 +34,14 @@ from lingomux.subtitles import (
     SubtitleSubtype,
     assess_subtitle_fit,
     infer_subtitle_subtype,
+    read_subtitle,
+    write_srt,
+)
+from lingomux.translation import (
+    TranslationProvider,
+    TranslationSettings,
+    check_translation_integrity,
+    translate_document,
 )
 
 SUPPORTED_SIDECAR_SUFFIXES = frozenset({".ass", ".srt", ".ssa", ".vtt"})
@@ -47,7 +55,8 @@ LANGUAGE_NAME_ALIASES: dict[str, frozenset[str]] = {
 }
 
 SubtitleProviderFactory = Callable[[], SubtitleAcquisitionProvider]
-AutomaticSubtitleSource = Literal["explicit", "local", "embedded", "provider"]
+TranslationProviderFactory = Callable[[], TranslationProvider]
+AutomaticSubtitleSource = Literal["explicit", "local", "embedded", "provider", "translated"]
 
 
 class AutomaticSubtitleSelection(BaseModel):
@@ -60,6 +69,8 @@ class AutomaticSubtitleSelection(BaseModel):
     candidate_id: str | None = None
     media_hash_match: bool | None = None
     synchronized: bool = False
+    translated_from: str | None = None
+    translation_provider: str | None = None
 
 
 class AutomaticBurnTimings(BaseModel):
@@ -136,6 +147,8 @@ def burn_automatically(
     subtitle: Path | None = None,
     output: Path | None = None,
     provider_factory: SubtitleProviderFactory | None = None,
+    translation_provider_factory: TranslationProviderFactory | None = None,
+    source_language: str | None = None,
     search_local: bool = True,
     search_embedded: bool = True,
     title: str | None = None,
@@ -186,6 +199,8 @@ def burn_automatically(
             explicit_subtitle=subtitle,
             work_directory=work_directory,
             provider_factory=provider_factory,
+            translation_provider_factory=translation_provider_factory,
+            source_language=source_language,
             search_local=search_local,
             search_embedded=search_embedded,
             title=title,
@@ -264,6 +279,8 @@ def _select_subtitle_source(
     explicit_subtitle: Path | None,
     work_directory: Path,
     provider_factory: SubtitleProviderFactory | None,
+    translation_provider_factory: TranslationProviderFactory | None,
+    source_language: str | None,
     search_local: bool,
     search_embedded: bool,
     title: str | None,
@@ -338,47 +355,62 @@ def _select_subtitle_source(
                     fit,
                 )
 
-    if provider_factory is None:
-        rejection = f"; rejected {rejected_sources[0]}" if rejected_sources else ""
-        raise InvalidInputError(
-            "No usable local or embedded subtitle was found and no provider is configured"
-            f"{rejection}"
-        )
-    provider = provider_factory()
-    acquired = acquire_media_subtitle(
-        provider,
+    if provider_factory is not None:
+        try:
+            provider = provider_factory()
+            acquired = acquire_media_subtitle(
+                provider,
+                media,
+                language=target_language,
+                output_directory=work_directory,
+                title=title,
+                year=year,
+                season=season,
+                episode=episode,
+                limits=request_limits,
+                allow_tied_best=True,
+                sync_audio=sync_audio,
+                audio_stream_index=audio_stream_index,
+                audio_search_us=audio_search_us,
+                minimum_sync_score=minimum_sync_score,
+                minimum_sync_margin=minimum_sync_margin,
+            )
+            acquired_path = Path(acquired.output)
+            fit = assess_subtitle_fit(
+                acquired_path,
+                language=target_language,
+                media_duration_seconds=report.duration_seconds,
+            )
+        except LingoMuxError as error:
+            rejected_sources.append(f"provider: {error}")
+        else:
+            return (
+                acquired_path,
+                AutomaticSubtitleSelection(
+                    source="provider",
+                    detail=f"{acquired.provider_name} candidate {acquired.candidate_id}",
+                    provider_id=acquired.provider_id,
+                    candidate_id=acquired.candidate_id,
+                    media_hash_match=acquired.media_hash_match,
+                    synchronized=acquired.synchronized,
+                ),
+                fit,
+            )
+
+    translated = _translate_available_subtitle(
         media,
-        language=target_language,
-        output_directory=work_directory,
-        title=title,
-        year=year,
-        season=season,
-        episode=episode,
-        limits=request_limits,
-        allow_tied_best=True,
-        sync_audio=sync_audio,
-        audio_stream_index=audio_stream_index,
-        audio_search_us=audio_search_us,
-        minimum_sync_score=minimum_sync_score,
-        minimum_sync_margin=minimum_sync_margin,
+        report,
+        target_language=target_language,
+        source_language=source_language,
+        provider_factory=translation_provider_factory,
+        work_directory=work_directory,
     )
-    acquired_path = Path(acquired.output)
-    fit = assess_subtitle_fit(
-        acquired_path,
-        language=target_language,
-        media_duration_seconds=report.duration_seconds,
-    )
-    return (
-        acquired_path,
-        AutomaticSubtitleSelection(
-            source="provider",
-            detail=f"{acquired.provider_name} candidate {acquired.candidate_id}",
-            provider_id=acquired.provider_id,
-            candidate_id=acquired.candidate_id,
-            media_hash_match=acquired.media_hash_match,
-            synchronized=acquired.synchronized,
-        ),
-        fit,
+    if translated is not None:
+        return translated
+
+    rejection = f"; rejected {rejected_sources[0]}" if rejected_sources else ""
+    raise InvalidInputError(
+        f"No usable target subtitle was found and no translatable source is available{rejection}"
     )
 
 
@@ -418,6 +450,130 @@ def _sidecar_score(path: Path, *, media_stem: str, target_language: str) -> int 
     checked_score = 10 if set(words) & CHECKED_SIDECAR_WORDS else 0
     sdh_score = -15 if set(words) & {"cc", "hi", "hoh", "sdh"} else 0
     return identity_score + language_score + suffix_score + checked_score + sdh_score
+
+
+def _translate_available_subtitle(
+    media: Path,
+    report: MediaReport,
+    *,
+    target_language: str,
+    source_language: str | None,
+    provider_factory: TranslationProviderFactory | None,
+    work_directory: Path,
+) -> tuple[Path, AutomaticSubtitleSelection, SubtitleMediaFit] | None:
+    if provider_factory is None:
+        return None
+    selected = _select_translation_source(
+        media,
+        report,
+        target_language=target_language,
+        source_language=source_language,
+        work_directory=work_directory,
+    )
+    if selected is None:
+        return None
+    subtitle_path, selected_language, source_detail = selected
+    document = read_subtitle(subtitle_path, language=selected_language)
+    provider = provider_factory()
+    translated = translate_document(
+        document,
+        provider,
+        TranslationSettings(
+            source_language=selected_language,
+            target_language=target_language,
+        ),
+    )
+    integrity = check_translation_integrity(document, translated)
+    if integrity.error_count:
+        raise InvalidInputError(
+            f"Offline translation integrity failed: {integrity.error_summary()}"
+        )
+    translated_path = write_srt(
+        translated,
+        work_directory / f"translated.{target_language}.srt",
+    )
+    fit = assess_subtitle_fit(
+        translated_path,
+        language=target_language,
+        media_duration_seconds=report.duration_seconds,
+    )
+    return (
+        translated_path,
+        AutomaticSubtitleSelection(
+            source="translated",
+            detail=f"{source_detail} through {provider.name}",
+            translated_from=selected_language,
+            translation_provider=provider.name,
+        ),
+        fit,
+    )
+
+
+def _select_translation_source(
+    media: Path,
+    report: MediaReport,
+    *,
+    target_language: str,
+    source_language: str | None,
+    work_directory: Path,
+) -> tuple[Path, str, str] | None:
+    if source_language is not None:
+        normalized_source = normalize_language_tag(source_language)
+        if languages_match(normalized_source, target_language):
+            raise InvalidInputError("Translation source and target languages must differ")
+        for local in _rank_local_subtitles(media, language=normalized_source):
+            try:
+                assess_subtitle_fit(
+                    local,
+                    language=normalized_source,
+                    media_duration_seconds=report.duration_seconds,
+                )
+            except InvalidInputError:
+                continue
+            return local, normalized_source, str(local)
+        embedded = select_embedded_subtitle(report, language=normalized_source)
+        if embedded is None:
+            return None
+        extracted = extract_subtitle(
+            media,
+            stream_index=embedded.index,
+            output=work_directory / f"source.{normalized_source}.srt",
+            media_report=report,
+        )
+        assess_subtitle_fit(
+            extracted,
+            language=normalized_source,
+            media_duration_seconds=report.duration_seconds,
+        )
+        return extracted, normalized_source, f"embedded stream {embedded.index}"
+
+    candidates = [
+        stream
+        for stream in report.streams_of_type("subtitle")
+        if stream.codec in TEXT_SUBTITLE_CODECS
+        and stream.language != "und"
+        and not languages_match(stream.language, target_language)
+        and infer_subtitle_subtype(stream)
+        in {SubtitleSubtype.FULL_DIALOGUE, SubtitleSubtype.SDH, SubtitleSubtype.UNKNOWN}
+    ]
+    for stream in sorted(candidates, key=lambda item: (-_embedded_score(item), item.index)):
+        selected_language = normalize_language_tag(stream.language)
+        extracted = extract_subtitle(
+            media,
+            stream_index=stream.index,
+            output=work_directory / f"source.{stream.index}.{selected_language}.srt",
+            media_report=report,
+        )
+        try:
+            assess_subtitle_fit(
+                extracted,
+                language=selected_language,
+                media_duration_seconds=report.duration_seconds,
+            )
+        except InvalidInputError:
+            continue
+        return extracted, selected_language, f"embedded stream {stream.index}"
+    return None
 
 
 def _file_name_words(value: str) -> tuple[str, ...]:

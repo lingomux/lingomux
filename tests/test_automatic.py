@@ -14,6 +14,7 @@ from lingomux.errors import InvalidInputError
 from lingomux.media import BurnResult, BurnVerification
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.subtitles import AssStyle
+from lingomux.translation import TranslationBatch, TranslationResult, TranslationText
 
 VALID_PERSIAN_SRT = "1\n00:00:00,100 --> 00:00:01,500\nاین یک زیرنویس فارسی است.\n"
 
@@ -234,6 +235,58 @@ def test_automatic_burn_extracts_an_embedded_target(
     assert result.selection.stream_index == 3
 
 
+def test_automatic_burn_translates_an_embedded_source_offline(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+    output = tmp_path / "out.mkv"
+    source_stream = StreamInfo(index=4, kind="subtitle", codec="subrip", language="en")
+    report = _media_report(media, StreamInfo(index=0, kind="video", codec="h264"), source_stream)
+
+    _use_media_report(monkeypatch, report)
+    monkeypatch.setattr("lingomux.automatic.select_automatic_video_encoder", lambda: "libx264")
+
+    def fake_extract(_media: Path, **options: object) -> Path:
+        assert options["stream_index"] == 4
+        extracted = Path(str(options["output"]))
+        extracted.write_text(
+            "1\n00:00:00,100 --> 00:00:01,500\nGood morning\n",
+            encoding="utf-8",
+        )
+        return extracted
+
+    class OfflineProvider:
+        name = "fixture-offline"
+
+        def translate(self, batch: TranslationBatch) -> TranslationResult:
+            return TranslationResult(
+                translations=[
+                    TranslationText(cue_id=cue.cue_id, text="صبح بخیر") for cue in batch.cues
+                ]
+            )
+
+    def fake_burn(_media: Path, selected: Path, **_options: object) -> BurnResult:
+        assert "صبح بخیر" in selected.read_text(encoding="utf-8")
+        return _burn_result(output, encoder="libx264")
+
+    monkeypatch.setattr("lingomux.automatic.extract_subtitle", fake_extract)
+    monkeypatch.setattr("lingomux.automatic.burn_subtitle", fake_burn)
+
+    result = burn_automatically(
+        media,
+        language="fa",
+        output=output,
+        translation_provider_factory=OfflineProvider,
+    )
+
+    assert result.selection.source == "translated"
+    assert result.selection.translated_from == "en"
+    assert result.selection.translation_provider == "fixture-offline"
+    assert result.subtitle_fit.cue_count == 1
+
+
 def test_automatic_burn_uses_provider_only_as_fallback(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
@@ -353,7 +406,7 @@ def test_automatic_burn_requires_a_source(tmp_path: Path, monkeypatch: MonkeyPat
     report = _media_report(media, StreamInfo(index=0, kind="video", codec="h264"))
     _use_media_report(monkeypatch, report)
 
-    with pytest.raises(InvalidInputError, match="no provider is configured"):
+    with pytest.raises(InvalidInputError, match="no translatable source"):
         burn_automatically(media, language="fa")
 
 

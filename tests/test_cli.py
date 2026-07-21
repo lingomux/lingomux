@@ -1453,6 +1453,7 @@ def test_auto_burn_runs_with_only_media_and_language(
         received.update(options)
         factory = cast(SubtitleProviderFactory, options["provider_factory"])
         assert factory() is provider
+        assert options["translation_provider_factory"] is not None
         style = cast(AssStyle, options["style"])
         burn = BurnResult(
             output=str(output.resolve()),
@@ -1534,6 +1535,7 @@ def test_auto_burn_runs_with_only_media_and_language(
     assert received["video_encoder"] == "auto"
     assert received["quick"] is True
     assert received["save_provider_subtitle"] is True
+    assert received["source_language"] is None
     style = cast(AssStyle, received["style"])
     assert style.font_name == "Vazirmatn"
     assert style.font_size == 56

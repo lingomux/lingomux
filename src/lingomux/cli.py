@@ -940,6 +940,15 @@ def auto_burn_subtitle(
     year: Annotated[int | None, typer.Option(min=1878, max=9999)] = None,
     season: Annotated[int | None, typer.Option(min=0)] = None,
     episode: Annotated[int | None, typer.Option(min=0)] = None,
+    source_language: Annotated[
+        str | None,
+        typer.Option(
+            "--from",
+            help=(
+                "Source subtitle language for offline translation. Embedded tracks can be detected."
+            ),
+        ),
+    ] = None,
     search_local: Annotated[
         bool,
         typer.Option("--local/--no-local", help="Search beside the media first."),
@@ -957,6 +966,13 @@ def auto_burn_subtitle(
         typer.Option(
             "--save-subtitle/--temporary-subtitle",
             help="Keep an accepted provider subtitle beside the media for later runs.",
+        ),
+    ] = True,
+    offline_translation: Annotated[
+        bool,
+        typer.Option(
+            "--offline-translation/--no-offline-translation",
+            help="Use installed Argos packages when no target subtitle is found.",
         ),
     ] = True,
     sync_audio: Annotated[
@@ -1096,6 +1112,9 @@ def auto_burn_subtitle(
         def provider_factory() -> SubtitleAcquisitionProvider:
             return opensubtitles_from_environment(policy=policy)
 
+        def translation_provider_factory() -> ArgosProvider:
+            return ArgosProvider()
+
         style = AssStyle(
             font_name=font_name,
             font_size=font_size,
@@ -1126,7 +1145,11 @@ def auto_burn_subtitle(
             language=language,
             subtitle=subtitle,
             output=output,
-            provider_factory=provider_factory,
+            provider_factory=provider_factory if allow_network else None,
+            translation_provider_factory=(
+                translation_provider_factory if offline_translation else None
+            ),
+            source_language=source_language,
             search_local=search_local,
             search_embedded=search_embedded,
             title=title,
