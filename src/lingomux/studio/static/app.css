@@ -665,6 +665,22 @@ main {
   font-weight: 750;
 }
 
+.workflow-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.workflow-meta small {
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-soft);
+  background: rgb(255 255 255 / 3%);
+  font-size: 0.67rem;
+  letter-spacing: 0.02em;
+}
+
 .accent-blue {
   color: var(--blue);
 }

@@ -48,6 +48,8 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert 'class="job-artifacts"' in html
     assert "command.fields.forEach" in script
     assert "function renderRecipes()" in script
+    assert 'workflowBadge("Network confirmation")' in script
+    assert 'workflowBadge("Optional model download")' in script
     assert "X-LingoMux-CSRF" in script
     assert "function clearLaunchToken(url)" in script
     assert script.index("clearLaunchToken(url);") < script.index("const launchToken")

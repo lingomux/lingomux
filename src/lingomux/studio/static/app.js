@@ -248,14 +248,27 @@ function renderRecipes() {
     title.textContent = recipe.title;
     const summary = document.createElement("span");
     summary.textContent = recipe.summary;
+    const meta = document.createElement("span");
+    meta.className = "workflow-meta";
+    const command = state.commands.find((item) => item.name === recipe.command);
+    const riskKinds = new Set((command?.risks || []).map((risk) => risk.kind));
+    if (recipe.network_access) meta.append(workflowBadge("Network confirmation"));
+    if (riskKinds.has("model_download")) meta.append(workflowBadge("Optional model download"));
+    if (missing.length) meta.append(workflowBadge(`${missing.length} missing local tool${missing.length === 1 ? "" : "s"}`));
     const action = document.createElement("span");
     action.className = "workflow-link";
     action.textContent = missing.length
       ? `Configure, ${missing.length} tool${missing.length === 1 ? " is" : "s are"} missing`
       : "Configure workflow";
-    button.append(number, title, summary, action);
+    button.append(number, title, summary, meta, action);
     elements.workflowGrid.append(button);
   });
+}
+
+function workflowBadge(label) {
+  const badge = document.createElement("small");
+  badge.textContent = label;
+  return badge;
 }
 
 function renderStatus() {
