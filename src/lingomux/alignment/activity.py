@@ -166,6 +166,30 @@ def align_activity_profiles(
     )
 
 
+def require_activity_alignment(
+    report: ActivityAlignment,
+    *,
+    minimum_score: float = 0.45,
+    minimum_margin: float = 0.05,
+) -> ActivityAlignment:
+    for value, label in (
+        (minimum_score, "minimum activity score"),
+        (minimum_margin, "minimum activity margin"),
+    ):
+        if not math.isfinite(value) or not 0 <= value <= 1:
+            raise InvalidInputError(f"{label.capitalize()} must be a finite number from 0 to 1")
+    if report.score < minimum_score:
+        raise InvalidInputError(
+            f"Audio activity score is {report.score:.3f}; at least {minimum_score:.3f} is required"
+        )
+    if report.confidence_margin < minimum_margin:
+        raise InvalidInputError(
+            f"Audio activity margin is {report.confidence_margin:.3f}; "
+            f"at least {minimum_margin:.3f} is required"
+        )
+    return report
+
+
 def _activity_f1(audio: tuple[bool, ...], subtitle: tuple[bool, ...], shift: int) -> float:
     true_positive = 0
     false_positive = 0

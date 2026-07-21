@@ -8,6 +8,7 @@ from lingomux.alignment.activity import (
     activity_profile,
     align_activity_profiles,
     measure_wave_activity,
+    require_activity_alignment,
     subtitle_activity,
 )
 from lingomux.errors import InvalidInputError
@@ -125,3 +126,39 @@ def test_activity_alignment_validates_ambiguity_radius() -> None:
 
     with pytest.raises(InvalidInputError, match="at least one window"):
         align_activity_profiles(profile, profile, ambiguity_radius_us=50_000)
+
+
+def test_activity_alignment_rejects_weak_match() -> None:
+    audio = activity_profile((True, False, False, False), window_us=100_000, source="audio")
+    subtitle = activity_profile(
+        (False, False, False, True),
+        window_us=100_000,
+        source="subtitle",
+    )
+    report = align_activity_profiles(
+        audio,
+        subtitle,
+        search_us=0,
+        ambiguity_radius_us=100_000,
+    )
+
+    with pytest.raises(InvalidInputError, match="activity score"):
+        require_activity_alignment(report)
+
+
+def test_activity_alignment_rejects_repeated_pattern() -> None:
+    audio = activity_profile(
+        (True, False, True, False, True),
+        window_us=100_000,
+        source="audio",
+    )
+    subtitle = activity_profile((True,), window_us=100_000, source="subtitle")
+    report = align_activity_profiles(
+        audio,
+        subtitle,
+        search_us=400_000,
+        ambiguity_radius_us=100_000,
+    )
+
+    with pytest.raises(InvalidInputError, match="activity margin"):
+        require_activity_alignment(report, minimum_score=0, minimum_margin=0.01)
