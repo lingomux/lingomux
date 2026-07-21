@@ -162,7 +162,37 @@ async function loadDocument() {
   }
 }
 
+async function saveDocument() {
+  if (!state.document || !state.dirty) return;
+  const invalid = state.document.cues.find((cue, index) => cueIssue(cue, state.document.cues[index - 1]));
+  if (invalid && (invalid.start_us < 0 || invalid.end_us <= invalid.start_us || !invalid.text.trim())) {
+    setMessage("Fix invalid cue fields before saving", "error");
+    return;
+  }
+  elements.save.disabled = true;
+  elements.save.textContent = "Saving";
+  try {
+    const response = await fetch("/api/document", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ revision: state.revision, document: state.document }),
+    });
+    if (!response.ok) throw new Error(await response.text());
+    const saved = await response.json();
+    state.revision = saved.revision;
+    state.dirty = false;
+    elements.save.textContent = "Saved";
+    setMessage(`Saved ${saved.cue_count} cues`, "success");
+  } catch (error) {
+    elements.save.textContent = "Save changes";
+    setMessage(error.message || "Could not save subtitle", "error");
+  } finally {
+    elements.save.disabled = false;
+  }
+}
+
 elements.search.addEventListener("input", filterCues);
+elements.save.addEventListener("click", saveDocument);
 elements.direction.addEventListener("click", () => {
   state.direction = state.direction === "rtl" ? "ltr" : "rtl";
   applyDirection();
@@ -171,6 +201,12 @@ elements.video.addEventListener("timeupdate", followPlayback);
 window.addEventListener("beforeunload", (event) => {
   if (!state.dirty) return;
   event.preventDefault();
+});
+window.addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLocaleLowerCase() === "s") {
+    event.preventDefault();
+    saveDocument();
+  }
 });
 
 loadDocument();
