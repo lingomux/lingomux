@@ -15,6 +15,8 @@ from lingomux.media import BurnResult, BurnVerification
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.subtitles import AssStyle
 
+VALID_PERSIAN_SRT = "1\n00:00:00,100 --> 00:00:01,500\nاین یک زیرنویس فارسی است.\n"
+
 
 def _media_report(media: Path, *streams: StreamInfo) -> MediaReport:
     return MediaReport(
@@ -78,7 +80,7 @@ def test_find_local_subtitle_accepts_persian_name(tmp_path: Path) -> None:
     media = tmp_path / "film.mp4"
     media.write_bytes(b"media")
     subtitle = tmp_path / "film.Persian.srt"
-    subtitle.write_text("subtitle", encoding="utf-8")
+    subtitle.write_text(VALID_PERSIAN_SRT, encoding="utf-8")
 
     assert find_local_subtitle(media, language="fas") == subtitle.resolve()
 
@@ -139,7 +141,7 @@ def test_automatic_burn_uses_local_subtitle_without_provider(
     media = tmp_path / "film.mkv"
     media.write_bytes(b"media")
     subtitle = tmp_path / "film.fa.srt"
-    subtitle.write_text("subtitle", encoding="utf-8")
+    subtitle.write_text(VALID_PERSIAN_SRT, encoding="utf-8")
     output = tmp_path / "film.fa.hardsub.mkv"
     report = _media_report(media, StreamInfo(index=0, kind="video", codec="h264"))
     burn_calls: list[dict[str, object]] = []
@@ -186,12 +188,12 @@ def test_automatic_burn_extracts_an_embedded_target(
 
     def fake_extract(_media: Path, **options: object) -> Path:
         extracted = Path(str(options["output"]))
-        extracted.write_text("subtitle", encoding="utf-8")
+        extracted.write_text(VALID_PERSIAN_SRT, encoding="utf-8")
         assert options["media_report"] is report
         return extracted
 
     def fake_burn(_media: Path, selected: Path, **options: object) -> BurnResult:
-        assert selected.read_text(encoding="utf-8") == "subtitle"
+        assert selected.read_text(encoding="utf-8") == VALID_PERSIAN_SRT
         assert options["video_encoder"] == "libx264"
         return _burn_result(output, encoder="libx264")
 
@@ -222,7 +224,7 @@ def test_automatic_burn_uses_provider_only_as_fallback(
         assert options["allow_tied_best"] is True
         directory = Path(str(options["output_directory"]))
         subtitle = directory / "film.fa.srt"
-        subtitle.write_text("subtitle", encoding="utf-8")
+        subtitle.write_text(VALID_PERSIAN_SRT, encoding="utf-8")
         return SubtitleAcquisitionReport(
             output=str(subtitle),
             provider_id="fixture",
@@ -236,7 +238,7 @@ def test_automatic_burn_uses_provider_only_as_fallback(
         )
 
     def fake_burn(_media: Path, selected: Path, **options: object) -> BurnResult:
-        assert selected.read_text(encoding="utf-8") == "subtitle"
+        assert selected.read_text(encoding="utf-8") == VALID_PERSIAN_SRT
         return _burn_result(output, encoder="libx264")
 
     monkeypatch.setattr("lingomux.automatic.acquire_media_subtitle", fake_acquire)

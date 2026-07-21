@@ -26,7 +26,13 @@ from lingomux.media import (
 from lingomux.media.extract import TEXT_SUBTITLE_CODECS
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.paths import prepare_output
-from lingomux.subtitles import AssStyle, SubtitleSubtype, infer_subtitle_subtype
+from lingomux.subtitles import (
+    AssStyle,
+    SubtitleMediaFit,
+    SubtitleSubtype,
+    assess_subtitle_fit,
+    infer_subtitle_subtype,
+)
 
 SUPPORTED_SIDECAR_SUFFIXES = frozenset({".ass", ".srt", ".ssa", ".vtt"})
 REJECTED_SIDECAR_WORDS = frozenset({"commentary", "forced", "karaoke", "lyrics", "signs"})
@@ -70,6 +76,7 @@ class AutomaticBurnResult(BaseModel):
     output: str
     language: str
     selection: AutomaticSubtitleSelection
+    subtitle_fit: SubtitleMediaFit
     burn: BurnResult
     timings: AutomaticBurnTimings
 
@@ -183,6 +190,11 @@ def burn_automatically(
             minimum_sync_score=minimum_sync_score,
             minimum_sync_margin=minimum_sync_margin,
         )
+        subtitle_fit = assess_subtitle_fit(
+            subtitle_path,
+            language=target_language,
+            media_duration_seconds=report.duration_seconds,
+        )
         subtitle_seconds = perf_counter() - subtitle_started
 
         encoder_started = perf_counter()
@@ -219,6 +231,7 @@ def burn_automatically(
         output=burn.output,
         language=target_language,
         selection=selection,
+        subtitle_fit=subtitle_fit,
         burn=burn,
         timings=AutomaticBurnTimings(
             inspection_seconds=inspection_seconds,

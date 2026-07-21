@@ -6,6 +6,7 @@ from lingomux.subtitles.ass import (
     render_ass,
     write_ass,
 )
+from lingomux.subtitles.fit import SubtitleMediaFit, assess_subtitle_fit
 from lingomux.subtitles.io import read_subtitle
 from lingomux.subtitles.models import SubtitleCue, TimedDocument
 from lingomux.subtitles.profiles import (
@@ -34,6 +35,7 @@ from lingomux.subtitles.webvtt import (
 __all__ = [
     "SubtitleCue",
     "SubtitleSubtype",
+    "SubtitleMediaFit",
     "AssStyle",
     "AssParseLimits",
     "TimedDocument",
@@ -52,6 +54,7 @@ __all__ = [
     "STREAMING_PROFILE",
     "STREAMING_PROFILE_ID",
     "infer_subtitle_subtype",
+    "assess_subtitle_fit",
     "get_lint_profile",
     "lint_document",
     "parse_srt",

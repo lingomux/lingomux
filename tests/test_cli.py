@@ -36,6 +36,7 @@ from lingomux.subtitles import (
     LintReport,
     Severity,
     SubtitleCue,
+    SubtitleMediaFit,
     SubtitleSubtype,
     TimedDocument,
 )
@@ -1434,6 +1435,17 @@ def test_auto_burn_runs_with_only_media_and_language(
                 candidate_id="file:1",
                 media_hash_match=True,
             ),
+            subtitle_fit=SubtitleMediaFit(
+                cue_count=806,
+                first_cue_seconds=1.0,
+                last_cue_seconds=2_999.0,
+                span_seconds=2_998.0,
+                media_duration_seconds=3_000.0,
+                end_position_ratio=2_999 / 3_000,
+                overflow_seconds=0,
+                allowed_overflow_seconds=30.0,
+                lint_warning_count=0,
+            ),
             burn=burn,
             timings=AutomaticBurnTimings(
                 inspection_seconds=0.1,
@@ -1476,6 +1488,7 @@ def test_auto_burn_runs_with_only_media_and_language(
     human = runner.invoke(app, ["auto-burn", str(media), "-l", "fa", "--allow-network"])
     assert human.exit_code == 0
     assert "subtitle   provider: Fixture candidate file:1" in human.stdout
+    assert "timeline   2999.00 of 3000.00 seconds" in human.stdout
     assert "total      12.70 seconds" in human.stdout
 
 

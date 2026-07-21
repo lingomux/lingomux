@@ -1160,6 +1160,11 @@ def auto_burn_subtitle(
     typer.echo(f"subtitle   {result.selection.source}: {result.selection.detail}")
     typer.echo(f"video      {result.burn.video_encoder}, {result.burn.preset}")
     typer.echo(f"cues       {result.burn.cue_count}, language {result.language}")
+    if result.subtitle_fit.media_duration_seconds is not None:
+        typer.echo(
+            f"timeline   {result.subtitle_fit.last_cue_seconds:.2f} of "
+            f"{result.subtitle_fit.media_duration_seconds:.2f} seconds"
+        )
     typer.echo(f"find time  {result.timings.subtitle_seconds:.2f} seconds")
     typer.echo(f"encode     {result.timings.encoding_seconds:.2f} seconds")
     typer.echo(f"total      {result.timings.total_seconds:.2f} seconds")
