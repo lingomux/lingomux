@@ -176,8 +176,14 @@ def test_search_title_prints_ranked_candidates(monkeypatch: MonkeyPatch) -> None
         ranking=rank_subtitle_candidates(request, [result]),
     )
 
-    monkeypatch.setattr("lingomux.cli.opensubtitles_from_environment", lambda **kwargs: object())
-    monkeypatch.setattr("lingomux.cli.search_named_subtitles", lambda *args, **kwargs: report)
+    def fake_provider(**kwargs: object) -> object:
+        return object()
+
+    def fake_search(*args: object, **kwargs: object) -> SubtitleProviderSearchReport:
+        return report
+
+    monkeypatch.setattr("lingomux.cli.opensubtitles_from_environment", fake_provider)
+    monkeypatch.setattr("lingomux.cli.search_named_subtitles", fake_search)
 
     invoked = runner.invoke(
         app,
@@ -242,8 +248,15 @@ def test_fetch_title_writes_selected_download(
             )
 
     provider = Provider()
-    monkeypatch.setattr("lingomux.cli.opensubtitles_from_environment", lambda **kwargs: provider)
-    monkeypatch.setattr("lingomux.cli.search_named_subtitles", lambda *args, **kwargs: report)
+
+    def fake_provider(**kwargs: object) -> Provider:
+        return provider
+
+    def fake_search(*args: object, **kwargs: object) -> SubtitleProviderSearchReport:
+        return report
+
+    monkeypatch.setattr("lingomux.cli.opensubtitles_from_environment", fake_provider)
+    monkeypatch.setattr("lingomux.cli.search_named_subtitles", fake_search)
 
     invoked = runner.invoke(
         app,
@@ -286,7 +299,10 @@ def test_acquire_uses_default_output_and_short_options(
         synchronized=False,
     )
 
-    monkeypatch.setattr("lingomux.cli.opensubtitles_from_environment", lambda **kwargs: object())
+    def fake_provider(**kwargs: object) -> object:
+        return object()
+
+    monkeypatch.setattr("lingomux.cli.opensubtitles_from_environment", fake_provider)
 
     def fake_acquire(*args: object, **kwargs: object) -> SubtitleAcquisitionReport:
         assert kwargs["language"] == "fa"
