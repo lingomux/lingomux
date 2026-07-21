@@ -46,6 +46,7 @@ def acquire_media_subtitle(
     episode: int | None = None,
     subtype: SubtitleSubtype = SubtitleSubtype.FULL_DIALOGUE,
     candidate_id: str | None = None,
+    allow_tied_best: bool = False,
     archive_member: str | None = None,
     limits: AcquisitionRequestLimits | None = None,
     sync_audio: bool = False,
@@ -74,7 +75,11 @@ def acquire_media_subtitle(
         subtype=subtype,
         limits=request_limits,
     )
-    candidate = select_download_candidate(search.ranking, candidate_id=candidate_id)
+    candidate = select_download_candidate(
+        search.ranking,
+        candidate_id=candidate_id,
+        allow_tied_best=allow_tied_best,
+    )
     downloaded = provider.download(candidate, limits=request_limits)
     sync_report: AudioSyncReport | None = None
 

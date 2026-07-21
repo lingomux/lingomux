@@ -41,6 +41,14 @@ def test_selection_requires_id_for_best_tie() -> None:
     assert select_download_candidate(ranking, candidate_id="second").candidate_id == "second"
 
 
+def test_selection_can_resolve_a_best_tie_automatically() -> None:
+    ranking = SubtitleCandidateRanking(
+        ranked=[ranked("first", tied=True), ranked("second", tied=True)]
+    )
+
+    assert select_download_candidate(ranking, allow_tied_best=True).candidate_id == "first"
+
+
 def test_selection_rejects_unknown_candidate_id() -> None:
     ranking = SubtitleCandidateRanking(ranked=[ranked("first", tied=False)])
 

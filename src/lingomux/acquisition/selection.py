@@ -9,6 +9,7 @@ def select_download_candidate(
     ranking: SubtitleCandidateRanking,
     *,
     candidate_id: str | None = None,
+    allow_tied_best: bool = False,
 ) -> SubtitleCandidate:
     if candidate_id is not None:
         matches = [
@@ -22,4 +23,6 @@ def select_download_candidate(
         return selected
     if not ranking.ranked:
         raise InvalidInputError("Subtitle search returned no candidates")
+    if allow_tied_best:
+        return ranking.ranked[0].candidate
     raise InvalidInputError("Best subtitle match is tied; pass --candidate-id")
