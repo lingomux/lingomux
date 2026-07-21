@@ -49,7 +49,7 @@ Product work with a defined boundary:
 
 Specialist work:
 
-- speech recognition: `ASR-001` through `ASR-010`
+- speech recognition: `ASR-001` through `ASR-011`
 - bitmap subtitle OCR: `OCR-001` through `OCR-006`
 - synchronization research: `SYNC-001` through `SYNC-006`
 - Persian benchmark and cue fitting: `TRANS-008` through `TRANS-013`
@@ -73,6 +73,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | CORE-008 | P1 | Ready, GFI | Make frozen models deeply immutable | None | Lists and mappings inside frozen public models cannot be changed after validation; regression tests cover each contract |
 | CORE-009 | P2 | In progress | Emit structured progress events | `CORE-004` | Callers receive stage start, progress, warning, completion, and failure events without parsing CLI prose |
 | CORE-010 | P2 | Blocked | Add cooperative cancellation | `CORE-004`, `CORE-009` | Provider and subprocess work stops cleanly, temporary artifacts are removed, and saved job state remains valid |
+| CORE-011 | P1 | Complete | Reuse accepted automatic target sidecars | `ACQ-015` | Provider, translated, and transcribed targets use content-addressed names and a later run selects them without repeating the expensive stage |
 
 ## Subtitle acquisition
 
@@ -93,6 +94,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ACQ-013 | P1 | Design | Add candidate approval to Studio | `ACQ-003`, `REVIEW-001` | Users can compare score reasons, release evidence, provider terms, and download choice before network retrieval |
 | ACQ-014 | P1 | Complete | Publish a selected archive member safely | `ACQ-004` | A single member is selected automatically; ambiguous archives list bounded choices and require `--archive-member` before checked publication |
 | ACQ-015 | P0 | Complete | Add unattended hard-sub acquisition | `ACQ-003`, `LANG-011` | One command checks a tagged sidecar, embedded target text, then a configured provider before verified encoding |
+| ACQ-016 | P0 | Complete | Reject unusable automatic subtitle candidates | `ACQ-015`, `LANG-003` | Parsing, blocking lint, declared script, and gross media timeline mismatch are checked before encoding; an invalid local candidate is skipped |
 
 ## Speech recognition
 
@@ -108,6 +110,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ASR-008 | P2 | In progress | Add optional WhisperX alignment | `ASR-001`, `ASR-004` | Missing language models and partial alignment produce explicit coverage instead of invented word times |
 | ASR-009 | P2 | In progress | Build an ASR benchmark runner | `ASR-004` | Reports include WER, word-boundary error, memory, runtime, and difficult-audio categories on licensed fixtures |
 | ASR-010 | P1 | Complete | Add an installed OpenAI Whisper CLI adapter | None | A cached model produces checked SRT from a selected audio stream, missing tools or models fail clearly, and model downloads require an explicit flag |
+| ASR-011 | P1 | Complete | Add optional Whisper automatic fallback | `ASR-010`, `ACQ-015` | One hard-sub command can transcribe media with a cached local model, reuse the existing media report, translate when required, and retain the accepted target sidecar |
 
 ## Bitmap subtitle OCR
 
@@ -166,6 +169,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | TRANS-011 | P1 | Blocked | Retain cue locks and glossary decisions | `CORE-005`, `TRANS-010` | Reruns preserve approved text, terminology, and manual timing unless they are explicitly reset |
 | TRANS-012 | P2 | Blocked | Add scene and speaker-aware batching | `ASR-001` | Shot or speaker evidence can split batches; absent evidence falls back to the current gap rule |
 | TRANS-013 | P2 | Blocked | Report SubER, chrF, and COMET experiments | `TRANS-008` | Metrics are opt-in, versioned, reproducible, and cannot approve a release without human review |
+| TRANS-014 | P1 | Complete | Add an offline Argos translation adapter | `TRANS-001` | Installed Argos language packages translate cues without network consent, preserve cue IDs and timing, and pass the existing integrity and lint gates |
 
 ## Local Studio
 

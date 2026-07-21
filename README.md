@@ -28,11 +28,11 @@ I started this project because the job still requires several disconnected tools
 | Create aligned SRT with WhisperX | `transcribe-whisperx` | Available through an installed Python package |
 | Fit timing to an SRT reference | `sync` | Available |
 | Fit coarse timing to speech activity | `sync-audio` | Available |
-| Translate with nearby cue context | `translate` | Available through Ollama |
+| Translate with nearby cue context | `translate` | Available through Ollama or offline Argos packages |
 | Check subtitle quality | `lint` | Available, including Persian rules |
 | Set font and layout preferences | `style` | Available through ASS |
 | Burn subtitles into video | `burn` | Available with checked H.264 or H.265 encoding |
-| Find and burn a target subtitle automatically | `auto-burn` | Available without a translation model |
+| Find, build, and burn a target subtitle automatically | `auto-burn` | Available through retrieval, offline translation, or optional Whisper |
 | Add a selectable media track | `mux` | Available for MKV, MP4, M4V, and MOV |
 | Verify a finished container | `verify` | Available |
 | Verify a job manifest and artifacts | `verify-manifest` | Available |
@@ -73,9 +73,14 @@ Translation providers receive stable cue IDs, source text, nearby dialogue, a re
 - Python 3.11 or later
 - [uv](https://docs.astral.sh/uv/)
 - [FFmpeg and ffprobe](https://ffmpeg.org/download.html) on `PATH`
-- [Ollama](https://ollama.com/download) with a model you have chosen and tested, for translation
+- [Ollama](https://ollama.com/download) with a model you have chosen and tested, for contextual translation
 
-[OpenAI Whisper](https://github.com/openai/whisper) is optional. Install its `whisper` command and cache a model when you need local transcription. `mkvmerge` is also optional. `lingomux doctor` reports both tools.
+[Argos Translate](https://github.com/argosopentech/argos-translate) is optional for translation
+without an LLM or local server. Install it in the LingoMux Python environment and install the
+language packages you need. [OpenAI Whisper](https://github.com/openai/whisper) is optional.
+LingoMux can find its command on `PATH` or its package in a discoverable Python environment.
+Whisper model downloads stay disabled unless `--allow-model-download` is present. `mkvmerge` is
+also optional. `lingomux doctor` reports command-line tools.
 
 The `burn` command requires an FFmpeg build with the libass `ass` filter. Common FFmpeg packages include it. FFmpeg reports a direct filter error when a local build does not.
 
@@ -102,8 +107,8 @@ whisper    optional not found
 
 ## Fast automatic hard subtitles
 
-This is the shortest path when the subtitle already exists somewhere. It does not call Ollama, an
-LLM, or any translation service:
+This is the shortest path when the target subtitle can be found locally, in the media, or through
+OpenSubtitles. It does not call Ollama or an LLM:
 
 ```powershell
 lingomux auto-burn "Example.Show.S03E05.mkv" -l fa --allow-network
@@ -116,6 +121,15 @@ The command checks these sources in order:
 2. A full-dialogue text track embedded in the media.
 3. OpenSubtitles, using file hash and release evidence, when a key and `--allow-network` are
    present.
+4. A local or embedded source-language subtitle translated by installed Argos packages.
+5. Installed OpenAI Whisper when `--whisper` is present, followed by Argos when the detected
+   speech language differs from the target.
+
+Each candidate is parsed before encoding. Blocking cue errors, an incompatible language script,
+or a subtitle that ends well after the media causes that candidate to be skipped. The command
+prints the accepted cue count and timeline. Accepted provider or generated subtitles are saved as
+content-addressed `.lingomux` sidecars, so a retry or style change does not repeat the expensive
+stage. Pass `--temporary-subtitle` to disable that behavior.
 
 The default output is `Example.Show.S03E05.fa.hardsub.mkv`. MKV copies compatible source audio.
 The video encoder is selected by a real startup check: working NVIDIA NVENC is preferred, with
@@ -128,6 +142,31 @@ enough when either one exists:
 ```powershell
 lingomux auto-burn "Example.Show.S03E05.mkv" -l fa
 ```
+
+For offline English to Persian translation, install Argos and its language package in the same
+environment as LingoMux. Package installation uses the network once; translation runs locally:
+
+```powershell
+uv pip install argostranslate
+uv run argospm update
+uv run argospm install translate-en_fa
+lingomux auto-burn "Example.Show.S03E05.mkv" -l fa --from en
+```
+
+If the video has no text subtitle, opt in to cached local Whisper transcription on the same line:
+
+```powershell
+lingomux auto-burn "Example.Show.S03E05.mkv" -l fa --from en --whisper --whisper-model small
+```
+
+That command does not download a Whisper model by default. Cache the model first, or add
+`--allow-model-download` for the initial run. Whisper transcription and Argos translation are
+model outputs. The timing, script, number, glossary, and subtitle rules can reject clear failures,
+but they cannot prove that every line has the intended meaning. Review remains necessary for a
+release.
+
+The [offline automation and speed plan](docs/offline-automation.md) records the tool comparison,
+decision order, current evidence, and next performance work.
 
 Appearance settings stay in the same command:
 
@@ -199,20 +238,23 @@ if not track_report.passed:
     raise RuntimeError("The selected subtitle track needs review")
 ```
 
-The automatic library path uses the same local, embedded, provider, encoding, and verification
-logic as `auto-burn`. A provider factory stays lazy, so it is not created when a local source wins:
+The automatic library path uses the same local, embedded, provider, offline translation,
+transcription, encoding, and verification logic as `auto-burn`. Factories stay lazy, so a local
+target does not initialize a provider or translation engine:
 
 ```python
 from pathlib import Path
 
 from lingomux import burn_automatically
 from lingomux.acquisition import ProviderNetworkPolicy, opensubtitles_from_environment
+from lingomux.translation import ArgosProvider
 
 policy = ProviderNetworkPolicy(allow_network=True)
 result = burn_automatically(
     Path("film.mkv"),
     language="fa",
     provider_factory=lambda: opensubtitles_from_environment(policy=policy),
+    translation_provider_factory=ArgosProvider,
 )
 print(result.output, result.timings.total_seconds)
 ```

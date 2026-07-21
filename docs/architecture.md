@@ -62,7 +62,7 @@ The local Whisper adapter has three boundaries:
 
 1. ffprobe supplies typed audio stream metadata.
 2. application code selects one absolute audio stream and FFmpeg extracts temporary 16 kHz mono PCM.
-3. the installed `whisper` command writes JSON, which is parsed into `TimedDocument` and checked before SRT is committed.
+3. the installed `whisper` command, or a discovered Python installation, writes JSON, which is parsed into `TimedDocument` and checked before SRT is committed.
 
 Automatic audio selection favors a requested language, then default or original dispositions. Commentary and audio-description indicators reduce a track's score. An explicit stream index bypasses ranking after its type is checked. Model downloads are disabled unless the caller opts in.
 
@@ -109,11 +109,20 @@ SRT is read as UTF-8 with an optional byte-order mark. ASS, SSA, and WebVTT inpu
 
 ASS output writes one validated style with font family, script-relative size, colors, emphasis flags, scaling, spacing, angle, border mode, outline, shadow, numpad alignment, margins, wrapping mode, and script resolution. Event text escapes ASS control syntax and retains logical Unicode order. Rendering adds a directional embedding to each visual line when the normalized BCP 47 tag uses an RTL language or script. The embedding is generated only in ASS output, so stored SRT and WebVTT text remains free of bidi controls. These fields are playback preferences for soft tracks. They become pixels when the same style is passed to `burn`.
 
-The automatic hard-sub service inspects media once, then checks an explicit subtitle, tagged local
-sidecars, embedded full-dialogue text, and a lazy provider in that order. Provider downloads and
-embedded extraction stay in a temporary directory. Encoder selection starts a one-frame NVENC
-probe before choosing NVENC or libx264. The burn service receives the existing media report, which
-avoids repeated source probes. Output verification remains identical to the direct `burn` path.
+The automatic hard-sub service inspects media once, then checks an explicit target subtitle,
+tagged local targets, embedded target text, and a lazy acquisition provider. Every selected target
+is parsed, linted, checked against its declared script, and compared with media duration before
+encoding. An invalid local candidate is skipped in favor of the next source.
+
+When no target exists, the service can translate a tagged local source or embedded source through
+a lazy offline provider. Optional Whisper transcription is the last source and does not permit a
+model download by default. The source report is passed to Whisper and the burn service, avoiding
+two repeated ffprobe calls. Accepted provider, translated, and transcribed targets are copied to a
+content-addressed sidecar beside the media before encoding. A later run finds that sidecar before
+opening a provider or model. Embedded extraction and other working files stay temporary.
+
+Encoder selection starts a one-frame NVENC probe before choosing NVENC or libx264. Output
+verification remains identical to the direct `burn` path.
 
 ### Translation providers
 

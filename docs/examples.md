@@ -343,9 +343,28 @@ Automatic one-line hard subtitle, including local, embedded, or provider selecti
 lingomux auto-burn film.mkv -l fa --allow-network
 ```
 
-No LLM is used. The output defaults to `film.fa.hardsub.mkv`. Remove `--allow-network` when a
-matching local sidecar or embedded text track exists. The command tests NVENC and falls back to
-libx264 when hardware encoding cannot start.
+No LLM is used for target subtitle retrieval. The output defaults to `film.fa.hardsub.mkv`.
+Remove `--allow-network` when a matching local sidecar or embedded target track exists. The
+command rejects unusable candidates before encoding, tests NVENC, and falls back to libx264 when
+hardware encoding cannot start. An accepted provider subtitle is saved under a content-addressed
+name and is selected locally on the next run.
+
+Translate an English sidecar or embedded English track with installed Argos packages:
+
+```console
+lingomux auto-burn film.mkv -l fa --from en
+```
+
+Use cached OpenAI Whisper only when there is no usable text source:
+
+```console
+lingomux auto-burn film.mkv -l fa --from en --whisper --whisper-model small
+```
+
+The Whisper fallback is opt-in because a full film transcription can take time. Model downloads
+are off unless `--allow-model-download` is supplied. When transcription or translation creates
+the target, the accepted target sidecar is saved for later runs. Use `--temporary-subtitle` when
+the sidecar should exist only for the current job.
 
 Automatic selection with appearance settings:
 
