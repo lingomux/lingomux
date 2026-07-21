@@ -169,6 +169,24 @@ def test_job_manager_prunes_old_completed_jobs(tmp_path: Path) -> None:
     assert manager.get(second.job_id).status is JobStatus.SUCCEEDED
 
 
+def test_job_manager_bounds_command_output(tmp_path: Path) -> None:
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(sys.executable, "-c", "print('x' * 1100000)"),
+    )
+    try:
+        submitted = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+        finished = manager.wait(submitted.job_id, timeout=10)
+    finally:
+        manager.close()
+
+    assert finished.status is JobStatus.SUCCEEDED
+    assert finished.output_truncated is True
+    assert len(finished.stdout) == 10_000
+    assert finished.stdout.endswith("... [truncated]")
+
+
 def _wait_for_status(
     manager: StudioJobManager,
     job_id: str,
