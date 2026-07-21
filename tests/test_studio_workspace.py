@@ -1,9 +1,22 @@
 from pathlib import Path
+from typing import cast
 
 import pytest
+from typer.core import TyperGroup
+from typer.main import get_command
 
+from lingomux.cli import app
 from lingomux.errors import InvalidInputError
-from lingomux.studio.workspace import StudioWorkspace, WorkspaceEntryKind
+from lingomux.studio import CommandRequest, build_command_catalog
+from lingomux.studio.workspace import (
+    StudioWorkspace,
+    WorkspaceEntryKind,
+    validate_workspace_request,
+)
+
+
+def catalog():
+    return build_command_catalog(cast(TyperGroup, get_command(app)))
 
 
 def test_workspace_lists_directories_before_files(tmp_path: Path) -> None:
@@ -49,3 +62,48 @@ def test_workspace_rejects_file_listing(tmp_path: Path) -> None:
 
     with pytest.raises(InvalidInputError, match="not a directory"):
         workspace.listing("film.mkv")
+
+
+def test_request_paths_stay_relative_to_workspace(tmp_path: Path) -> None:
+    media = tmp_path / "Films" / "film.mkv"
+    media.parent.mkdir()
+    media.write_bytes(b"video")
+    workspace = StudioWorkspace(tmp_path)
+    request = CommandRequest(command="inspect", values={"media": str(media)})
+
+    validated = validate_workspace_request(catalog(), request, workspace)
+
+    assert validated.values["media"] == str(Path("Films") / "film.mkv")
+
+
+def test_request_rejects_missing_input(tmp_path: Path) -> None:
+    workspace = StudioWorkspace(tmp_path)
+    request = CommandRequest(command="inspect", values={"media": "missing.mkv"})
+
+    with pytest.raises(InvalidInputError, match="does not exist"):
+        validate_workspace_request(catalog(), request, workspace)
+
+
+def test_request_accepts_output_in_existing_directory(tmp_path: Path) -> None:
+    media = tmp_path / "film.mkv"
+    subtitle = tmp_path / "film.srt"
+    media.write_bytes(b"video")
+    subtitle.write_text("subtitle", encoding="utf-8")
+    workspace = StudioWorkspace(tmp_path)
+    request = CommandRequest(
+        command="burn",
+        values={"media": "film.mkv", "subtitle": "film.srt", "output": "burned.mkv"},
+    )
+
+    validated = validate_workspace_request(catalog(), request, workspace)
+
+    assert validated.values["output"] == "burned.mkv"
+
+
+def test_request_rejects_directory_for_media_file(tmp_path: Path) -> None:
+    (tmp_path / "Films").mkdir()
+    workspace = StudioWorkspace(tmp_path)
+    request = CommandRequest(command="inspect", values={"media": "Films"})
+
+    with pytest.raises(InvalidInputError, match="must be a file"):
+        validate_workspace_request(catalog(), request, workspace)

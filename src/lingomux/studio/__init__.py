@@ -16,6 +16,7 @@ from lingomux.studio.workspace import (
     WorkspaceEntry,
     WorkspaceEntryKind,
     WorkspaceListing,
+    validate_workspace_request,
 )
 
 __all__ = [
@@ -34,4 +35,5 @@ __all__ = [
     "WorkspaceEntry",
     "WorkspaceEntryKind",
     "WorkspaceListing",
+    "validate_workspace_request",
 ]

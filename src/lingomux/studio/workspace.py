@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import StrEnum
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from lingomux.errors import InvalidInputError
+from lingomux.studio.models import CommandDefinition, CommandField, CommandRequest, CommandValueKind
 
 MAXIMUM_DIRECTORY_ENTRIES = 2_000
 
@@ -56,6 +58,10 @@ class StudioWorkspace:
         except ValueError as error:
             raise InvalidInputError("Path is outside the studio workspace") from error
         return candidate
+
+    def relative(self, path: Path) -> str:
+        resolved = self.resolve(path)
+        return self._relative(resolved)
 
     def listing(self, relative: str = ".") -> WorkspaceListing:
         directory = self.resolve(relative or ".")
@@ -109,3 +115,46 @@ class StudioWorkspace:
     def _relative(self, path: Path) -> str:
         relative = path.relative_to(self._root)
         return "." if not relative.parts else str(relative)
+
+
+def validate_workspace_request(
+    catalog: Sequence[CommandDefinition],
+    request: CommandRequest,
+    workspace: StudioWorkspace,
+) -> CommandRequest:
+    definition = next((item for item in catalog if item.name == request.command), None)
+    if definition is None:
+        raise InvalidInputError(f"Unknown studio command: {request.command}")
+    fields = {field.name: field for field in definition.fields}
+    normalized = dict(request.values)
+    for name, value in request.values.items():
+        field = fields.get(name)
+        if field is None or field.value_kind is not CommandValueKind.PATH or value is None:
+            continue
+        if field.multiple:
+            if not isinstance(value, list):
+                raise InvalidInputError(f"{field.label} must contain path values")
+            normalized[name] = [_validated_path(field, item, workspace) for item in value]
+        else:
+            normalized[name] = _validated_path(field, value, workspace)
+    return CommandRequest(command=request.command, values=normalized, shell=request.shell)
+
+
+def _validated_path(
+    field: CommandField,
+    value: JsonValue,
+    workspace: StudioWorkspace,
+) -> str:
+    if not isinstance(value, str) or not value:
+        raise InvalidInputError(f"{field.label} must be a workspace path")
+    resolved = workspace.resolve(value)
+    if field.path_exists and not resolved.exists():
+        raise InvalidInputError(f"{field.label} does not exist in the workspace")
+    if resolved.exists():
+        if resolved.is_file() and not field.file_okay:
+            raise InvalidInputError(f"{field.label} must be a directory")
+        if resolved.is_dir() and not field.directory_okay:
+            raise InvalidInputError(f"{field.label} must be a file")
+    elif not resolved.parent.is_dir():
+        raise InvalidInputError(f"{field.label} parent directory does not exist")
+    return workspace.relative(resolved)
