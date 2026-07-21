@@ -83,6 +83,23 @@ def test_find_local_subtitle_accepts_persian_name(tmp_path: Path) -> None:
     assert find_local_subtitle(media, language="fas") == subtitle.resolve()
 
 
+def test_find_local_subtitle_accepts_a_short_release_prefix(tmp_path: Path) -> None:
+    media = tmp_path / "Example.Show.S03E05.720p.WEB-DL.mkv"
+    media.write_bytes(b"media")
+    subtitle = tmp_path / "Example.Show.S03E05.fa.cleaned.srt"
+    subtitle.write_text("subtitle", encoding="utf-8")
+
+    assert find_local_subtitle(media, language="fa") == subtitle.resolve()
+
+
+def test_find_local_subtitle_rejects_another_release_prefix(tmp_path: Path) -> None:
+    media = tmp_path / "Example.Show.S03E05.720p.WEB-DL.mkv"
+    media.write_bytes(b"media")
+    (tmp_path / "Different.Show.S03E05.fa.srt").write_text("subtitle", encoding="utf-8")
+
+    assert find_local_subtitle(media, language="fa") is None
+
+
 def test_find_local_subtitle_ignores_forced_tracks(tmp_path: Path) -> None:
     media = tmp_path / "film.mkv"
     media.write_bytes(b"media")

@@ -78,14 +78,11 @@ def find_local_subtitle(media: Path, *, language: str) -> Path | None:
     """Find the best language-tagged subtitle beside a media file."""
     source = media.resolve()
     target = normalize_language_tag(language)
-    prefix = f"{source.stem}."
     try:
         candidates = [
             path
             for path in source.parent.iterdir()
-            if path.is_file()
-            and path.suffix.casefold() in SUPPORTED_SIDECAR_SUFFIXES
-            and path.name.casefold().startswith(prefix.casefold())
+            if path.is_file() and path.suffix.casefold() in SUPPORTED_SIDECAR_SUFFIXES
         ]
     except OSError as error:
         raise InvalidInputError(f"Cannot inspect subtitle directory: {source.parent}") from error
@@ -313,29 +310,59 @@ def _select_subtitle_source(
 
 
 def _sidecar_score(path: Path, *, media_stem: str, target_language: str) -> int | None:
-    remainder = path.name[len(media_stem) + 1 : -len(path.suffix)]
-    words = tuple(word for word in re.split(r"[_\W]+", remainder.casefold()) if word)
+    words = _file_name_words(path.stem)
     if set(words) & REJECTED_SIDECAR_WORDS:
         return None
     aliases = LANGUAGE_NAME_ALIASES.get(target_language.split("-", maxsplit=1)[0], frozenset())
     language_score = 0
-    for word in words:
+    language_position: int | None = None
+    for position, word in enumerate(words):
+        word_score = 0
         if word in aliases:
-            language_score = max(language_score, 80)
+            word_score = 80
         try:
             normalized = normalize_language_tag(word)
         except InvalidInputError:
-            continue
-        if normalized == target_language:
-            language_score = max(language_score, 100)
-        elif languages_match(normalized, target_language):
-            language_score = max(language_score, 90)
+            normalized = None
+        if normalized is not None:
+            if normalized == target_language:
+                word_score = max(word_score, 100)
+            elif languages_match(normalized, target_language):
+                word_score = max(word_score, 90)
+        if word_score > language_score:
+            language_score = word_score
+            language_position = position
     if language_score == 0:
+        return None
+    assert language_position is not None
+    identity_score = _sidecar_identity_score(
+        words[:language_position],
+        _file_name_words(media_stem),
+    )
+    if identity_score is None:
         return None
     suffix_score = {".srt": 20, ".vtt": 15, ".ass": 10, ".ssa": 5}[path.suffix.casefold()]
     checked_score = 10 if set(words) & CHECKED_SIDECAR_WORDS else 0
     sdh_score = -15 if set(words) & {"cc", "hi", "hoh", "sdh"} else 0
-    return language_score + suffix_score + checked_score + sdh_score
+    return identity_score + language_score + suffix_score + checked_score + sdh_score
+
+
+def _file_name_words(value: str) -> tuple[str, ...]:
+    return tuple(word for word in re.split(r"[_\W]+", value.casefold()) if word)
+
+
+def _sidecar_identity_score(
+    subtitle_words: tuple[str, ...],
+    media_words: tuple[str, ...],
+) -> int | None:
+    if subtitle_words == media_words:
+        return 100
+    if not subtitle_words or media_words[: len(subtitle_words)] != subtitle_words:
+        return None
+    identity_characters = sum(len(word) for word in subtitle_words)
+    if len(subtitle_words) < 2 and identity_characters < 4:
+        return None
+    return 50 + min(len(subtitle_words), 20)
 
 
 def _embedded_score(stream: StreamInfo) -> int:
