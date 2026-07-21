@@ -1,4 +1,9 @@
 from lingomux.studio.arguments import build_command_arguments
+from lingomux.studio.capabilities import (
+    CapabilityKind,
+    StudioCapability,
+    collect_studio_capabilities,
+)
 from lingomux.studio.catalog import build_command_catalog
 from lingomux.studio.jobs import StudioJobManager
 from lingomux.studio.models import (
@@ -25,6 +30,7 @@ from lingomux.studio.workspace import (
 
 __all__ = [
     "CommandDefinition",
+    "CapabilityKind",
     "CommandField",
     "CommandFieldKind",
     "CommandPreview",
@@ -35,6 +41,7 @@ __all__ = [
     "StudioJobRequest",
     "StudioJobManager",
     "StudioJobSnapshot",
+    "StudioCapability",
     "build_command_catalog",
     "build_command_arguments",
     "render_shell_command",
@@ -44,4 +51,5 @@ __all__ = [
     "WorkspaceEntryKind",
     "WorkspaceListing",
     "validate_workspace_request",
+    "collect_studio_capabilities",
 ]
