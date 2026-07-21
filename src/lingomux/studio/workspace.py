@@ -149,6 +149,10 @@ def _validated_path(
     if not isinstance(value, str) or not value:
         raise InvalidInputError(f"{field.label} must be a workspace path")
     resolved = workspace.resolve(value)
+    suffix = resolved.suffix.casefold()
+    if field.suffixes and suffix not in field.suffixes:
+        accepted = ", ".join(field.suffixes)
+        raise InvalidInputError(f"{field.label} must use one of these file types: {accepted}")
     if field.path_exists and not resolved.exists():
         raise InvalidInputError(f"{field.label} does not exist in the workspace")
     if resolved.exists():

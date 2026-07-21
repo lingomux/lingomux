@@ -101,6 +101,33 @@ def test_request_accepts_output_in_existing_directory(tmp_path: Path) -> None:
     assert validated.values["output"] == "burned.mkv"
 
 
+def test_request_rejects_an_unsupported_file_suffix(tmp_path: Path) -> None:
+    (tmp_path / "film.mkv").write_bytes(b"video")
+    (tmp_path / "film.txt").write_text("subtitle", encoding="utf-8")
+    workspace = StudioWorkspace(tmp_path)
+    request = CommandRequest(
+        command="burn",
+        values={"media": "film.mkv", "subtitle": "film.txt", "output": "burned.mkv"},
+    )
+
+    with pytest.raises(InvalidInputError, match=r"Subtitle.*\.ass, \.srt, \.ssa, \.vtt"):
+        validate_workspace_request(catalog(), request, workspace)
+
+
+def test_request_accepts_file_suffix_without_case_sensitivity(tmp_path: Path) -> None:
+    (tmp_path / "film.mkv").write_bytes(b"video")
+    (tmp_path / "film.SRT").write_text("subtitle", encoding="utf-8")
+    workspace = StudioWorkspace(tmp_path)
+    request = CommandRequest(
+        command="burn",
+        values={"media": "film.mkv", "subtitle": "film.SRT", "output": "burned.MKV"},
+    )
+
+    validated = validate_workspace_request(catalog(), request, workspace)
+
+    assert validated.values["subtitle"] == "film.SRT"
+
+
 def test_request_rejects_directory_for_media_file(tmp_path: Path) -> None:
     (tmp_path / "Films").mkdir()
     workspace = StudioWorkspace(tmp_path)
