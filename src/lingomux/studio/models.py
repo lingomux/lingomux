@@ -131,6 +131,7 @@ class StudioJobSnapshot(BaseModel):
 
     job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     status: JobStatus
+    operation: CommandRequest
     preview: CommandPreview
     created_at: datetime
     started_at: datetime | None = None

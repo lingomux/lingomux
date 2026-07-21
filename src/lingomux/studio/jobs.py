@@ -291,6 +291,7 @@ class StudioJobManager:
         return StudioJobSnapshot(
             job_id=record.job_id,
             status=record.status,
+            operation=record.request.operation,
             preview=record.preview,
             created_at=record.created_at,
             started_at=record.started_at,

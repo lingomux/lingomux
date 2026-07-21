@@ -86,6 +86,7 @@ def test_job_snapshot_serializes_state() -> None:
     snapshot = StudioJobSnapshot(
         job_id="0" * 32,
         status=JobStatus.QUEUED,
+        operation=operation,
         preview=CommandPreview(
             command="inspect",
             arguments=("inspect", "film.mkv"),
@@ -97,6 +98,7 @@ def test_job_snapshot_serializes_state() -> None:
 
     assert request.operation.command == "inspect"
     assert snapshot.model_dump(mode="json")["status"] == "queued"
+    assert snapshot.model_dump(mode="json")["operation"]["command"] == "inspect"
 
 
 def test_studio_status_contains_no_secret_values() -> None:

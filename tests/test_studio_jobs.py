@@ -45,6 +45,7 @@ def test_job_manager_runs_validated_arguments(tmp_path: Path) -> None:
         manager.close()
 
     assert finished.status is JobStatus.SUCCEEDED
+    assert finished.operation.command == "doctor"
     assert finished.stdout == "doctor"
     assert finished.exit_code == 0
     assert finished.started_at is not None
