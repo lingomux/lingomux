@@ -56,6 +56,7 @@ class StudioServerState:
 
 class StudioHttpServer(ThreadingHTTPServer):
     studio_state: StudioServerState
+    request_timeout: float
 
     def server_close(self) -> None:
         self.studio_state.jobs.close(wait=False)
@@ -71,9 +72,12 @@ def create_studio_server(
     launch_token: str | None = None,
     capabilities: tuple[StudioCapability, ...] | None = None,
     command_prefix: tuple[str, ...] | None = None,
+    request_timeout: float = 15.0,
 ) -> StudioHttpServer:
     if host != "127.0.0.1":
         raise InvalidInputError("Studio server must bind to 127.0.0.1")
+    if not 0.05 <= request_timeout <= 300:
+        raise InvalidInputError("Studio request timeout must be between 0.05 and 300 seconds")
     selected_workspace = StudioWorkspace(workspace)
     sessions = StudioSessionStore(launch_token)
     jobs = StudioJobManager(catalog, selected_workspace, command_prefix=command_prefix)
@@ -91,6 +95,7 @@ def create_studio_server(
         sessions=sessions,
         jobs=jobs,
     )
+    server.request_timeout = request_timeout
     return server
 
 
@@ -101,6 +106,10 @@ def studio_server_url(server: StudioHttpServer) -> str:
 
 
 class StudioRequestHandler(BaseHTTPRequestHandler):
+    def setup(self) -> None:
+        super().setup()
+        self.connection.settimeout(self.studio_server.request_timeout)
+
     @property
     def studio_server(self) -> StudioHttpServer:
         return cast(StudioHttpServer, self.server)
@@ -412,6 +421,13 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             return None
         try:
             return json.loads(self.rfile.read(length))
+        except TimeoutError:
+            self._send_error(
+                HTTPStatus.REQUEST_TIMEOUT,
+                "request-timeout",
+                "Request body was not received in time",
+            )
+            return None
         except (json.JSONDecodeError, UnicodeDecodeError) as error:
             self._send_error(HTTPStatus.BAD_REQUEST, "invalid-json", str(error))
             return None

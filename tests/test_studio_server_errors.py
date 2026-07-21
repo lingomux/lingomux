@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import socket
 import threading
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -31,12 +32,15 @@ def catalog():
 @contextmanager
 def running_studio(
     workspace: Path,
+    *,
+    request_timeout: float = 15.0,
 ) -> Generator[tuple[StudioHttpServer, http.client.HTTPConnection, str]]:
     server = create_studio_server(
         workspace,
         catalog(),
         launch_token="test-launch-token",
         capabilities=(),
+        request_timeout=request_timeout,
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -68,6 +72,37 @@ def bootstrap(connection: http.client.HTTPConnection, origin: str) -> tuple[str,
 def test_studio_server_rejects_non_loopback_bind(tmp_path: Path) -> None:
     with pytest.raises(InvalidInputError, match="127.0.0.1"):
         create_studio_server(tmp_path, catalog(), host="0.0.0.0", capabilities=())
+
+
+@pytest.mark.parametrize("timeout", [0, 301])
+def test_studio_server_rejects_unsafe_request_timeouts(tmp_path: Path, timeout: float) -> None:
+    with pytest.raises(InvalidInputError, match="request timeout"):
+        create_studio_server(tmp_path, catalog(), capabilities=(), request_timeout=timeout)
+
+
+def test_studio_server_times_out_incomplete_request_bodies(tmp_path: Path) -> None:
+    with running_studio(tmp_path, request_timeout=0.05) as (server, connection, origin):
+        cookie, csrf = bootstrap(connection, origin)
+        host, port = cast(tuple[str, int], server.server_address)
+        request = (
+            "POST /api/v1/preview HTTP/1.1\r\n"
+            f"Host: {host}:{port}\r\n"
+            f"Origin: {origin}\r\n"
+            f"Cookie: {cookie}\r\n"
+            f"X-LingoMux-CSRF: {csrf}\r\n"
+            "Content-Type: application/json\r\n"
+            "Content-Length: 100\r\n"
+            "Connection: close\r\n\r\n"
+            "{"
+        ).encode()
+        with socket.create_connection((host, port), timeout=2) as client:
+            client.sendall(request)
+            response = b""
+            while chunk := client.recv(4_096):
+                response += chunk
+
+        assert b"408 Request Timeout" in response
+        assert b'"code":"request-timeout"' in response
 
 
 def test_studio_server_rejects_bad_and_reused_launch_tokens(tmp_path: Path) -> None:
