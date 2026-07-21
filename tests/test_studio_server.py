@@ -164,3 +164,81 @@ def test_studio_server_rejects_bad_origin_and_host(tmp_path: Path) -> None:
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_studio_server_cancels_running_job(tmp_path: Path) -> None:
+    catalog = build_command_catalog(cast(TyperGroup, get_command(app)))
+    server = create_studio_server(
+        tmp_path,
+        catalog,
+        launch_token="test-launch-token",
+        capabilities=(),
+        command_prefix=(sys.executable, "-c", "import time; time.sleep(30)"),
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = cast(tuple[str, int], server.server_address)
+    origin = f"http://{host}:{port}"
+    connection = http.client.HTTPConnection(host, port, timeout=5)
+    try:
+        connection.request(
+            "POST",
+            "/api/v1/session?token=test-launch-token",
+            headers={"Origin": origin},
+        )
+        session_response = connection.getresponse()
+        session_payload = json.loads(session_response.read())
+        cookie = session_response.getheader("Set-Cookie")
+        assert cookie is not None
+        headers = {
+            "Content-Type": "application/json",
+            "Cookie": cookie.split(";", 1)[0],
+            "Origin": origin,
+            "X-LingoMux-CSRF": session_payload["csrf_token"],
+        }
+        body = json.dumps({"operation": {"command": "doctor"}}).encode()
+        connection.request("POST", "/api/v1/jobs", body=body, headers=headers)
+        submitted = connection.getresponse()
+        job_id = json.loads(submitted.read())["job_id"]
+
+        deadline = time.monotonic() + 5
+        status = "queued"
+        while time.monotonic() < deadline and status == "queued":
+            connection.request(
+                "GET",
+                f"/api/v1/jobs/{job_id}",
+                headers={"Cookie": headers["Cookie"]},
+            )
+            status = json.loads(connection.getresponse().read())["status"]
+            time.sleep(0.01)
+        assert status == "running"
+
+        connection.request(
+            "POST",
+            f"/api/v1/jobs/{job_id}/cancel",
+            headers={
+                "Cookie": headers["Cookie"],
+                "Origin": origin,
+                "X-LingoMux-CSRF": headers["X-LingoMux-CSRF"],
+            },
+        )
+        cancelled = connection.getresponse()
+        cancelled_payload = json.loads(cancelled.read())
+        assert cancelled.status == 200
+        assert cancelled_payload["status"] == "cancel_requested"
+
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and cancelled_payload["status"] != "cancelled":
+            connection.request(
+                "GET",
+                f"/api/v1/jobs/{job_id}",
+                headers={"Cookie": headers["Cookie"]},
+            )
+            cancelled_payload = json.loads(connection.getresponse().read())
+            time.sleep(0.01)
+        assert cancelled_payload["status"] == "cancelled"
+    finally:
+        connection.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
