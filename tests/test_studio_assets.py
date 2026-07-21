@@ -75,6 +75,8 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert "acknowledged_risks: acknowledgedRisks" in script
     assert "function matchesFieldSuffix(entry, field)" in script
     assert 'Accepted file types: ${field.suffixes.join(", ")}.' in script
+    assert "function suggestOutputPath(fieldName)" in script
+    assert "suggest.dataset.suggestPath = field.name" in script
 
 
 def test_studio_client_has_accessible_local_controls() -> None:

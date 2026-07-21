@@ -551,6 +551,14 @@ function createCommandField(field) {
     browse.dataset.browseField = field.name;
     browse.textContent = "Browse";
     pathControl.append(input, browse);
+    if (!field.path_exists && field.suffixes?.length) {
+      const suggest = document.createElement("button");
+      suggest.type = "button";
+      suggest.className = "browse-button";
+      suggest.dataset.suggestPath = field.name;
+      suggest.textContent = "Suggest";
+      pathControl.append(suggest);
+    }
     controlHost.append(pathControl);
   } else {
     controlHost.append(input);
@@ -1071,6 +1079,31 @@ function choosePath(path) {
   input.focus();
 }
 
+function suggestOutputPath(fieldName) {
+  const field = findCommandField(fieldName);
+  const input = document.querySelector(`#field-${CSS.escape(fieldName)}`);
+  if (!field?.suffixes?.length || !input) return;
+  const sourceNames = ["media", "subtitle", "candidate", "reference"];
+  const source = sourceNames
+    .map((name) => document.querySelector(`#field-${CSS.escape(name)}`)?.value.trim())
+    .find(Boolean);
+  if (!source) {
+    showToast("Choose an input file before asking for an output name.", true);
+    return;
+  }
+  const normalized = source.replaceAll("\\", "/");
+  const separator = normalized.lastIndexOf("/");
+  const directory = separator >= 0 ? normalized.slice(0, separator + 1) : "";
+  const filename = normalized.slice(separator + 1);
+  const stem = filename.includes(".") ? filename.slice(0, filename.lastIndexOf(".")) : filename;
+  const target = document.querySelector("#field-target_language")?.value.trim();
+  const labels = {manifest_output: "lingomux", transcription_output: "transcript"};
+  const label = labels[fieldName] || target || (fieldName === "output" ? "output" : "subtitle");
+  input.value = `${directory}${stem}.${label}${field.suffixes[0]}`;
+  input.dispatchEvent(new Event("input", {bubbles: true}));
+  input.focus();
+}
+
 function formatBytes(value) {
   if (!Number.isFinite(value)) return "File";
   if (value < 1024) return `${value} B`;
@@ -1143,6 +1176,11 @@ function bindEvents() {
     const browse = event.target.closest("[data-browse-field]");
     if (browse) {
       openPathPicker(browse.dataset.browseField);
+      return;
+    }
+    const suggest = event.target.closest("[data-suggest-path]");
+    if (suggest) {
+      suggestOutputPath(suggest.dataset.suggestPath);
       return;
     }
     const directory = event.target.closest("[data-open-directory]");
