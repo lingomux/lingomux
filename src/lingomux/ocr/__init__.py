@@ -13,4 +13,6 @@ __all__ = [
     "OcrCue",
     "bitmap_subtitle_streams",
     "select_bitmap_subtitle_stream",
+    "tesseract_language_code",
 ]
+from lingomux.ocr.languages import tesseract_language_code
