@@ -316,6 +316,17 @@ def test_studio_server_downloads_job_artifact(tmp_path: Path) -> None:
 
         assert job_payload["status"] == "succeeded"
         assert job_payload["artifacts"][0]["path"] == "film.fa.srt"
+        for invalid_index in ("missing", "9"):
+            connection.request(
+                "GET",
+                f"/api/v1/jobs/{job_payload['job_id']}/artifacts/{invalid_index}",
+                headers={"Cookie": session_cookie},
+            )
+            missing_artifact = connection.getresponse()
+            missing_payload = json.loads(missing_artifact.read())
+            assert missing_artifact.status == 404
+            assert missing_payload["error"]["code"] == "artifact-not-found"
+
         connection.request(
             "GET",
             f"/api/v1/jobs/{job_payload['job_id']}/artifacts/0",
