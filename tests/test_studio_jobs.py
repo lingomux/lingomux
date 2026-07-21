@@ -246,6 +246,89 @@ def test_job_manager_does_not_claim_unchanged_output(tmp_path: Path) -> None:
     assert finished.artifacts == ()
 
 
+def test_job_manager_records_default_pipeline_outputs(tmp_path: Path) -> None:
+    (tmp_path / "film.mkv").write_bytes(b"video")
+    code = (
+        "import pathlib; "
+        "[pathlib.Path(name).write_text(name, encoding='utf-8') "
+        "for name in ('film.done.mkv','film.done.srt','film.done.lingomux.json')]"
+    )
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(sys.executable, "-c", code),
+    )
+    request = StudioJobRequest(
+        operation=CommandRequest(
+            command="run",
+            values={
+                "media": "film.mkv",
+                "output": "film.done.mkv",
+                "source_language": "en",
+                "target_language": "fa",
+                "title": "Persian",
+                "model": "test",
+                "allow_network": True,
+            },
+        ),
+        acknowledged_risks=(StudioRiskKind.NETWORK_ACCESS,),
+    )
+    try:
+        submitted = manager.submit(request)
+        finished = manager.wait(submitted.job_id, timeout=10)
+    finally:
+        manager.close()
+
+    assert finished.status is JobStatus.SUCCEEDED
+    assert {artifact.path for artifact in finished.artifacts} == {
+        "film.done.mkv",
+        "film.done.srt",
+        "film.done.lingomux.json",
+    }
+
+
+def test_job_manager_records_default_speech_outputs(tmp_path: Path) -> None:
+    (tmp_path / "film.mkv").write_bytes(b"video")
+    code = (
+        "import pathlib; "
+        "[pathlib.Path(name).write_text(name, encoding='utf-8') "
+        "for name in ('film.done.mkv','film.done.srt','film.done.en.srt')]"
+    )
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(sys.executable, "-c", code),
+    )
+    request = StudioJobRequest(
+        operation=CommandRequest(
+            command="speech",
+            values={
+                "media": "film.mkv",
+                "output": "film.done.mkv",
+                "source_language": "en",
+                "target_language": "fa",
+                "title": "Persian",
+                "model": "test",
+                "whisper_model": "turbo",
+                "allow_network": True,
+            },
+        ),
+        acknowledged_risks=(StudioRiskKind.NETWORK_ACCESS,),
+    )
+    try:
+        submitted = manager.submit(request)
+        finished = manager.wait(submitted.job_id, timeout=10)
+    finally:
+        manager.close()
+
+    assert finished.status is JobStatus.SUCCEEDED
+    assert {artifact.path for artifact in finished.artifacts} == {
+        "film.done.mkv",
+        "film.done.srt",
+        "film.done.en.srt",
+    }
+
+
 def test_job_manager_stops_active_jobs_when_closed(tmp_path: Path) -> None:
     manager = StudioJobManager(
         catalog(),

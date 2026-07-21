@@ -13,6 +13,7 @@ from threading import RLock, Thread
 from time import sleep
 
 from lingomux.errors import InvalidInputError, sanitize_external_text
+from lingomux.languages import normalize_language_tag
 from lingomux.studio.models import (
     CommandDefinition,
     CommandPreview,
@@ -319,10 +320,38 @@ def _expected_output_paths(
             outputs.extend(
                 workspace.resolve(item) for item in value if isinstance(item, str) and item
             )
+    outputs.extend(_implicit_output_paths(request, workspace))
     return tuple(
         _ExpectedOutput(path=path, previous_marker=_file_marker(path))
         for path in dict.fromkeys(outputs)
     )
+
+
+def _implicit_output_paths(
+    request: CommandRequest,
+    workspace: StudioWorkspace,
+) -> tuple[Path, ...]:
+    output_value = request.values.get("output")
+    if not isinstance(output_value, str) or not output_value:
+        return ()
+    output = workspace.resolve(output_value)
+    if request.command == "run":
+        paths: list[Path] = []
+        if not request.values.get("subtitle_output"):
+            paths.append(output.with_suffix(".srt"))
+        if not request.values.get("manifest_output"):
+            paths.append(output.with_suffix(".lingomux.json"))
+        return tuple(paths)
+    if request.command == "speech":
+        paths = []
+        if not request.values.get("subtitle_output"):
+            paths.append(output.with_suffix(".srt"))
+        source_language = request.values.get("source_language")
+        if not request.values.get("transcription_output") and isinstance(source_language, str):
+            normalized = normalize_language_tag(source_language).replace("-", ".")
+            paths.append(output.with_suffix(f".{normalized}.srt"))
+        return tuple(paths)
+    return ()
 
 
 def _output_artifacts(
