@@ -4,9 +4,11 @@ import os
 import signal
 import subprocess
 import sys
+from collections.abc import Callable
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from secrets import token_hex
 from threading import RLock, Thread
@@ -222,14 +224,24 @@ class StudioJobManager:
         stderr = bytearray()
         stdout_truncated = [False]
         stderr_truncated = [False]
+        stdout_update: Callable[[bytearray, bool], None] = partial(
+            self._update_stream,
+            job_id,
+            "stdout",
+        )
+        stderr_update: Callable[[bytearray, bool], None] = partial(
+            self._update_stream,
+            job_id,
+            "stderr",
+        )
         stdout_thread = Thread(
             target=_consume_stream,
-            args=(process.stdout, stdout, stdout_truncated),
+            args=(process.stdout, stdout, stdout_truncated, stdout_update),
             daemon=True,
         )
         stderr_thread = Thread(
             target=_consume_stream,
-            args=(process.stderr, stderr, stderr_truncated),
+            args=(process.stderr, stderr, stderr_truncated, stderr_update),
             daemon=True,
         )
         stdout_thread.start()
@@ -255,6 +267,24 @@ class StudioJobManager:
             else:
                 record.status = JobStatus.FAILED
                 record.failure = _failure_message(stderr_text, exit_code)
+
+    def _update_stream(
+        self,
+        job_id: str,
+        stream_name: str,
+        content: bytearray,
+        truncated: bool,
+    ) -> None:
+        text = _clean_log(content)
+        with self._lock:
+            record = self._jobs.get(job_id)
+            if record is None:
+                return
+            if stream_name == "stdout":
+                record.stdout = text
+            else:
+                record.stderr = text
+            record.output_truncated = record.output_truncated or truncated
 
     @staticmethod
     def _snapshot(record: _JobRecord) -> StudioJobSnapshot:
@@ -288,8 +318,9 @@ def _consume_stream(
     stream: subprocess.Popen[bytes] | object,
     output: bytearray,
     truncated: list[bool],
+    update: Callable[[bytearray, bool], None] | None = None,
 ) -> None:
-    reader = getattr(stream, "read", None)
+    reader = getattr(stream, "read1", None) or getattr(stream, "read", None)
     if not callable(reader):
         return
     while True:
@@ -301,6 +332,8 @@ def _consume_stream(
             output.extend(block[:remaining])
         if len(block) > remaining:
             truncated[0] = True
+        if update is not None:
+            update(output, truncated[0])
 
 
 def _expected_output_paths(

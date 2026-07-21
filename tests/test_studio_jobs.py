@@ -192,6 +192,31 @@ def test_job_manager_bounds_command_output(tmp_path: Path) -> None:
     assert finished.stdout.endswith("... [truncated]")
 
 
+def test_job_manager_exposes_output_while_running(tmp_path: Path) -> None:
+    code = "import time; print('started', flush=True); time.sleep(1); print('finished')"
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(sys.executable, "-c", code),
+    )
+    try:
+        submitted = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+        deadline = time.monotonic() + 5
+        running_output = None
+        while time.monotonic() < deadline:
+            snapshot = manager.get(submitted.job_id)
+            if snapshot.status is JobStatus.RUNNING and snapshot.stdout == "started":
+                running_output = snapshot
+                break
+            time.sleep(0.01)
+        finished = manager.wait(submitted.job_id, timeout=10)
+    finally:
+        manager.close()
+
+    assert running_output is not None
+    assert finished.stdout == "started\nfinished"
+
+
 def test_job_manager_records_created_output_artifacts(tmp_path: Path) -> None:
     (tmp_path / "film.mkv").write_bytes(b"video")
     code = (
