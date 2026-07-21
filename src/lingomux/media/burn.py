@@ -103,6 +103,7 @@ def burn_subtitle(
     *,
     output: Path,
     language: str = "und",
+    media_report: MediaReport | None = None,
     video_stream_index: int | None = None,
     style: AssStyle | None = None,
     fonts_directory: Path | None = None,
@@ -162,7 +163,9 @@ def burn_subtitle(
         raise InvalidInputError(
             f"Subtitle has {lint.error_count} blocking lint errors; run lingomux lint"
         )
-    source_report = probe_media(source)
+    source_report = media_report or probe_media(source)
+    if media_report is not None and Path(source_report.path).resolve() != source:
+        raise InvalidInputError("Media report does not describe the hard-sub source")
     video_stream = select_video_stream(source_report, stream_index=video_stream_index)
     selected_style = style or AssStyle()
     temporary = temporary_sibling(target)

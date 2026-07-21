@@ -4,6 +4,7 @@ from pathlib import Path
 
 from lingomux.errors import InvalidInputError, LingoMuxError
 from lingomux.media.ffprobe import probe_media
+from lingomux.media.models import MediaReport
 from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
 from lingomux.process import run_command
 from lingomux.subtitles import read_srt
@@ -26,10 +27,13 @@ def extract_subtitle(
     *,
     stream_index: int,
     output: Path,
+    media_report: MediaReport | None = None,
     overwrite: bool = False,
 ) -> Path:
     source = media.resolve()
-    report = probe_media(source)
+    report = media_report or probe_media(source)
+    if media_report is not None and Path(report.path).resolve() != source:
+        raise InvalidInputError("Media report does not describe the subtitle source")
     stream = next((item for item in report.streams if item.index == stream_index), None)
     if stream is None:
         raise InvalidInputError(f"Stream {stream_index} does not exist")

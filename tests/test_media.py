@@ -424,6 +424,52 @@ def test_extract_overwrite_replaces_an_existing_output(
     assert "New subtitle." in output.read_text(encoding="utf-8")
 
 
+def test_extract_reuses_a_matching_media_report(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "source.mkv"
+    output = tmp_path / "output.srt"
+    media.write_bytes(b"media")
+    report = MediaReport(
+        path=str(media),
+        format_name="matroska",
+        streams=[StreamInfo(index=2, kind="subtitle", codec="subrip", language="fa")],
+    )
+
+    def reject_probe(_path: Path) -> MediaReport:
+        raise AssertionError("media was probed again")
+
+    def fake_run(args: tuple[object, ...], *, timeout: float | None = None) -> CommandResult:
+        del timeout
+        Path(str(args[-1])).write_text(
+            "1\n00:00:00,000 --> 00:00:01,000\nSubtitle.\n",
+            encoding="utf-8",
+        )
+        return CommandResult(args=("ffmpeg",), stdout="", stderr="")
+
+    monkeypatch.setattr("lingomux.media.extract.probe_media", reject_probe)
+    monkeypatch.setattr("lingomux.media.extract.run_command", fake_run)
+
+    extract_subtitle(media, stream_index=2, output=output, media_report=report)
+
+    assert output.exists()
+
+
+def test_extract_rejects_a_report_for_another_media(tmp_path: Path) -> None:
+    media = tmp_path / "source.mkv"
+    media.write_bytes(b"media")
+    report = MediaReport(path=str(tmp_path / "other.mkv"), format_name="matroska")
+
+    with pytest.raises(InvalidInputError, match="does not describe"):
+        extract_subtitle(
+            media,
+            stream_index=2,
+            output=tmp_path / "output.srt",
+            media_report=report,
+        )
+
+
 def test_mux_preserves_a_late_output(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,

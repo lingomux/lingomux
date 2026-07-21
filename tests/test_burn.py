@@ -306,6 +306,78 @@ def test_burn_subtitle_preserves_a_late_output(
     assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
 
 
+def test_burn_reuses_a_matching_media_report(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "source.mkv"
+    subtitle = tmp_path / "source.srt"
+    output = tmp_path / "output.mkv"
+    media.write_bytes(b"media")
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nSubtitle text.\n",
+        encoding="utf-8",
+    )
+    source_report = MediaReport(
+        path=str(media),
+        format_name="matroska",
+        duration_seconds=1.0,
+        streams=[StreamInfo(index=0, kind="video", codec="h264")],
+    )
+    output_report = MediaReport(
+        path=str(output),
+        format_name="matroska",
+        duration_seconds=1.0,
+        streams=[StreamInfo(index=0, kind="video", codec="h264")],
+    )
+
+    def fake_probe(path: Path) -> MediaReport:
+        assert path.resolve() != media.resolve()
+        return output_report
+
+    def fake_run(
+        args: Sequence[str | Path],
+        *,
+        timeout: float | None = None,
+    ) -> CommandResult:
+        del timeout
+        command = tuple(str(item) for item in args)
+        Path(command[-1]).write_bytes(b"encoded")
+        return CommandResult(args=command, stdout="", stderr="")
+
+    monkeypatch.setattr("lingomux.media.burn.probe_media", fake_probe)
+    monkeypatch.setattr("lingomux.media.burn.run_command", fake_run)
+
+    result = burn_subtitle(
+        media,
+        subtitle,
+        output=output,
+        media_report=source_report,
+        verify_seconds=0,
+    )
+
+    assert result.output == str(output.resolve())
+
+
+def test_burn_rejects_a_report_for_another_media(tmp_path: Path) -> None:
+    media = tmp_path / "source.mkv"
+    subtitle = tmp_path / "source.srt"
+    media.write_bytes(b"media")
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nSubtitle text.\n",
+        encoding="utf-8",
+    )
+    report = MediaReport(path=str(tmp_path / "other.mkv"), format_name="matroska")
+
+    with pytest.raises(InvalidInputError, match="does not describe"):
+        burn_subtitle(
+            media,
+            subtitle,
+            output=tmp_path / "output.mkv",
+            media_report=report,
+        )
+
+
 @pytest.mark.parametrize(
     ("case", "message"),
     [
