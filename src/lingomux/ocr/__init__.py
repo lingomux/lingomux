@@ -4,10 +4,13 @@ from lingomux.ocr.models import (
     BitmapSubtitleCodec,
     OcrCue,
 )
+from lingomux.ocr.selection import bitmap_subtitle_streams, select_bitmap_subtitle_stream
 
 __all__ = [
     "BitmapCueImage",
     "BitmapOcrReport",
     "BitmapSubtitleCodec",
     "OcrCue",
+    "bitmap_subtitle_streams",
+    "select_bitmap_subtitle_stream",
 ]
