@@ -8,6 +8,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from lingomux.errors import InvalidInputError
+from lingomux.languages import normalize_language_tag
 from lingomux.studio.models import CommandDefinition, CommandField, CommandRequest, CommandValueKind
 
 MAXIMUM_DIRECTORY_ENTRIES = 2_000
@@ -130,7 +131,14 @@ def validate_workspace_request(
     normalized = dict(request.values)
     for name, value in request.values.items():
         field = fields.get(name)
-        if field is None or field.value_kind is not CommandValueKind.PATH or value is None:
+        if field is None or value is None:
+            continue
+        if name in {"language", "source_language", "target_language"}:
+            if not isinstance(value, str):
+                raise InvalidInputError(f"{field.label} must be a language tag")
+            normalized[name] = normalize_language_tag(value)
+            continue
+        if field.value_kind is not CommandValueKind.PATH:
             continue
         if field.multiple:
             if not isinstance(value, list):
@@ -138,6 +146,10 @@ def validate_workspace_request(
             normalized[name] = [_validated_path(field, item, workspace) for item in value]
         else:
             normalized[name] = _validated_path(field, value, workspace)
+    if normalized.get("source_language") and normalized.get("source_language") == normalized.get(
+        "target_language"
+    ):
+        raise InvalidInputError("Source and target languages must be different")
     return CommandRequest(command=request.command, values=normalized, shell=request.shell)
 
 

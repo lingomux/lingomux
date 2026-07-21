@@ -137,6 +137,42 @@ def test_request_rejects_directory_for_media_file(tmp_path: Path) -> None:
         validate_workspace_request(catalog(), request, workspace)
 
 
+def test_request_normalizes_language_tags(tmp_path: Path) -> None:
+    workspace = StudioWorkspace(tmp_path)
+    request = CommandRequest(
+        command="translate",
+        values={
+            "subtitle": "source.srt",
+            "output": "target.srt",
+            "source_language": "EN-us",
+            "target_language": "FA",
+        },
+    )
+    (tmp_path / "source.srt").touch()
+
+    validated = validate_workspace_request(catalog(), request, workspace)
+
+    assert validated.values["source_language"] == "en-US"
+    assert validated.values["target_language"] == "fa"
+
+
+def test_request_rejects_equal_translation_languages(tmp_path: Path) -> None:
+    workspace = StudioWorkspace(tmp_path)
+    request = CommandRequest(
+        command="translate",
+        values={
+            "subtitle": "source.srt",
+            "output": "target.srt",
+            "source_language": "fa",
+            "target_language": "FA",
+        },
+    )
+    (tmp_path / "source.srt").touch()
+
+    with pytest.raises(InvalidInputError, match="must be different"):
+        validate_workspace_request(catalog(), request, workspace)
+
+
 def test_workspace_bounds_large_directory_listings(tmp_path: Path) -> None:
     for index in range(MAXIMUM_DIRECTORY_ENTRIES + 1):
         (tmp_path / f"subtitle-{index:04}.srt").touch()
