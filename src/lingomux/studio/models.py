@@ -93,6 +93,15 @@ class StudioJobRequest(BaseModel):
     operation: CommandRequest
 
 
+class StudioArtifact(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    path: str = Field(min_length=1, max_length=32_768)
+    name: str = Field(min_length=1, max_length=1_024)
+    size_bytes: int = Field(ge=0)
+    suffix: str = Field(default="", max_length=100)
+
+
 class StudioJobSnapshot(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -107,6 +116,7 @@ class StudioJobSnapshot(BaseModel):
     stderr: str = Field(default="", max_length=1_000_000)
     output_truncated: bool = False
     failure: str | None = Field(default=None, max_length=2_000)
+    artifacts: tuple[StudioArtifact, ...] = ()
 
 
 class StudioSession(BaseModel):

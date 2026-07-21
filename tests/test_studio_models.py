@@ -13,6 +13,7 @@ from lingomux.studio import (
     CommandValueKind,
     JobStatus,
     ShellKind,
+    StudioArtifact,
     StudioJobRequest,
     StudioJobSnapshot,
     StudioSession,
@@ -104,3 +105,14 @@ def test_studio_status_contains_no_secret_values() -> None:
 
     assert session.model_dump(mode="json") == {"csrf_token": "a" * 32}
     assert status.model_dump(mode="json")["workspace"] == str(Path("C:/Films"))
+
+
+def test_studio_artifact_records_relative_output() -> None:
+    artifact = StudioArtifact(
+        path="output/film.fa.srt",
+        name="film.fa.srt",
+        size_bytes=128,
+        suffix=".srt",
+    )
+
+    assert artifact.model_dump(mode="json")["size_bytes"] == 128
