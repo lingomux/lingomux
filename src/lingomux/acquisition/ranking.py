@@ -209,6 +209,7 @@ def _candidate_reasons(
     )
     release_tokens = _tokens(release_text)
     reasons = [
+        _media_hash_reason(candidate),
         _language_reason(request.language, candidate.language),
         _subtype_reason(request.subtype, candidate.subtype),
         _title_reason(request.media.title, release_tokens),
@@ -219,6 +220,12 @@ def _candidate_reasons(
     reasons.append(_duration_reason(request, candidate))
     reasons.append(_frame_rate_reason(request, candidate))
     return tuple(reasons)
+
+
+def _media_hash_reason(candidate: SubtitleCandidate) -> CandidateScoreReason:
+    if candidate.media_hash_match:
+        return _reason("media-hash-match", 300, "Provider reports an OpenSubtitles hash match")
+    return _reason("media-hash-unavailable", 0, "Provider did not report a media hash match")
 
 
 def _language_reason(expected: str, actual: str) -> CandidateScoreReason:
@@ -232,7 +239,7 @@ def _language_reason(expected: str, actual: str) -> CandidateScoreReason:
         )
     return _reason(
         "language-mismatch",
-        -250,
+        -500,
         f"Language {actual} does not match {expected}",
     )
 

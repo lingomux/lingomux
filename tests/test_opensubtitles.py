@@ -4,7 +4,7 @@ import pytest
 from pydantic import SecretStr
 
 from lingomux.acquisition.http import HttpPayload
-from lingomux.acquisition.models import MediaIdentity
+from lingomux.acquisition.models import MediaHash, MediaIdentity
 from lingomux.acquisition.network import ProviderNetworkPolicy
 from lingomux.acquisition.opensubtitles import (
     OpenSubtitlesProvider,
@@ -133,6 +133,99 @@ def test_opensubtitles_provider_searches_with_consent() -> None:
     assert "year=2026" in seen_url
     assert result.candidates[0].candidate_id == "file:501"
     assert result.provider.provider_id == "opensubtitles"
+
+
+def test_opensubtitles_provider_prefers_file_hash_search() -> None:
+    seen_urls: list[str] = []
+
+    def transport(
+        request: urllib.request.Request,
+        *,
+        timeout: float,
+        maximum_bytes: int,
+    ) -> HttpPayload:
+        seen_urls.append(request.full_url)
+        return HttpPayload(
+            status=200,
+            final_url=request.full_url,
+            headers={},
+            content=(
+                b'{"data":[{"id":"100","attributes":{"language":"fa",'
+                b'"moviehash_match":true,"files":['
+                b'{"file_id":501,"file_name":"Example.fa.srt"}]}}]}'
+            ),
+        )
+
+    provider = OpenSubtitlesProvider(
+        api_key=SecretStr("example-api-key"),
+        policy=ProviderNetworkPolicy(allow_network=True),
+        transport=transport,
+    )
+    result = provider.search(
+        SubtitleSearchRequest(
+            media=MediaIdentity(
+                title="Renamed File",
+                file_size_bytes=131_072,
+                hashes=[MediaHash(algorithm="opensubtitles", digest="0123456789abcdef")],
+            ),
+            language="fa",
+        )
+    )
+
+    assert len(seen_urls) == 1
+    assert "moviehash=0123456789abcdef" in seen_urls[0]
+    assert "moviebytesize=131072" in seen_urls[0]
+    assert "query=" not in seen_urls[0]
+    assert result.candidates[0].media_hash_match is True
+
+
+def test_opensubtitles_provider_falls_back_to_name_after_empty_hash() -> None:
+    seen_urls: list[str] = []
+
+    def transport(
+        request: urllib.request.Request,
+        *,
+        timeout: float,
+        maximum_bytes: int,
+    ) -> HttpPayload:
+        seen_urls.append(request.full_url)
+        content = (
+            b'{"data":[]}'
+            if len(seen_urls) == 1
+            else (
+                b'{"data":[{"id":"100","attributes":{"language":"fa","files":['
+                b'{"file_id":501,"file_name":"Example.Film.2026.fa.srt"}]}}]}'
+            )
+        )
+        return HttpPayload(
+            status=200,
+            final_url=request.full_url,
+            headers={},
+            content=content,
+        )
+
+    provider = OpenSubtitlesProvider(
+        api_key=SecretStr("example-api-key"),
+        policy=ProviderNetworkPolicy(allow_network=True),
+        transport=transport,
+    )
+    result = provider.search(
+        SubtitleSearchRequest(
+            media=MediaIdentity(
+                title="Example Film",
+                year=2026,
+                file_size_bytes=131_072,
+                hashes=[MediaHash(algorithm="opensubtitles", digest="0123456789abcdef")],
+            ),
+            language="fa",
+        )
+    )
+
+    assert len(seen_urls) == 2
+    assert "moviehash=" in seen_urls[0]
+    assert "query=Example+Film" in seen_urls[1]
+    assert "year=2026" in seen_urls[1]
+    assert result.candidates[0].candidate_id == "file:501"
 
 
 @pytest.mark.parametrize(

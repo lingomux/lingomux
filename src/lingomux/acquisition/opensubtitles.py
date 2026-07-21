@@ -75,13 +75,17 @@ class OpenSubtitlesProvider:
         )
 
     def search(self, request: SubtitleSearchRequest) -> SubtitleSearchResult:
-        query = _search_query(request)
-        url = f"{self._api_base}/subtitles?{urlencode(sorted(query.items()))}"
-        payload = self._client.request_json("GET", url, headers=self._headers())
-        parsed = parse_opensubtitles_search(
-            payload,
-            maximum_candidates=request.limits.max_candidates,
-        )
+        parsed: OpenSubtitlesParseReport | None = None
+        for query in _search_queries(request):
+            url = f"{self._api_base}/subtitles?{urlencode(sorted(query.items()))}"
+            payload = self._client.request_json("GET", url, headers=self._headers())
+            parsed = parse_opensubtitles_search(
+                payload,
+                maximum_candidates=request.limits.max_candidates,
+            )
+            if parsed.candidates:
+                break
+        assert parsed is not None
         return SubtitleSearchResult(provider=self.identity, candidates=parsed.candidates)
 
     def download(
@@ -139,25 +143,36 @@ def opensubtitles_from_environment(
     )
 
 
-def _search_query(request: SubtitleSearchRequest) -> dict[str, str]:
+def _search_queries(request: SubtitleSearchRequest) -> tuple[dict[str, str], ...]:
     media = request.media
-    query = {
+    name_query = {
         "languages": request.language.split("-", maxsplit=1)[0],
         "query": media.title,
     }
     if media.year is not None:
-        query["year"] = str(media.year)
+        name_query["year"] = str(media.year)
     if media.season is not None:
-        query["season_number"] = str(media.season)
+        name_query["season_number"] = str(media.season)
     if media.episode is not None:
-        query["episode_number"] = str(media.episode)
+        name_query["episode_number"] = str(media.episode)
     imdb_id = next(
         (item.value for item in media.evidence if item.field.casefold() in {"imdb", "imdb-id"}),
         None,
     )
     if imdb_id is not None:
-        query["imdb_id"] = imdb_id.removeprefix("tt")
-    return query
+        name_query["imdb_id"] = imdb_id.removeprefix("tt")
+    movie_hash = next(
+        (item.digest for item in media.hashes if item.algorithm == "opensubtitles"),
+        None,
+    )
+    if movie_hash is None or media.file_size_bytes is None:
+        return (name_query,)
+    hash_query = {
+        "languages": request.language.split("-", maxsplit=1)[0],
+        "moviebytesize": str(media.file_size_bytes),
+        "moviehash": movie_hash,
+    }
+    return hash_query, name_query
 
 
 class OpenSubtitlesFile(BaseModel):
@@ -183,6 +198,7 @@ class OpenSubtitlesAttributes(BaseModel):
     fps: float | None = Field(default=None, gt=0, le=1_000, allow_inf_nan=False)
     hearing_impaired: bool = False
     foreign_parts_only: bool = False
+    moviehash_match: bool = False
     files: tuple[OpenSubtitlesFile, ...]
 
 
@@ -236,6 +252,7 @@ def parse_opensubtitles_search(
                         file_name=file.file_name,
                         format=item.attributes.format,
                         frame_rate=_frame_rate(item.attributes.fps),
+                        media_hash_match=item.attributes.moviehash_match,
                     )
                 )
             except ValidationError:

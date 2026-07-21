@@ -197,6 +197,7 @@ class SubtitleCandidate(BaseModel):
     duration_us: int | None = Field(default=None, gt=0)
     frame_rate: FrameRate | None = None
     download_size_bytes: int | None = Field(default=None, gt=0)
+    media_hash_match: bool = False
 
     @field_validator("candidate_id")
     @classmethod

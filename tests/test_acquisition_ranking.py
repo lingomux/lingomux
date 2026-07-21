@@ -104,7 +104,7 @@ def test_ranking_scores_and_explains_matching_evidence() -> None:
     assert exact_reasons["release-group-exact"] == 25
     assert exact_reasons["duration-exact"] == 35
     assert exact_reasons["frame-rate-exact"] == 25
-    assert mismatch_reasons["language-mismatch"] == -250
+    assert mismatch_reasons["language-mismatch"] == -500
     assert mismatch_reasons["episode-mismatch"] == -100
     assert mismatch_reasons["edition-mismatch"] == -30
     assert mismatch_reasons["release-group-mismatch"] == -15
@@ -113,6 +113,31 @@ def test_ranking_scores_and_explains_matching_evidence() -> None:
     assert all(
         item.score == sum(reason.points for reason in item.reasons) for item in ranking.ranked
     )
+
+
+def test_ranking_prioritizes_provider_hash_match() -> None:
+    hash_match = candidate("hash", release_name="Different.Release")
+    hash_match = hash_match.model_copy(update={"media_hash_match": True})
+    name_match = candidate("name")
+
+    ranking = rank_subtitle_candidates(request(), [search_result([name_match, hash_match])])
+
+    assert ranking.ranked[0].candidate.candidate_id == "hash"
+    reason = next(item for item in ranking.ranked[0].reasons if item.code == "media-hash-match")
+    assert reason.points == 300
+
+
+def test_hash_match_does_not_override_requested_language() -> None:
+    wrong_language = candidate("hash", language="fr")
+    wrong_language = wrong_language.model_copy(update={"media_hash_match": True})
+    requested_language = candidate("requested", release_name="Different.Release")
+
+    ranking = rank_subtitle_candidates(
+        request(),
+        [search_result([wrong_language, requested_language])],
+    )
+
+    assert ranking.ranked[0].candidate.candidate_id == "requested"
 
 
 def test_ranking_preserves_best_ties_and_is_input_order_independent() -> None:
