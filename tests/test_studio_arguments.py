@@ -130,3 +130,10 @@ def test_rejects_multiline_arguments() -> None:
 
     with pytest.raises(InvalidInputError, match="blocked characters"):
         build_command_arguments(catalog(), request)
+
+
+@pytest.mark.parametrize("filename", ["--help", "-film.mkv"])
+def test_protects_option_like_positional_paths(filename: str) -> None:
+    request = CommandRequest(command="inspect", values={"media": filename})
+
+    assert build_command_arguments(catalog(), request) == ("inspect", f"./{filename}")

@@ -49,6 +49,8 @@ def _field_arguments(field: CommandField, value: JsonValue) -> tuple[str, ...]:
     values = _multiple_values(field, value)
     rendered = tuple(_scalar_value(field, item) for item in values)
     if field.field_kind is CommandFieldKind.ARGUMENT:
+        if field.value_kind is CommandValueKind.PATH:
+            return tuple(_safe_positional_path(item) for item in rendered)
         return rendered
     if field.option is None:
         raise InvalidInputError(f"{field.label} has no command option")
@@ -126,3 +128,7 @@ def _check_bounds(field: CommandField, value: int | float) -> None:
 
 def _missing(value: JsonValue) -> bool:
     return value is None or value == ""
+
+
+def _safe_positional_path(value: str) -> str:
+    return f"./{value}" if value.startswith("-") else value
