@@ -37,6 +37,7 @@ const state = {
   csrfToken: "",
   status: null,
   commands: [],
+  recipes: [],
   selectedCommand: null,
   preview: null,
   previewSequence: 0,
@@ -59,6 +60,7 @@ const elements = {
   readyCount: document.querySelector("#ready-count"),
   readyDetail: document.querySelector("#ready-detail"),
   capabilityList: document.querySelector("#capability-list"),
+  workflowGrid: document.querySelector("#workflow-grid"),
   recentJobs: document.querySelector("#recent-jobs"),
   navJobCount: document.querySelector("#nav-job-count"),
   toolSearch: document.querySelector("#tool-search"),
@@ -195,18 +197,55 @@ async function establishSession() {
 }
 
 async function loadStudioData() {
-  const [status, commands, jobs] = await Promise.all([
+  const [status, commands, recipes, jobs] = await Promise.all([
     apiRequest(`${API}/status`),
     apiRequest(`${API}/commands`),
+    apiRequest(`${API}/recipes`),
     apiRequest(`${API}/jobs`),
   ]);
   state.status = status;
   state.commands = commands;
+  state.recipes = recipes;
   state.jobs = jobs;
   renderStatus();
+  renderRecipes();
   renderToolList();
   renderJobs();
   renderRecentJobs();
+}
+
+function renderRecipes() {
+  elements.workflowGrid.replaceChildren();
+  const recipes = state.recipes.filter((recipe) => recipe.featured);
+  if (!recipes.length) {
+    elements.workflowGrid.append(createEmptyNote("No guided workflows are available."));
+    return;
+  }
+  const capabilities = new Map(
+    (state.status?.capabilities || []).map((item) => [item.capability_id, item]),
+  );
+  recipes.forEach((recipe, index) => {
+    const missing = recipe.capabilities.filter((name) => !capabilities.get(name)?.available);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `workflow-card accent-${["blue", "violet", "cyan", "amber", "green", "red"][index % 6]}`;
+    button.dataset.selectCommand = recipe.command;
+    button.dataset.recipe = recipe.recipe_id;
+    const number = document.createElement("span");
+    number.className = "workflow-index";
+    number.textContent = String(index + 1).padStart(2, "0");
+    const title = document.createElement("strong");
+    title.textContent = recipe.title;
+    const summary = document.createElement("span");
+    summary.textContent = recipe.summary;
+    const action = document.createElement("span");
+    action.className = "workflow-link";
+    action.textContent = missing.length
+      ? `Configure, ${missing.length} tool${missing.length === 1 ? " is" : "s are"} missing`
+      : "Configure workflow";
+    button.append(number, title, summary, action);
+    elements.workflowGrid.append(button);
+  });
 }
 
 function renderStatus() {

@@ -103,43 +103,8 @@
                 </div>
                 <button class="text-button" type="button" data-view="tools">See every command</button>
               </div>
-              <div class="workflow-grid">
-                <button class="workflow-card accent-blue" type="button" data-select-command="transcribe-fast">
-                  <span class="workflow-index">01</span>
-                  <strong>Create subtitles locally</strong>
-                  <span>Use faster-whisper with an installed model and your selected audio track.</span>
-                  <span class="workflow-link">Configure transcription</span>
-                </button>
-                <button class="workflow-card accent-violet" type="button" data-select-command="search-subtitles">
-                  <span class="workflow-index">02</span>
-                  <strong>Find a matching subtitle</strong>
-                  <span>Search by media identity and compare provider candidates.</span>
-                  <span class="workflow-link">Configure search</span>
-                </button>
-                <button class="workflow-card accent-cyan" type="button" data-select-command="translate">
-                  <span class="workflow-index">03</span>
-                  <strong>Translate timed dialogue</strong>
-                  <span>Keep cue timing while applying language, register, and glossary settings.</span>
-                  <span class="workflow-link">Configure translation</span>
-                </button>
-                <button class="workflow-card accent-amber" type="button" data-select-command="sync-audio">
-                  <span class="workflow-index">04</span>
-                  <strong>Repair subtitle timing</strong>
-                  <span>Measure speech activity and apply an accepted global offset.</span>
-                  <span class="workflow-link">Configure synchronization</span>
-                </button>
-                <button class="workflow-card accent-green" type="button" data-select-command="mux">
-                  <span class="workflow-index">05</span>
-                  <strong>Add a selectable track</strong>
-                  <span>Keep the original media streams and add language metadata.</span>
-                  <span class="workflow-link">Configure track</span>
-                </button>
-                <button class="workflow-card accent-red" type="button" data-select-command="burn">
-                  <span class="workflow-index">06</span>
-                  <strong>Make subtitles permanent</strong>
-                  <span>Set appearance and encode a checked hard-subtitle output.</span>
-                  <span class="workflow-link">Configure appearance</span>
-                </button>
+              <div id="workflow-grid" class="workflow-grid" aria-live="polite">
+                <p class="empty-note">Loading guided workflows.</p>
               </div>
             </section>
 

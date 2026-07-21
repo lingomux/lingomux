@@ -30,6 +30,7 @@ def test_studio_client_covers_local_api_routes() -> None:
         "/session",
         "/status",
         "/commands",
+        "/recipes",
         "/files?path=",
         "/preview",
         "/jobs",
@@ -38,11 +39,13 @@ def test_studio_client_covers_local_api_routes() -> None:
         assert route in script
 
     assert 'id="command-form"' in html
+    assert 'id="workflow-grid"' in html
     assert 'id="advanced-section"' in html
     assert 'id="command-preview-text"' in html
     assert 'id="path-dialog"' in html
     assert 'id="job-list"' in html
     assert "command.fields.forEach" in script
+    assert "function renderRecipes()" in script
     assert "X-LingoMux-CSRF" in script
 
 
