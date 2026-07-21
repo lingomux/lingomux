@@ -72,6 +72,7 @@ def test_automatic_video_encoder_uses_nvenc_when_probe_passes(
 
     assert select_automatic_video_encoder() == "h264_nvenc"
     assert "h264_nvenc" in commands[0]
+    assert "color=size=256x256:duration=0.04" in commands[0]
 
 
 def test_automatic_video_encoder_falls_back_to_libx264(

@@ -52,7 +52,7 @@ def select_automatic_video_encoder() -> str:
                 "-f",
                 "lavfi",
                 "-i",
-                "color=size=64x64:duration=0.04",
+                "color=size=256x256:duration=0.04",
                 "-frames:v",
                 "1",
                 "-c:v",
