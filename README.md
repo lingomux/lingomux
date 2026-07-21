@@ -465,6 +465,49 @@ Verification checks:
 `mux --default` stops if a source subtitle is already default because changing an original
 track's disposition would break stream-preservation guarantees.
 
+## Acquire, OCR, and review
+
+OpenSubtitles access uses the official API and reads its key only from the environment. Create a
+key under your own account, then set it for the current shell:
+
+```powershell
+$env:OPENSUBTITLES_API_KEY="YOUR_API_KEY"
+lingomux search-subtitles film.mkv -l fa --allow-network
+```
+
+The search result is scored from language, title, year, episode, subtype, frame rate, and release
+evidence. A tied top score is not chosen silently. Download a unique best match, or name a
+candidate from the search output:
+
+```powershell
+lingomux fetch-subtitle film.mkv -l fa -o film.fa.srt --allow-network
+lingomux fetch-subtitle film.mkv -l fa -o film.fa.srt --candidate-id file:501 --allow-network
+```
+
+Requests use a fixed HTTPS host list, response limits, a timeout, and explicit network consent.
+Downloaded names and output extensions are checked before atomic publication. Provider subtitle
+text still needs timing, release, and rights review.
+
+For PGS, DVB, VobSub, or XSUB tracks, install Tesseract plus the language data you need. Persian
+uses the `fas` trained data:
+
+```powershell
+lingomux ocr film.mkv -o film.bitmap.fa.srt -l fa --stream 3 --ocr-language fas
+```
+
+The OCR path keeps packet timing, prepares PNG cue images, records word confidence, rejects low
+confidence text, and joins repeated frames. If packet and image counts disagree, it stops. OCR
+cannot prove reading order or spelling, so inspect the output beside the video:
+
+```powershell
+lingomux review film.mkv film.bitmap.fa.srt -l fa
+```
+
+The review command binds to `127.0.0.1`, creates a random access token, and opens a local page.
+The editor follows playback, searches cue text, checks reading speed, and supports RTL input.
+Saves use the file revision loaded by the page and reject an external change. Review editing
+currently writes SRT only.
+
 ## Job manifest
 
 `run` stages the media, sidecar, and manifest before replacing any final artifact. A failed late check leaves existing files in place. The manifest contains input and output SHA-256 hashes by default, tool versions, runtime details, source selection, track flags, effective translation settings, provider and model names, glossary hash, quality counts, and verification settings.
