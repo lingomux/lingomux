@@ -39,6 +39,7 @@ def acquire_media_subtitle(
     *,
     language: str,
     output: Path | None = None,
+    output_directory: Path | None = None,
     title: str | None = None,
     year: int | None = None,
     season: int | None = None,
@@ -54,6 +55,13 @@ def acquire_media_subtitle(
     minimum_sync_margin: float = 0.05,
     overwrite: bool = False,
 ) -> SubtitleAcquisitionReport:
+    if output is not None and output_directory is not None:
+        raise InvalidInputError("Pass either output or output_directory, not both")
+    target_directory: Path | None = None
+    if output_directory is not None:
+        target_directory = output_directory.resolve()
+        if not target_directory.is_dir():
+            raise InvalidInputError(f"Subtitle output directory does not exist: {target_directory}")
     request_limits = limits or AcquisitionRequestLimits()
     search = search_media_subtitles(
         provider,
@@ -78,7 +86,12 @@ def acquire_media_subtitle(
         )
         selected_download = prepared.result
         source_suffix = Path(selected_download.file_name).suffix.casefold()
-        target = output or media.with_name(f"{media.stem}.{search.request.language}{source_suffix}")
+        default_name = f"{media.stem}.{search.request.language}{source_suffix}"
+        target = output or (
+            target_directory / default_name
+            if target_directory is not None
+            else media.with_name(default_name)
+        )
         if sync_audio:
             if source_suffix != ".srt":
                 raise InvalidInputError("Audio synchronization requires a downloaded SRT file")

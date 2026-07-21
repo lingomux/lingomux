@@ -111,6 +111,51 @@ def test_acquire_media_subtitle_downloads_ranked_match(tmp_path: Path) -> None:
     assert report.synchronized is False
 
 
+def test_acquire_media_subtitle_can_use_an_output_directory(tmp_path: Path) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(b"fixture")
+    output_directory = tmp_path / "download"
+    output_directory.mkdir()
+
+    report = acquire_media_subtitle(
+        FixtureProvider(),
+        media,
+        language="fa",
+        output_directory=output_directory,
+    )
+
+    output = output_directory / "Example.Film.2026.fa.srt"
+    assert report.output == str(output.resolve())
+    assert output.read_bytes().endswith(b"Salam\n")
+
+
+def test_acquire_media_subtitle_rejects_conflicting_output_locations(tmp_path: Path) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(b"fixture")
+
+    with pytest.raises(InvalidInputError, match="either output or output_directory"):
+        acquire_media_subtitle(
+            FixtureProvider(),
+            media,
+            language="fa",
+            output=tmp_path / "subtitle.srt",
+            output_directory=tmp_path,
+        )
+
+
+def test_acquire_media_subtitle_rejects_a_missing_output_directory(tmp_path: Path) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(b"fixture")
+
+    with pytest.raises(InvalidInputError, match="output directory does not exist"):
+        acquire_media_subtitle(
+            FixtureProvider(),
+            media,
+            language="fa",
+            output_directory=tmp_path / "missing",
+        )
+
+
 def test_acquire_media_subtitle_publishes_selected_archive_member(tmp_path: Path) -> None:
     media = tmp_path / "Example.Film.2026.mkv"
     media.write_bytes(b"fixture")
