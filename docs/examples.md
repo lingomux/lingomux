@@ -349,6 +349,14 @@ Fast one-line hard subtitle with appearance settings:
 uv run lingomux burn film.mkv film.fa.srt -o film.fa.mp4 -l fa -f Vazirmatn -s 56 -a 2 -m 72 -q --opaque-box
 ```
 
+Fast NVIDIA H.264 output with copied MKV audio:
+
+```console
+uv run lingomux burn film.mkv film.fa.srt -o film.fa.mkv -l fa -f Tahoma -s 36 -a 2 -m 40 --video-encoder h264_nvenc --audio-encoder copy -q
+```
+
+This path requires an NVIDIA GPU supported by FFmpeg and an `h264_nvenc` encoder in `ffmpeg -encoders`. Quick mode selects preset `p3` and CQ 23. Without `-q`, the defaults are `p4` and CQ 20.
+
 Detailed H.265 example:
 
 ```console
@@ -374,7 +382,7 @@ For `.mkv`, `--audio-encoder auto` resolves to `copy`. For `.mp4`, `.m4v`, and `
 
 The selected video defaults to the default non-picture stream, then the largest usable stream. Use `--video-track INDEX` when a file contains alternate angles or unreliable dispositions. `--fonts-dir PATH` makes font files in one directory available to libass without installing them system-wide.
 
-The result JSON includes effective encoders, preset, CRF, pixel format, selected video index, effective style, cue and warning counts, output codec, audio count, chapter count, duration difference, and decoded verification length:
+The result JSON includes effective encoders, preset, quality value, pixel format, selected video index, effective style, cue and warning counts, output codec, audio count, chapter count, duration difference, and decoded verification length. The `crf` field remains the quality input for API compatibility; NVENC applies it as CQ.
 
 ```console
 uv run lingomux burn film.mkv film.fa.srt -o film.fa.mp4 -q --json

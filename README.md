@@ -476,6 +476,12 @@ Use `-q` when encoding speed matters more than file size. It selects the `veryfa
 uv run lingomux burn film.mkv film.fa.srt -o film.fa.mp4 -q
 ```
 
+On a computer with a supported NVIDIA GPU and an FFmpeg build that exposes `h264_nvenc`, use hardware H.264 encoding. Quick mode selects NVENC preset `p3` and CQ 23. MKV keeps compatible source audio under stream copy, which avoids a second audio encode:
+
+```console
+uv run lingomux burn film.mkv film.fa.srt -o film.fa.mkv --video-encoder h264_nvenc --audio-encoder copy -q
+```
+
 Appearance can stay on the same line. Short aliases cover frequent settings:
 
 ```console
@@ -484,7 +490,7 @@ uv run lingomux burn film.mkv film.fa.srt -o film.fa.mp4 -l fa -f Vazirmatn -s 5
 
 The command accepts the full `style` settings: text, outline, and background colors; bold, italic, underline, or strikeout; horizontal and vertical scale; character spacing; rotation; outline and shadow depth; alignment; margins; wrapping mode; and script resolution. `--fonts-dir PATH` adds local font files for libass.
 
-Encoding controls include `--video-encoder libx264|libx265`, `--preset`, `--crf`, `--pixel-format`, `--threads`, `--audio-encoder auto|copy|aac`, and `--audio-bit-rate`. Use `--video-track INDEX` for media with several video streams.
+Encoding controls include `--video-encoder libx264|libx265|h264_nvenc`, `--preset`, `--crf`, `--pixel-format`, `--threads`, `--audio-encoder auto|copy|aac`, and `--audio-bit-rate`. Software encoders accept their usual named presets. NVENC accepts `p1` through `p7` and treats the quality value as CQ. Use `--video-track INDEX` for media with several video streams.
 
 `burn` selects one real video stream, preserves all audio tracks, copies global metadata and chapters, and omits every soft-subtitle stream. It writes a temporary sibling, checks video and audio counts, checks duration and codec, decodes an output sample, then replaces the requested destination. MKV, MP4, M4V, and MOV outputs are accepted. Hard subtitles always require video re-encoding.
 
