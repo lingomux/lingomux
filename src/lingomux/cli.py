@@ -8,6 +8,9 @@ from typing import Annotated
 import typer
 
 from lingomux import __version__
+from lingomux.acquisition import AcquisitionRequestLimits, ProviderNetworkPolicy
+from lingomux.acquisition.opensubtitles import opensubtitles_from_environment
+from lingomux.acquisition.search import search_media_subtitles
 from lingomux.alignment import align_to_reference, synchronize_subtitle_to_audio
 from lingomux.doctor import collect_tool_status
 from lingomux.errors import LingoMuxError
@@ -124,6 +127,63 @@ def doctor(
 
     if any(item.required and not item.available for item in statuses):
         raise typer.Exit(code=1)
+
+
+@app.command("search-subtitles")
+def search_subtitles(
+    media: InputFile,
+    language: Annotated[str, typer.Option("--language", "-l", help="Wanted BCP 47 language.")],
+    title: Annotated[str | None, typer.Option(help="Film or series title.")] = None,
+    year: Annotated[int | None, typer.Option(min=1878, max=9999)] = None,
+    season: Annotated[int | None, typer.Option(min=0)] = None,
+    episode: Annotated[int | None, typer.Option(min=0)] = None,
+    subtype: Annotated[SubtitleSubtype, typer.Option(help="Wanted subtitle type.")] = (
+        SubtitleSubtype.FULL_DIALOGUE
+    ),
+    max_candidates: Annotated[int, typer.Option(min=1, max=1_000)] = 50,
+    timeout: Annotated[float, typer.Option(min=1, max=300)] = 30.0,
+    allow_network: Annotated[
+        bool,
+        typer.Option(help="Permit OpenSubtitles network requests."),
+    ] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Search OpenSubtitles and rank release matches."""
+    try:
+        provider = opensubtitles_from_environment(
+            policy=ProviderNetworkPolicy(
+                allow_network=allow_network,
+                timeout_seconds=timeout,
+            )
+        )
+        report = search_media_subtitles(
+            provider,
+            media,
+            language=language,
+            title=title,
+            year=year,
+            season=season,
+            episode=episode,
+            subtype=subtype,
+            limits=AcquisitionRequestLimits(max_candidates=max_candidates),
+        )
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(report.model_dump_json(indent=2))
+        return
+    typer.echo(f"provider    {report.result.provider.display_name}")
+    typer.echo(f"media       {report.request.media.title}")
+    typer.echo(f"language    {report.request.language}")
+    typer.echo(f"candidates  {len(report.ranking.ranked)}")
+    for item in report.ranking.ranked:
+        candidate = item.candidate
+        typer.echo(
+            f"{item.rank:>3}  {item.score:>4}  {candidate.candidate_id:<14} "
+            f"{candidate.file_name or candidate.release_name or 'unnamed'}"
+        )
 
 
 @app.command("inspect")
