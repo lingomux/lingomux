@@ -16,6 +16,7 @@ from lingomux.studio import (
     JobStatus,
     StudioJobManager,
     StudioJobRequest,
+    StudioRiskKind,
     StudioWorkspace,
     build_command_catalog,
 )
@@ -268,6 +269,53 @@ def test_job_manager_cancels_descendant_processes(tmp_path: Path) -> None:
         manager.close()
 
     assert finished.status is JobStatus.CANCELLED
+
+
+def test_job_manager_requires_active_risk_acknowledgements(tmp_path: Path) -> None:
+    (tmp_path / "film.mkv").write_bytes(b"video")
+    manager = StudioJobManager(catalog(), StudioWorkspace(tmp_path))
+    request = StudioJobRequest(
+        operation=CommandRequest(
+            command="transcribe-fast",
+            values={
+                "media": "film.mkv",
+                "output": "film.srt",
+                "allow_model_download": True,
+            },
+        )
+    )
+    try:
+        with pytest.raises(InvalidInputError, match="model_download"):
+            manager.submit(request)
+    finally:
+        manager.close()
+
+
+def test_job_manager_accepts_acknowledged_risks(tmp_path: Path) -> None:
+    (tmp_path / "film.mkv").write_bytes(b"video")
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(sys.executable, "-c", "pass"),
+    )
+    request = StudioJobRequest(
+        operation=CommandRequest(
+            command="transcribe-fast",
+            values={
+                "media": "film.mkv",
+                "output": "film.srt",
+                "allow_model_download": True,
+            },
+        ),
+        acknowledged_risks=(StudioRiskKind.MODEL_DOWNLOAD,),
+    )
+    try:
+        submitted = manager.submit(request)
+        finished = manager.wait(submitted.job_id, timeout=10)
+    finally:
+        manager.close()
+
+    assert finished.status is JobStatus.SUCCEEDED
 
 
 def _wait_for_status(

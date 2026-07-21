@@ -24,6 +24,7 @@ from lingomux.studio.models import (
     StudioJobSnapshot,
 )
 from lingomux.studio.preview import preview_command
+from lingomux.studio.risks import active_command_risks
 from lingomux.studio.workspace import StudioWorkspace, validate_workspace_request
 
 MAXIMUM_LOG_BYTES = 1_000_000
@@ -86,7 +87,17 @@ class StudioJobManager:
             request.operation,
             self._workspace,
         )
-        validated = StudioJobRequest(operation=operation)
+        active_risks = active_command_risks(self._catalog, operation)
+        acknowledged = set(request.acknowledged_risks)
+        missing = sorted(risk.kind.value for risk in active_risks if risk.kind not in acknowledged)
+        if missing:
+            raise InvalidInputError(
+                f"Studio acknowledgement required: {', '.join(missing)}"
+            )
+        validated = StudioJobRequest(
+            operation=operation,
+            acknowledged_risks=request.acknowledged_risks,
+        )
         preview = preview_command(self._catalog, operation)
         expected_outputs = _expected_output_paths(self._catalog, operation, self._workspace)
         with self._lock:
