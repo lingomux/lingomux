@@ -1,0 +1,150 @@
+from __future__ import annotations
+
+import http.client
+import json
+import threading
+from collections.abc import Generator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import cast
+
+import pytest
+from typer.core import TyperGroup
+from typer.main import get_command
+
+from lingomux.cli import app
+from lingomux.errors import InvalidInputError
+from lingomux.studio import StudioHttpServer, build_command_catalog, create_studio_server
+
+
+def catalog():
+    return build_command_catalog(cast(TyperGroup, get_command(app)))
+
+
+@contextmanager
+def running_studio(
+    workspace: Path,
+) -> Generator[tuple[StudioHttpServer, http.client.HTTPConnection, str]]:
+    server = create_studio_server(
+        workspace,
+        catalog(),
+        launch_token="test-launch-token",
+        capabilities=(),
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = cast(tuple[str, int], server.server_address)
+    connection = http.client.HTTPConnection(host, port, timeout=5)
+    try:
+        yield server, connection, f"http://{host}:{port}"
+    finally:
+        connection.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def bootstrap(connection: http.client.HTTPConnection, origin: str) -> tuple[str, str]:
+    connection.request(
+        "POST",
+        "/api/v1/session?token=test-launch-token",
+        headers={"Origin": origin},
+    )
+    response = connection.getresponse()
+    payload = json.loads(response.read())
+    cookie = response.getheader("Set-Cookie")
+    assert response.status == 200
+    assert cookie is not None
+    return cookie.split(";", 1)[0], payload["csrf_token"]
+
+
+def test_studio_server_rejects_non_loopback_bind(tmp_path: Path) -> None:
+    with pytest.raises(InvalidInputError, match="127.0.0.1"):
+        create_studio_server(tmp_path, catalog(), host="0.0.0.0", capabilities=())
+
+
+def test_studio_server_rejects_bad_and_reused_launch_tokens(tmp_path: Path) -> None:
+    with running_studio(tmp_path) as (_, connection, origin):
+        connection.request(
+            "POST",
+            "/api/v1/session?token=wrong",
+            headers={"Origin": origin},
+        )
+        wrong = connection.getresponse()
+        wrong.read()
+        assert wrong.status == 403
+
+        bootstrap(connection, origin)
+        connection.request(
+            "POST",
+            "/api/v1/session?token=test-launch-token",
+            headers={"Origin": origin},
+        )
+        reused = connection.getresponse()
+        reused.read()
+        assert reused.status == 403
+
+
+def test_studio_server_validates_json_and_workspace_paths(tmp_path: Path) -> None:
+    with running_studio(tmp_path) as (_, connection, origin):
+        cookie, csrf = bootstrap(connection, origin)
+        write_headers = {
+            "Cookie": cookie,
+            "Origin": origin,
+            "X-LingoMux-CSRF": csrf,
+        }
+
+        connection.request("POST", "/api/v1/preview", body=b"{}", headers=write_headers)
+        wrong_type = connection.getresponse()
+        wrong_type.read()
+        assert wrong_type.status == 415
+
+        json_headers = {**write_headers, "Content-Type": "application/json"}
+        connection.request("POST", "/api/v1/preview", body=b"{", headers=json_headers)
+        invalid_json = connection.getresponse()
+        invalid_json.read()
+        assert invalid_json.status == 400
+
+        invalid_model = json.dumps({"command": "inspect", "extra": True}).encode()
+        connection.request(
+            "POST",
+            "/api/v1/preview",
+            body=invalid_model,
+            headers=json_headers,
+        )
+        invalid_request = connection.getresponse()
+        invalid_request.read()
+        assert invalid_request.status == 400
+
+        connection.request("GET", "/api/v1/files?path=..", headers={"Cookie": cookie})
+        bad_path = connection.getresponse()
+        bad_path.read()
+        assert bad_path.status == 400
+
+
+def test_studio_server_reports_missing_jobs_and_routes(tmp_path: Path) -> None:
+    with running_studio(tmp_path) as (_, connection, origin):
+        cookie, csrf = bootstrap(connection, origin)
+        connection.request("GET", f"/api/v1/jobs/{'0' * 32}", headers={"Cookie": cookie})
+        missing = connection.getresponse()
+        missing.read()
+        assert missing.status == 404
+
+        connection.request(
+            "POST",
+            f"/api/v1/jobs/{'0' * 32}/cancel",
+            headers={
+                "Cookie": cookie,
+                "Origin": origin,
+                "X-LingoMux-CSRF": csrf,
+            },
+        )
+        missing_cancel = connection.getresponse()
+        missing_cancel.read()
+        assert missing_cancel.status == 404
+
+        connection.request("GET", "/api/v1/unknown", headers={"Cookie": cookie})
+        unknown = connection.getresponse()
+        payload = json.loads(unknown.read())
+        assert unknown.status == 404
+        assert payload["error"]["code"] == "route-not-found"
