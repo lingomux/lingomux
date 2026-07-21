@@ -7,6 +7,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import cast
+from unittest.mock import patch
 
 import pytest
 from typer.core import TyperGroup
@@ -14,7 +15,13 @@ from typer.main import get_command
 
 from lingomux.cli import app
 from lingomux.errors import InvalidInputError
-from lingomux.studio import StudioHttpServer, build_command_catalog, create_studio_server
+from lingomux.studio import (
+    CapabilityKind,
+    StudioCapability,
+    StudioHttpServer,
+    build_command_catalog,
+    create_studio_server,
+)
 
 
 def catalog():
@@ -165,3 +172,42 @@ def test_studio_server_rejects_unsupported_methods(tmp_path: Path, method: str) 
             assert content == b""
         else:
             assert json.loads(content)["error"]["code"] == "method-not-allowed"
+
+
+def test_studio_status_refreshes_local_capabilities(tmp_path: Path) -> None:
+    missing = StudioCapability(
+        capability_id="ffmpeg",
+        label="ffmpeg",
+        kind=CapabilityKind.EXECUTABLE,
+        available=False,
+        required=True,
+    )
+    available = missing.model_copy(update={"available": True, "detail": "ffmpeg 8"})
+    with patch(
+        "lingomux.studio.server.collect_studio_capabilities",
+        side_effect=[(missing,), (available,)],
+    ):
+        server = create_studio_server(
+            tmp_path,
+            catalog(),
+            launch_token="test-launch-token",
+        )
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        host, port = cast(tuple[str, int], server.server_address)
+        origin = f"http://{host}:{port}"
+        connection = http.client.HTTPConnection(host, port, timeout=5)
+        try:
+            cookie, _ = bootstrap(connection, origin)
+            connection.request("GET", "/api/v1/status", headers={"Cookie": cookie})
+            first = json.loads(connection.getresponse().read())
+            connection.request("GET", "/api/v1/status", headers={"Cookie": cookie})
+            second = json.loads(connection.getresponse().read())
+        finally:
+            connection.close()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
+    assert first["capabilities"][0]["available"] is False
+    assert second["capabilities"][0]["available"] is True

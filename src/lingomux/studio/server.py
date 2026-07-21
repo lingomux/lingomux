@@ -49,6 +49,7 @@ class StudioServerState:
     catalog: tuple[CommandDefinition, ...]
     recipes: tuple[StudioRecipe, ...]
     capabilities: tuple[StudioCapability, ...]
+    refresh_capabilities: bool
     sessions: StudioSessionStore
     jobs: StudioJobManager
 
@@ -85,7 +86,8 @@ def create_studio_server(
         workspace=selected_workspace,
         catalog=catalog,
         recipes=build_recipe_catalog(catalog),
-        capabilities=capabilities if capabilities is not None else collect_studio_capabilities(),
+        capabilities=capabilities or (),
+        refresh_capabilities=capabilities is None,
         sessions=sessions,
         jobs=jobs,
     )
@@ -219,10 +221,13 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def _send_status(self) -> None:
         state = self.studio_server.studio_state
+        capabilities = (
+            collect_studio_capabilities() if state.refresh_capabilities else state.capabilities
+        )
         status = StudioStatus(
             version=__version__,
             workspace=state.workspace.root,
-            capabilities=tuple(item.model_dump(mode="json") for item in state.capabilities),
+            capabilities=tuple(item.model_dump(mode="json") for item in capabilities),
         )
         self._send_json(HTTPStatus.OK, status.model_dump(mode="json"))
 
