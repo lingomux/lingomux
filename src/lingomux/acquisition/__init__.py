@@ -39,6 +39,7 @@ from lingomux.acquisition.ranking import (
     rank_subtitle_candidates,
     unique_best_candidate,
 )
+from lingomux.acquisition.workflow import SubtitleAcquisitionReport, acquire_media_subtitle
 
 __all__ = [
     "ArchiveEntry",
@@ -61,12 +62,14 @@ __all__ = [
     "ProviderAttribution",
     "RankedSubtitleCandidate",
     "SubtitleAcquisitionProvider",
+    "SubtitleAcquisitionReport",
     "SubtitleCandidate",
     "SubtitleCandidateRanking",
     "SubtitleDownloadResult",
     "SubtitleSearchRequest",
     "SubtitleSearchResult",
     "extract_inspected_subtitle_archive",
+    "acquire_media_subtitle",
     "inspect_subtitle_archive",
     "opensubtitles_from_environment",
     "opensubtitles_movie_hash",

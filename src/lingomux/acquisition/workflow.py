@@ -1,0 +1,107 @@
+from __future__ import annotations
+
+import tempfile
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from lingomux.acquisition.download import write_subtitle_download
+from lingomux.acquisition.provider import (
+    AcquisitionRequestLimits,
+    SubtitleAcquisitionProvider,
+)
+from lingomux.acquisition.search import search_media_subtitles
+from lingomux.acquisition.selection import select_download_candidate
+from lingomux.alignment import AudioSyncReport, synchronize_subtitle_to_audio
+from lingomux.errors import InvalidInputError
+from lingomux.subtitles import SubtitleSubtype
+
+
+class SubtitleAcquisitionReport(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    output: str
+    provider_id: str
+    provider_name: str
+    candidate_id: str
+    source_file_name: str
+    downloaded_bytes: int = Field(gt=0)
+    candidate_count: int = Field(ge=0)
+    media_hash_match: bool
+    synchronized: bool
+    sync_report: AudioSyncReport | None = None
+
+
+def acquire_media_subtitle(
+    provider: SubtitleAcquisitionProvider,
+    media: Path,
+    *,
+    language: str,
+    output: Path | None = None,
+    title: str | None = None,
+    year: int | None = None,
+    season: int | None = None,
+    episode: int | None = None,
+    subtype: SubtitleSubtype = SubtitleSubtype.FULL_DIALOGUE,
+    candidate_id: str | None = None,
+    limits: AcquisitionRequestLimits | None = None,
+    sync_audio: bool = False,
+    audio_stream_index: int | None = None,
+    audio_search_us: int = 30_000_000,
+    minimum_sync_score: float = 0.45,
+    minimum_sync_margin: float = 0.05,
+    overwrite: bool = False,
+) -> SubtitleAcquisitionReport:
+    request_limits = limits or AcquisitionRequestLimits()
+    search = search_media_subtitles(
+        provider,
+        media,
+        language=language,
+        title=title,
+        year=year,
+        season=season,
+        episode=episode,
+        subtype=subtype,
+        limits=request_limits,
+    )
+    candidate = select_download_candidate(search.ranking, candidate_id=candidate_id)
+    downloaded = provider.download(candidate, limits=request_limits)
+    source_suffix = Path(downloaded.file_name).suffix.casefold()
+    target = output or media.with_name(f"{media.stem}.{search.request.language}{source_suffix}")
+    sync_report: AudioSyncReport | None = None
+
+    if sync_audio:
+        if source_suffix != ".srt":
+            raise InvalidInputError("Audio synchronization requires a downloaded SRT file")
+        if target.suffix.casefold() != ".srt":
+            raise InvalidInputError("Audio-synchronized output must use the .srt extension")
+        with tempfile.TemporaryDirectory(prefix="lingomux-acquire-") as temporary_directory:
+            staged_download = Path(temporary_directory) / downloaded.file_name
+            written_download = write_subtitle_download(downloaded, staged_download)
+            sync_report = synchronize_subtitle_to_audio(
+                media,
+                written_download,
+                output=target,
+                language=search.request.language,
+                audio_stream_index=audio_stream_index,
+                search_us=audio_search_us,
+                minimum_score=minimum_sync_score,
+                minimum_margin=minimum_sync_margin,
+                overwrite=overwrite,
+            )
+        written = Path(sync_report.output)
+    else:
+        written = write_subtitle_download(downloaded, target, overwrite=overwrite)
+
+    return SubtitleAcquisitionReport(
+        output=str(written),
+        provider_id=search.result.provider.provider_id,
+        provider_name=search.result.provider.display_name,
+        candidate_id=candidate.candidate_id,
+        source_file_name=downloaded.file_name,
+        downloaded_bytes=downloaded.size_bytes,
+        candidate_count=len(search.ranking.ranked),
+        media_hash_match=candidate.media_hash_match,
+        synchronized=sync_report is not None,
+        sync_report=sync_report,
+    )
