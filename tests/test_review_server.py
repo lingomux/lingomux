@@ -54,6 +54,17 @@ def test_review_server_guards_document_and_streams_ranges(tmp_path: Path) -> Non
         assert "Reviewed" in subtitle.read_text(encoding="utf-8")
 
         connection.request(
+            "PUT",
+            "/api/document?token=test-access-token",
+            body=body,
+            headers={"Content-Type": "application/json", "Content-Length": str(len(body))},
+        )
+        stale = connection.getresponse()
+        stale_message = stale.read().decode()
+        assert stale.status == 409
+        assert "reload before saving" in stale_message
+
+        connection.request(
             "GET",
             "/media?token=test-access-token",
             headers={"Range": "bytes=2-5"},
