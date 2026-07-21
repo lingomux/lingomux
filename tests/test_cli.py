@@ -46,7 +46,14 @@ from lingomux.transcription import (
     WhisperTranscriptionReport,
     parse_faster_whisper_payload,
 )
-from lingomux.translation import OllamaProvider, TranslationQualityReport, TranslationSettings
+from lingomux.translation import (
+    OllamaProvider,
+    TranslationBatch,
+    TranslationQualityReport,
+    TranslationResult,
+    TranslationSettings,
+    TranslationText,
+)
 
 runner = CliRunner()
 
@@ -433,6 +440,50 @@ def test_translate_lints_source_before_provider_work(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert "Source subtitle has 1 blocking lint errors" in result.stderr
     assert not output.exists()
+
+
+def test_translate_can_use_an_offline_argos_provider(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    subtitle = tmp_path / "source.srt"
+    output = tmp_path / "translated.srt"
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:02,000\nHello there\n",
+        encoding="utf-8",
+    )
+
+    class FixtureArgosProvider:
+        name = "argos"
+
+        def translate(self, batch: TranslationBatch) -> TranslationResult:
+            return TranslationResult(
+                translations=[
+                    TranslationText(cue_id=cue.cue_id, text="سلام به شما") for cue in batch.cues
+                ]
+            )
+
+    monkeypatch.setattr("lingomux.cli.ArgosProvider", FixtureArgosProvider)
+
+    result = runner.invoke(
+        app,
+        [
+            "translate",
+            str(subtitle),
+            "--output",
+            str(output),
+            "--from",
+            "en",
+            "--to",
+            "fa",
+            "--provider",
+            "argos",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "with argos" in result.stdout
+    assert "سلام به شما" in output.read_text(encoding="utf-8")
 
 
 def test_translate_cannot_overwrite_media_output(tmp_path: Path) -> None:

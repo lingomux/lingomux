@@ -4,7 +4,7 @@ import json
 import sys
 import webbrowser
 from pathlib import Path
-from typing import Annotated, cast
+from typing import Annotated, Literal, cast
 
 import typer
 from typer.core import TyperGroup
@@ -66,6 +66,7 @@ from lingomux.transcription import (
     transcribe_media_with_whisperx,
 )
 from lingomux.translation import (
+    ArgosProvider,
     OllamaProvider,
     TranslationSettings,
     check_translation_integrity,
@@ -1517,7 +1518,14 @@ def translate_subtitle(
         str,
         typer.Option("--to", help="BCP 47 target language tag."),
     ],
-    model: Annotated[str, typer.Option(help="Installed Ollama model name.")],
+    provider_name: Annotated[
+        Literal["argos", "ollama"],
+        typer.Option("--provider", help="Local translation provider."),
+    ] = "ollama",
+    model: Annotated[
+        str | None,
+        typer.Option(help="Installed Ollama model name. Not used by Argos."),
+    ] = None,
     allow_network: Annotated[
         bool,
         typer.Option(help="Permit the request to the configured Ollama endpoint."),
@@ -1572,8 +1580,8 @@ def translate_subtitle(
     ] = 120.0,
     overwrite: Annotated[bool, typer.Option(help="Replace an existing output file.")] = False,
 ) -> None:
-    """Translate SRT cues with scene context through a local Ollama model."""
-    if not allow_network:
+    """Translate SRT cues through a local translation model."""
+    if provider_name == "ollama" and not allow_network:
         typer.echo("error: translation requires --allow-network", err=True)
         raise typer.Exit(code=1)
     try:
@@ -1586,11 +1594,16 @@ def translate_subtitle(
             raise LingoMuxError(
                 f"Source subtitle has {source_lint.error_count} blocking lint errors"
             )
-        provider = OllamaProvider(
-            model=model,
-            base_url=base_url,
-            timeout_seconds=timeout,
-        )
+        if provider_name == "argos":
+            provider = ArgosProvider()
+        else:
+            if model is None:
+                raise ValueError("Ollama translation requires --model")
+            provider = OllamaProvider(
+                model=model,
+                base_url=base_url,
+                timeout_seconds=timeout,
+            )
         translated = translate_document(
             document,
             provider,

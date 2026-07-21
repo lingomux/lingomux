@@ -1,3 +1,4 @@
+from lingomux.translation.argos import ArgosProvider
 from lingomux.translation.capabilities import (
     LanguageSupportPolicy,
     ProviderCapabilities,
@@ -24,6 +25,7 @@ from lingomux.translation.registry import CapabilityProvider, ProviderRegistry
 from lingomux.translation.service import TranslationSettings, translate_document
 
 __all__ = [
+    "ArgosProvider",
     "OllamaProvider",
     "CapabilityProvider",
     "LanguageSupportPolicy",
