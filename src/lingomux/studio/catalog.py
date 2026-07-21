@@ -21,7 +21,9 @@ from lingomux.studio.models import (
     CommandDefinition,
     CommandField,
     CommandFieldKind,
+    CommandRisk,
     CommandValueKind,
+    StudioRiskKind,
 )
 
 
@@ -36,7 +38,14 @@ def build_command_catalog(
             continue
         summary = (command.help or command.short_help or name).strip().split("\n\n", 1)[0]
         fields = tuple(_command_field(parameter) for parameter in command.params)
-        definitions.append(CommandDefinition(name=name, summary=summary, fields=fields))
+        definitions.append(
+            CommandDefinition(
+                name=name,
+                summary=summary,
+                fields=fields,
+                risks=_command_risks(name, fields),
+            )
+        )
     return tuple(definitions)
 
 
@@ -134,3 +143,57 @@ def _numeric_bound(parameter_type: ParamType, name: str) -> int | float | None:
     if not isinstance(parameter_type, IntRange | FloatRange):
         return None
     return parameter_type.min if name == "min" else parameter_type.max
+
+
+def _command_risks(
+    command_name: str,
+    fields: tuple[CommandField, ...],
+) -> tuple[CommandRisk, ...]:
+    names = {field.name for field in fields}
+    risks: list[CommandRisk] = []
+    if "allow_network" in names:
+        risks.append(
+            CommandRisk(
+                kind=StudioRiskKind.NETWORK_ACCESS,
+                title="Network access",
+                detail="This command can send requests to the configured service or provider.",
+                trigger_field="allow_network",
+            )
+        )
+    if "allow_model_download" in names:
+        risks.append(
+            CommandRisk(
+                kind=StudioRiskKind.MODEL_DOWNLOAD,
+                title="Model download",
+                detail="The selected speech model may be downloaded before processing starts.",
+                trigger_field="allow_model_download",
+            )
+        )
+    if "overwrite" in names:
+        risks.append(
+            CommandRisk(
+                kind=StudioRiskKind.OVERWRITE,
+                title="Replace existing files",
+                detail="Existing destination files may be replaced by this command.",
+                trigger_field="overwrite",
+            )
+        )
+    if command_name == "review":
+        risks.extend(
+            (
+                CommandRisk(
+                    kind=StudioRiskKind.IN_PLACE_EDIT,
+                    title="Edit the selected subtitle",
+                    detail="Saving from the review tool changes the selected subtitle file.",
+                ),
+                CommandRisk(
+                    kind=StudioRiskKind.BROWSER_LAUNCH,
+                    title="Open another local page",
+                    detail=(
+                        "The review tool starts another local server and can open a browser tab."
+                    ),
+                    trigger_field="open_browser",
+                ),
+            )
+        )
+    return tuple(risks)

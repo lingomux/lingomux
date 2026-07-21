@@ -4,7 +4,12 @@ from typer.core import TyperGroup
 from typer.main import get_command
 
 from lingomux.cli import app
-from lingomux.studio import CommandFieldKind, CommandValueKind, build_command_catalog
+from lingomux.studio import (
+    CommandFieldKind,
+    CommandValueKind,
+    StudioRiskKind,
+    build_command_catalog,
+)
 
 
 def cli_group() -> TyperGroup:
@@ -49,3 +54,23 @@ def test_catalog_can_hide_recursive_ui_commands() -> None:
     catalog = build_command_catalog(cli_group(), excluded=frozenset({"review"}))
 
     assert "review" not in {command.name for command in catalog}
+
+
+def test_catalog_marks_network_and_model_download_risks() -> None:
+    catalog = build_command_catalog(cli_group())
+    speech = next(command for command in catalog if command.name == "speech")
+
+    risks = {risk.kind: risk for risk in speech.risks}
+    assert risks[StudioRiskKind.NETWORK_ACCESS].trigger_field == "allow_network"
+    assert risks[StudioRiskKind.MODEL_DOWNLOAD].trigger_field == "allow_model_download"
+    assert risks[StudioRiskKind.OVERWRITE].trigger_field == "overwrite"
+
+
+def test_catalog_marks_review_edit_and_browser_risks() -> None:
+    catalog = build_command_catalog(cli_group())
+    review = next(command for command in catalog if command.name == "review")
+
+    assert {risk.kind for risk in review.risks} == {
+        StudioRiskKind.BROWSER_LAUNCH,
+        StudioRiskKind.IN_PLACE_EDIT,
+    }
