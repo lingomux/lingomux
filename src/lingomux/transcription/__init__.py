@@ -31,6 +31,16 @@ from lingomux.transcription.runner import (
     transcribe_media_with_whisper,
 )
 from lingomux.transcription.whisper import parse_whisper_payload, read_whisper_json
+from lingomux.transcription.whisperx import (
+    WhisperXResult,
+    parse_whisperx_payload,
+    read_whisperx_cli_json,
+    read_whisperx_json,
+)
+from lingomux.transcription.whisperx_runner import (
+    WhisperXTranscriptionReport,
+    transcribe_media_with_whisperx,
+)
 
 __all__ = [
     "AudioExtractionPlan",
@@ -41,6 +51,8 @@ __all__ = [
     "SpeechBackend",
     "TranscriptionEvidence",
     "WhisperTranscriptionReport",
+    "WhisperXResult",
+    "WhisperXTranscriptionReport",
     "WordBoundaryReport",
     "WordErrorReport",
     "WordTiming",
@@ -50,9 +62,13 @@ __all__ = [
     "measure_word_error",
     "parse_faster_whisper_payload",
     "parse_whisper_payload",
+    "parse_whisperx_payload",
     "read_faster_whisper_json",
     "read_whisper_json",
+    "read_whisperx_cli_json",
+    "read_whisperx_json",
     "select_audio_track",
     "transcribe_media_with_faster_whisper",
     "transcribe_media_with_whisper",
+    "transcribe_media_with_whisperx",
 ]

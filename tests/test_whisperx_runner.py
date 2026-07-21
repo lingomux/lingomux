@@ -80,3 +80,11 @@ def test_transcribe_media_runs_whisperx_module(
     command = calls[1]
     assert command[:3] == (str(python), "-m", "whisperx")
     assert command[command.index("--model_cache_only") + 1] == "True"
+
+
+def test_transcription_package_exports_whisperx() -> None:
+    from lingomux import transcription
+
+    assert transcription.transcribe_media_with_whisperx is transcribe_media_with_whisperx
+    assert "WhisperXTranscriptionReport" in transcription.__all__
+    assert "WhisperXResult" in transcription.__all__
