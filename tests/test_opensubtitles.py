@@ -6,7 +6,11 @@ from lingomux.acquisition.http import HttpPayload
 from lingomux.acquisition.models import MediaIdentity
 from lingomux.acquisition.network import ProviderNetworkPolicy
 from lingomux.acquisition.opensubtitles import OpenSubtitlesProvider, parse_opensubtitles_search
-from lingomux.acquisition.provider import SubtitleSearchRequest
+from lingomux.acquisition.provider import (
+    AcquisitionRequestLimits,
+    SubtitleCandidate,
+    SubtitleSearchRequest,
+)
 
 
 def test_parse_opensubtitles_search_builds_file_candidates() -> None:
@@ -123,3 +127,53 @@ def test_opensubtitles_provider_searches_with_consent() -> None:
     assert "year=2026" in seen_url
     assert result.candidates[0].candidate_id == "file:501"
     assert result.provider.provider_id == "opensubtitles"
+
+
+def test_opensubtitles_provider_downloads_candidate() -> None:
+    requests: list[urllib.request.Request] = []
+
+    def transport(
+        request: urllib.request.Request,
+        *,
+        timeout: float,
+        maximum_bytes: int,
+    ) -> HttpPayload:
+        requests.append(request)
+        if request.full_url.endswith("/download"):
+            assert request.method == "POST"
+            assert request.data == b'{"file_id":501}'
+            return HttpPayload(
+                status=200,
+                final_url=request.full_url,
+                headers={"content-type": "application/json"},
+                content=(
+                    b'{"link":"https://dl.opensubtitles.com/download/501",'
+                    b'"file_name":"Example.fa.srt"}'
+                ),
+            )
+        return HttpPayload(
+            status=200,
+            final_url=request.full_url,
+            headers={"content-type": "application/x-subrip; charset=utf-8"},
+            content=b"1\n00:00:00,000 --> 00:00:01,000\nSalam\n",
+        )
+
+    provider = OpenSubtitlesProvider(
+        api_key=SecretStr("example-api-key"),
+        policy=ProviderNetworkPolicy(allow_network=True),
+        transport=transport,
+    )
+    result = provider.download(
+        SubtitleCandidate(
+            provider_id="opensubtitles",
+            candidate_id="file:501",
+            language="fa",
+            file_name="Example.fa.srt",
+        ),
+        limits=AcquisitionRequestLimits(),
+    )
+
+    assert [request.method for request in requests] == ["POST", "GET"]
+    assert result.file_name == "Example.fa.srt"
+    assert result.media_type == "application/x-subrip"
+    assert result.content.endswith(b"Salam\n")

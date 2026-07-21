@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from fractions import Fraction
 from urllib.parse import urlencode
 
@@ -11,8 +12,10 @@ from lingomux.acquisition.network import ProviderNetworkPolicy
 from lingomux.acquisition.provider import (
     AcquisitionProviderCapabilities,
     AcquisitionProviderIdentity,
+    AcquisitionRequestLimits,
     ProviderAttribution,
     SubtitleCandidate,
+    SubtitleDownloadResult,
     SubtitleSearchRequest,
     SubtitleSearchResult,
 )
@@ -20,7 +23,14 @@ from lingomux.errors import ExternalToolError
 from lingomux.subtitles import SubtitleSubtype
 
 OPENSUBTITLES_API_BASE = "https://api.opensubtitles.com/api/v1"
-OPENSUBTITLES_HOSTS = frozenset({"api.opensubtitles.com", "vip-api.opensubtitles.com"})
+OPENSUBTITLES_HOSTS = frozenset(
+    {
+        "api.opensubtitles.com",
+        "dl.opensubtitles.com",
+        "vip-api.opensubtitles.com",
+        "www.opensubtitles.com",
+    }
+)
 OPENSUBTITLES_TERMS_URL = "https://opensubtitles.stoplight.io/docs/opensubtitles-api"
 
 
@@ -70,6 +80,36 @@ class OpenSubtitlesProvider:
         )
         return SubtitleSearchResult(provider=self.identity, candidates=parsed.candidates)
 
+    def download(
+        self,
+        candidate: SubtitleCandidate,
+        *,
+        limits: AcquisitionRequestLimits,
+    ) -> SubtitleDownloadResult:
+        file_id = _candidate_file_id(candidate)
+        payload = self._client.request_json(
+            "POST",
+            f"{self._api_base}/download",
+            headers={**self._headers(), "Content-Type": "application/json"},
+            body={"file_id": file_id},
+        )
+        response = _parse_download_link(payload)
+        downloaded = self._client.request_bytes("GET", response.link, headers=self._headers())
+        if len(downloaded.content) > limits.max_download_bytes:
+            raise ExternalToolError(
+                f"OpenSubtitles download exceeds {limits.max_download_bytes} bytes"
+            )
+        file_name = response.file_name or candidate.file_name or f"subtitle-{file_id}.srt"
+        return SubtitleDownloadResult(
+            provider_id=self.identity.provider_id,
+            candidate_id=candidate.candidate_id,
+            file_name=file_name,
+            media_type=_download_media_type(downloaded.headers, file_name),
+            content=downloaded.content,
+            attribution=self.identity.attribution,
+            terms_url=self.identity.terms_url,
+        )
+
     def _headers(self) -> dict[str, str]:
         return {
             "Accept": "application/json",
@@ -104,6 +144,13 @@ class OpenSubtitlesFile(BaseModel):
 
     file_id: int = Field(gt=0)
     file_name: str = Field(min_length=1, max_length=255)
+
+
+class OpenSubtitlesDownloadLink(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    link: str = Field(min_length=1, max_length=2_048)
+    file_name: str | None = Field(default=None, min_length=1, max_length=255)
 
 
 class OpenSubtitlesAttributes(BaseModel):
@@ -195,3 +242,39 @@ def _frame_rate(value: float | None) -> FrameRate | None:
         return None
     fraction = Fraction(str(value)).limit_denominator(100_000)
     return FrameRate(numerator=fraction.numerator, denominator=fraction.denominator)
+
+
+def _candidate_file_id(candidate: SubtitleCandidate) -> int:
+    if candidate.provider_id != "opensubtitles" or not candidate.candidate_id.startswith("file:"):
+        raise ExternalToolError("OpenSubtitles candidate identity is invalid")
+    try:
+        file_id = int(candidate.candidate_id.removeprefix("file:"))
+    except ValueError as error:
+        raise ExternalToolError("OpenSubtitles file ID is invalid") from error
+    if file_id <= 0:
+        raise ExternalToolError("OpenSubtitles file ID is invalid")
+    return file_id
+
+
+def _parse_download_link(payload: object) -> OpenSubtitlesDownloadLink:
+    try:
+        return OpenSubtitlesDownloadLink.model_validate(payload)
+    except ValidationError as error:
+        raise ExternalToolError("OpenSubtitles returned invalid download data") from error
+
+
+def _download_media_type(headers: Mapping[str, str], file_name: str) -> str:
+    content_type = next(
+        (value for key, value in headers.items() if key.casefold() == "content-type"),
+        None,
+    )
+    if content_type is not None and "/" in content_type:
+        return content_type.partition(";")[0].strip().casefold()
+    extension = file_name.rpartition(".")[2].casefold()
+    return {
+        "ass": "text/x-ssa",
+        "srt": "application/x-subrip",
+        "ssa": "text/x-ssa",
+        "vtt": "text/vtt",
+        "zip": "application/zip",
+    }.get(extension, "application/octet-stream")
