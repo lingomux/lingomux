@@ -784,6 +784,21 @@ def test_transcribe_fast_reports_word_timing(
     assert "timed 100.0%" in result.stdout
 
 
+def test_transcribe_whisperx_help_lists_alignment_controls() -> None:
+    result = runner.invoke(app, ["transcribe-whisperx", "--help"])
+    command = cast(TyperGroup, get_command(app))
+    transcribe_command = command.commands["transcribe-whisperx"]
+    registered_options = {
+        option
+        for parameter in transcribe_command.params
+        if isinstance(parameter, TyperOption)
+        for option in parameter.opts
+    }
+
+    assert result.exit_code == 0
+    assert {"--alignment-model", "--hotwords", "--allow-model-download"} <= registered_options
+
+
 def speech_pipeline_result(
     media: Path,
     *,

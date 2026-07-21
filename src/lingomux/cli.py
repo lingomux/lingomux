@@ -41,6 +41,7 @@ from lingomux.subtitles import (
 from lingomux.transcription import (
     transcribe_media_with_faster_whisper,
     transcribe_media_with_whisper,
+    transcribe_media_with_whisperx,
 )
 from lingomux.translation import (
     OllamaProvider,
@@ -1036,6 +1037,104 @@ def transcribe_media_fast(
     typer.echo(
         f"cues        {report.cue_count}; words {report.word_count}; "
         f"timed {report.timed_word_coverage:.1%}"
+    )
+
+
+@app.command("transcribe-whisperx")
+def transcribe_media_aligned(
+    media: InputFile,
+    output: OutputFile,
+    language: Annotated[
+        str | None,
+        typer.Option("--language", "-l", help="Spoken BCP 47 language. Omit for detection."),
+    ] = None,
+    audio_track: Annotated[
+        int | None,
+        typer.Option("--audio-track", min=0, help="Absolute audio stream index."),
+    ] = None,
+    model: Annotated[str, typer.Option(help="WhisperX speech model name.")] = "large-v3",
+    alignment_model: Annotated[
+        str | None,
+        typer.Option(help="Phoneme alignment model. Omit for the language default."),
+    ] = None,
+    python_executable: Annotated[
+        Path | None,
+        typer.Option(
+            "--python-executable",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            resolve_path=True,
+            help="Python executable containing WhisperX.",
+        ),
+    ] = None,
+    model_directory: Annotated[
+        Path | None,
+        typer.Option(file_okay=False, dir_okay=True, resolve_path=True),
+    ] = None,
+    device: Annotated[str, typer.Option(help="Inference device such as cuda or cpu.")] = "cuda",
+    compute_type: Annotated[
+        str,
+        typer.Option(help="Compute type: default, float16, float32, or int8."),
+    ] = "float16",
+    threads: Annotated[int, typer.Option(min=0, help="CPU inference threads.")] = 0,
+    batch_size: Annotated[int, typer.Option(min=1, max=128, help="Inference batch size.")] = 8,
+    initial_prompt: Annotated[
+        str | None,
+        typer.Option(help="Text to provide for the first decoding window."),
+    ] = None,
+    hotwords: Annotated[
+        str | None,
+        typer.Option(help="Rare names or technical terms expected in the audio."),
+    ] = None,
+    allow_model_download: Annotated[
+        bool,
+        typer.Option(help="Permit missing speech and alignment model downloads."),
+    ] = False,
+    timeout: Annotated[
+        float,
+        typer.Option(min=1, help="Maximum transcription runtime in seconds."),
+    ] = 21_600.0,
+    overwrite: Annotated[bool, typer.Option(help="Replace an existing SRT file.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Create a word-aligned SRT with an installed WhisperX package."""
+    try:
+        report = transcribe_media_with_whisperx(
+            media,
+            output=output,
+            language=language,
+            audio_stream_index=audio_track,
+            model=model,
+            alignment_model=alignment_model,
+            model_directory=model_directory,
+            python_executable=python_executable,
+            device=device,
+            compute_type=compute_type,
+            threads=threads,
+            batch_size=batch_size,
+            initial_prompt=initial_prompt,
+            hotwords=hotwords,
+            allow_model_download=allow_model_download,
+            timeout_seconds=timeout,
+            overwrite=overwrite,
+        )
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(report.model_dump_json(indent=2, exclude={"result"}))
+        return
+    typer.echo(f"output      {report.output}")
+    typer.echo(f"language    {report.language} ({report.language_probability or 0:.1%})")
+    typer.echo(f"audio track {report.audio_stream_index} ({report.audio_track_language})")
+    typer.echo(f"model       {report.model} on {report.device} {report.compute_type}")
+    typer.echo(f"alignment   {report.alignment_model or 'language default'}")
+    typer.echo(f"engine      WhisperX {report.package_version} on Python {report.python_version}")
+    typer.echo(
+        f"cues        {report.cue_count}; words {report.word_count}; "
+        f"aligned {report.timed_word_coverage:.1%}"
     )
 
 
