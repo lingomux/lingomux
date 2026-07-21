@@ -9,8 +9,15 @@ from typer.core import TyperGroup, TyperOption
 from typer.main import get_command
 from typer.testing import CliRunner
 
+from lingomux.acquisition import ProviderNetworkPolicy, SubtitleAcquisitionProvider
 from lingomux.alignment.activity import ActivityAlignment
 from lingomux.alignment.audio_sync import AudioSyncReport
+from lingomux.automatic import (
+    AutomaticBurnResult,
+    AutomaticBurnTimings,
+    AutomaticSubtitleSelection,
+    SubtitleProviderFactory,
+)
 from lingomux.cli import app
 from lingomux.doctor import ToolStatus
 from lingomux.errors import InvalidInputError
@@ -1375,6 +1382,103 @@ def test_burn_runs_as_one_line_with_short_style_options(
     assert "verified   2 decoded seconds" in human.stdout
 
 
+def test_auto_burn_runs_with_only_media_and_language(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    output = tmp_path / "film.fa.hardsub.mkv"
+    media.write_bytes(b"media")
+    received: dict[str, object] = {}
+    provider = cast(SubtitleAcquisitionProvider, object())
+
+    def fake_provider(**options: object) -> SubtitleAcquisitionProvider:
+        policy = cast(ProviderNetworkPolicy, options["policy"])
+        assert policy.allow_network is True
+        return provider
+
+    def fake_auto(_media: Path, **options: object) -> AutomaticBurnResult:
+        received.update(options)
+        factory = cast(SubtitleProviderFactory, options["provider_factory"])
+        assert factory() is provider
+        style = cast(AssStyle, options["style"])
+        burn = BurnResult(
+            output=str(output.resolve()),
+            language="fa",
+            video_stream_index=0,
+            video_encoder="h264_nvenc",
+            audio_encoder="copy",
+            preset="p3",
+            crf=23,
+            pixel_format="yuv420p",
+            quick=True,
+            cue_count=806,
+            warning_count=0,
+            style=style,
+            verification=BurnVerification(
+                video_codec="h264",
+                video_stream_count=1,
+                audio_stream_count=1,
+                chapter_count=0,
+                duration_difference_seconds=0,
+                decoded_seconds=2,
+            ),
+        )
+        return AutomaticBurnResult(
+            output=str(output.resolve()),
+            language="fa",
+            selection=AutomaticSubtitleSelection(
+                source="provider",
+                detail="Fixture candidate file:1",
+                provider_id="fixture",
+                candidate_id="file:1",
+                media_hash_match=True,
+            ),
+            burn=burn,
+            timings=AutomaticBurnTimings(
+                inspection_seconds=0.1,
+                subtitle_seconds=0.2,
+                encoder_probe_seconds=0.1,
+                encoding_seconds=12.3,
+                total_seconds=12.7,
+            ),
+        )
+
+    monkeypatch.setattr("lingomux.cli.opensubtitles_from_environment", fake_provider)
+    monkeypatch.setattr("lingomux.cli.burn_automatically", fake_auto)
+
+    result = runner.invoke(
+        app,
+        [
+            "auto-burn",
+            str(media),
+            "-l",
+            "fa",
+            "--allow-network",
+            "-f",
+            "Vazirmatn",
+            "-s",
+            "56",
+            "--json",
+        ],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["selection"]["source"] == "provider"
+    assert received["output"] is None
+    assert received["video_encoder"] == "auto"
+    assert received["quick"] is True
+    style = cast(AssStyle, received["style"])
+    assert style.font_name == "Vazirmatn"
+    assert style.font_size == 56
+
+    human = runner.invoke(app, ["auto-burn", str(media), "-l", "fa", "--allow-network"])
+    assert human.exit_code == 0
+    assert "subtitle   provider: Fixture candidate file:1" in human.stdout
+    assert "total      12.70 seconds" in human.stdout
+
+
 def test_burn_reports_service_errors(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
@@ -1437,6 +1541,22 @@ def test_burn_help_shows_the_short_command_options() -> None:
 
     assert result.exit_code == 0
     assert {"-q", "--font-size", "--video-encoder"} <= registered_options
+
+
+def test_auto_burn_help_shows_automatic_and_style_options() -> None:
+    result = runner.invoke(app, ["auto-burn", "--help"])
+    command = cast(TyperGroup, get_command(app))
+    auto_command = command.commands["auto-burn"]
+    registered_options = {
+        option
+        for parameter in auto_command.params
+        if isinstance(parameter, TyperOption)
+        for option in (*parameter.opts, *parameter.secondary_opts)
+    }
+
+    assert result.exit_code == 0
+    assert {"--local", "--embedded", "--allow-network", "-s", "-q"} <= registered_options
+    assert "without an LLM" in result.stdout
 
 
 def test_module_cli_writes_a_unicode_output_path(tmp_path: Path) -> None:
