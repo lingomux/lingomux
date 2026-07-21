@@ -1,6 +1,8 @@
 import http.client
 import json
+import sys
 import threading
+import time
 from pathlib import Path
 from typing import cast
 
@@ -19,6 +21,7 @@ def test_studio_server_bootstraps_session_and_lists_files(tmp_path: Path) -> Non
         catalog,
         launch_token="test-launch-token",
         capabilities=(),
+        command_prefix=(sys.executable, "-c", "import sys; print(sys.argv[-1])"),
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -85,6 +88,38 @@ def test_studio_server_bootstraps_session_and_lists_files(tmp_path: Path) -> Non
         denied_preview = connection.getresponse()
         denied_preview.read()
         assert denied_preview.status == 403
+
+        job_body = json.dumps({"operation": {"command": "doctor"}}).encode()
+        connection.request(
+            "POST",
+            "/api/v1/jobs",
+            body=job_body,
+            headers=preview_headers,
+        )
+        submitted = connection.getresponse()
+        submitted_payload = json.loads(submitted.read())
+        assert submitted.status == 202
+        job_id = submitted_payload["job_id"]
+
+        deadline = time.monotonic() + 5
+        job_payload = submitted_payload
+        while time.monotonic() < deadline and job_payload["status"] in {"queued", "running"}:
+            connection.request(
+                "GET",
+                f"/api/v1/jobs/{job_id}",
+                headers={"Cookie": session_cookie},
+            )
+            job = connection.getresponse()
+            job_payload = json.loads(job.read())
+            time.sleep(0.01)
+        assert job_payload["status"] == "succeeded"
+        assert job_payload["stdout"] == "doctor"
+
+        connection.request("GET", "/api/v1/jobs", headers={"Cookie": session_cookie})
+        jobs = connection.getresponse()
+        jobs_payload = json.loads(jobs.read())
+        assert jobs.status == 200
+        assert jobs_payload[0]["job_id"] == job_id
 
         connection.request("GET", "/api/v1/files", headers={"Cookie": session_cookie})
         listing = connection.getresponse()

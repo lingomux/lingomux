@@ -16,7 +16,13 @@ from lingomux.errors import InvalidInputError, LingoMuxError, sanitize_external_
 from lingomux.studio.auth import StudioSessionStore, StudioSessionTokens, session_cookie
 from lingomux.studio.capabilities import StudioCapability, collect_studio_capabilities
 from lingomux.studio.jobs import StudioJobManager
-from lingomux.studio.models import CommandDefinition, CommandRequest, StudioSession, StudioStatus
+from lingomux.studio.models import (
+    CommandDefinition,
+    CommandRequest,
+    StudioJobRequest,
+    StudioSession,
+    StudioStatus,
+)
 from lingomux.studio.preview import preview_command
 from lingomux.studio.workspace import StudioWorkspace, validate_workspace_request
 
@@ -53,12 +59,13 @@ def create_studio_server(
     port: int = 0,
     launch_token: str | None = None,
     capabilities: tuple[StudioCapability, ...] | None = None,
+    command_prefix: tuple[str, ...] | None = None,
 ) -> StudioHttpServer:
     if host != "127.0.0.1":
         raise InvalidInputError("Studio server must bind to 127.0.0.1")
     selected_workspace = StudioWorkspace(workspace)
     sessions = StudioSessionStore(launch_token)
-    jobs = StudioJobManager(catalog, selected_workspace)
+    jobs = StudioJobManager(catalog, selected_workspace, command_prefix=command_prefix)
     try:
         server = StudioHttpServer((host, port), StudioRequestHandler)
     except OSError:
@@ -109,6 +116,16 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             query = parse_qs(urlsplit(self.path).query)
             selected = query.get("path", ["."])[0]
             self._send_listing(selected)
+        elif route == "/api/v1/jobs":
+            self._send_json(
+                HTTPStatus.OK,
+                [
+                    item.model_dump(mode="json")
+                    for item in self.studio_server.studio_state.jobs.list()
+                ],
+            )
+        elif route.startswith("/api/v1/jobs/"):
+            self._send_job(route.removeprefix("/api/v1/jobs/"))
         else:
             self._send_error(HTTPStatus.NOT_FOUND, "route-not-found", "Route was not found")
 
@@ -124,6 +141,13 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             return
         if route == "/api/v1/preview":
             self._preview_command()
+            return
+        if route == "/api/v1/jobs":
+            self._create_job()
+            return
+        if route.startswith("/api/v1/jobs/") and route.endswith("/cancel"):
+            job_id = route.removeprefix("/api/v1/jobs/").removesuffix("/cancel")
+            self._cancel_job(job_id)
             return
         self._send_error(HTTPStatus.NOT_FOUND, "route-not-found", "Route was not found")
 
@@ -164,6 +188,33 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             return
         self._send_json(HTTPStatus.OK, preview.model_dump(mode="json"))
 
+    def _create_job(self) -> None:
+        request = self._read_job_request()
+        if request is None:
+            return
+        try:
+            snapshot = self.studio_server.studio_state.jobs.submit(request)
+        except LingoMuxError as error:
+            self._send_error(HTTPStatus.BAD_REQUEST, "invalid-job", str(error))
+            return
+        self._send_json(HTTPStatus.ACCEPTED, snapshot.model_dump(mode="json"))
+
+    def _send_job(self, job_id: str) -> None:
+        try:
+            snapshot = self.studio_server.studio_state.jobs.get(job_id)
+        except LingoMuxError as error:
+            self._send_error(HTTPStatus.NOT_FOUND, "job-not-found", str(error))
+            return
+        self._send_json(HTTPStatus.OK, snapshot.model_dump(mode="json"))
+
+    def _cancel_job(self, job_id: str) -> None:
+        try:
+            snapshot = self.studio_server.studio_state.jobs.cancel(job_id)
+        except LingoMuxError as error:
+            self._send_error(HTTPStatus.NOT_FOUND, "job-not-found", str(error))
+            return
+        self._send_json(HTTPStatus.OK, snapshot.model_dump(mode="json"))
+
     def _send_listing(self, selected: str) -> None:
         try:
             listing = self.studio_server.studio_state.workspace.listing(selected)
@@ -192,6 +243,26 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         return True
 
     def _read_command_request(self) -> CommandRequest | None:
+        payload = self._read_json_payload()
+        if payload is None:
+            return None
+        try:
+            return CommandRequest.model_validate(payload)
+        except ValidationError as error:
+            self._send_error(HTTPStatus.BAD_REQUEST, "invalid-json", str(error))
+            return None
+
+    def _read_job_request(self) -> StudioJobRequest | None:
+        payload = self._read_json_payload()
+        if payload is None:
+            return None
+        try:
+            return StudioJobRequest.model_validate(payload)
+        except ValidationError as error:
+            self._send_error(HTTPStatus.BAD_REQUEST, "invalid-json", str(error))
+            return None
+
+    def _read_json_payload(self) -> object | None:
         content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().casefold()
         if content_type != "application/json":
             self._send_error(
@@ -215,9 +286,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             )
             return None
         try:
-            payload = json.loads(self.rfile.read(length))
-            return CommandRequest.model_validate(payload)
-        except (json.JSONDecodeError, UnicodeDecodeError, ValidationError) as error:
+            return json.loads(self.rfile.read(length))
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
             self._send_error(HTTPStatus.BAD_REQUEST, "invalid-json", str(error))
             return None
 
