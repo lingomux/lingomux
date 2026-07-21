@@ -127,6 +127,28 @@ def test_studio_server_rejects_bad_and_reused_launch_tokens(tmp_path: Path) -> N
         assert reused.status == 403
 
 
+@pytest.mark.parametrize("path", ["/", "/app.css", "/api/v1/status"])
+def test_studio_server_sets_security_headers_on_every_response(
+    tmp_path: Path,
+    path: str,
+) -> None:
+    with running_studio(tmp_path) as (_, connection, _):
+        connection.request("GET", path)
+        response = connection.getresponse()
+        response.read()
+
+        assert response.getheader("Cache-Control") == "no-store"
+        assert response.getheader("X-Content-Type-Options") == "nosniff"
+        assert response.getheader("Referrer-Policy") == "no-referrer"
+        assert response.getheader("Permissions-Policy") == (
+            "camera=(), microphone=(), geolocation=()"
+        )
+        policy = response.getheader("Content-Security-Policy")
+        assert policy is not None
+        assert "default-src 'self'" in policy
+        assert "frame-ancestors 'none'" in policy
+
+
 def test_studio_server_validates_json_and_workspace_paths(tmp_path: Path) -> None:
     with running_studio(tmp_path) as (_, connection, origin):
         cookie, csrf = bootstrap(connection, origin)
