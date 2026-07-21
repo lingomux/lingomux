@@ -62,6 +62,9 @@ def test_studio_client_has_accessible_local_controls() -> None:
 
     assert 'class="skip-link"' in html
     assert 'aria-label="Main navigation"' in html
+    assert 'data-view="home" aria-current="page" aria-label="Home"' in html
+    assert 'data-view="tools" aria-label="All tools"' in html
+    assert 'data-view="jobs" aria-label="Jobs"' in html
     assert 'aria-live="polite"' in html
     assert 'role="alert"' in html
     assert 'input.dir = "auto"' in script
