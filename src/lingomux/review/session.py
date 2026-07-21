@@ -1,0 +1,31 @@
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+from lingomux.errors import InvalidInputError
+from lingomux.review.models import ReviewDocument
+from lingomux.subtitles import read_subtitle
+
+
+def load_review_document(path: Path, *, language: str = "und") -> ReviewDocument:
+    source = path.resolve()
+    if not source.is_file():
+        raise InvalidInputError(f"Subtitle file does not exist: {source}")
+    content = _read_bounded(source)
+    return ReviewDocument(
+        path=source,
+        revision=hashlib.sha256(content).hexdigest(),
+        document=read_subtitle(source, language=language),
+    )
+
+
+def _read_bounded(path: Path, *, maximum_bytes: int = 25_000_000) -> bytes:
+    try:
+        with path.open("rb") as source:
+            content = source.read(maximum_bytes + 1)
+    except OSError as error:
+        raise InvalidInputError(f"Cannot read subtitle file: {path}") from error
+    if len(content) > maximum_bytes:
+        raise InvalidInputError(f"Subtitle file exceeds {maximum_bytes} bytes")
+    return content
