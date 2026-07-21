@@ -5,6 +5,8 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from lingomux.errors import InvalidInputError
+from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
+from lingomux.process import run_command
 
 
 class OcrPreprocessSettings(BaseModel):
@@ -48,3 +50,33 @@ def build_ocr_preprocess_command(
         "1",
         str(output),
     )
+
+
+def preprocess_ocr_image(
+    source: Path,
+    output: Path,
+    *,
+    settings: OcrPreprocessSettings | None = None,
+    ffmpeg: Path = Path("ffmpeg"),
+    overwrite: bool = False,
+) -> Path:
+    if not source.is_file():
+        raise InvalidInputError(f"OCR source image does not exist: {source}")
+    target = prepare_output(output, inputs=(source,), overwrite=overwrite, suffix=".png")
+    staged = temporary_sibling(target)
+    try:
+        run_command(
+            build_ocr_preprocess_command(
+                source,
+                staged,
+                settings=settings or OcrPreprocessSettings(),
+                ffmpeg=ffmpeg,
+            ),
+            timeout=60,
+        )
+        if not staged.is_file() or staged.stat().st_size == 0:
+            raise InvalidInputError("FFmpeg did not create the prepared OCR image")
+        promote_outputs(((staged, target),), overwrite=overwrite)
+    finally:
+        staged.unlink(missing_ok=True)
+    return target

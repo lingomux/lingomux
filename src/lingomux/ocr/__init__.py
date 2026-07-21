@@ -4,7 +4,11 @@ from lingomux.ocr.models import (
     BitmapSubtitleCodec,
     OcrCue,
 )
-from lingomux.ocr.preprocess import OcrPreprocessSettings, build_ocr_preprocess_command
+from lingomux.ocr.preprocess import (
+    OcrPreprocessSettings,
+    build_ocr_preprocess_command,
+    preprocess_ocr_image,
+)
 from lingomux.ocr.selection import bitmap_subtitle_streams, select_bitmap_subtitle_stream
 from lingomux.ocr.tesseract import (
     TesseractInstallation,
@@ -25,6 +29,7 @@ __all__ = [
     "build_ocr_preprocess_command",
     "inspect_tesseract",
     "parse_tesseract_tsv",
+    "preprocess_ocr_image",
     "recognize_subtitle_image",
     "select_bitmap_subtitle_stream",
     "tesseract_language_code",
