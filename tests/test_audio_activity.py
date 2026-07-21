@@ -7,6 +7,7 @@ import pytest
 from lingomux.alignment.activity import (
     activity_profile,
     align_activity_profiles,
+    apply_activity_alignment,
     measure_wave_activity,
     require_activity_alignment,
     subtitle_activity,
@@ -162,3 +163,42 @@ def test_activity_alignment_rejects_repeated_pattern() -> None:
 
     with pytest.raises(InvalidInputError, match="activity margin"):
         require_activity_alignment(report, minimum_score=0, minimum_margin=0.01)
+
+
+def test_apply_activity_alignment_shifts_cues() -> None:
+    document = TimedDocument(
+        language="en",
+        cues=[SubtitleCue(id="1", start_us=1_000_000, end_us=2_000_000, text="Hello")],
+    )
+    profile = activity_profile((True,), window_us=100_000, source="audio")
+    alignment = align_activity_profiles(
+        profile,
+        profile,
+        search_us=0,
+        ambiguity_radius_us=100_000,
+    ).model_copy(update={"offset_us": 500_000})
+
+    result = apply_activity_alignment(document, alignment)
+
+    assert result.document.cues[0].start_us == 1_500_000
+    assert result.document.cues[0].end_us == 2_500_000
+
+
+def test_apply_activity_alignment_clips_negative_start() -> None:
+    document = TimedDocument(
+        language="en",
+        cues=[SubtitleCue(id="1", start_us=100_000, end_us=1_000_000, text="Hello")],
+    )
+    profile = activity_profile((True,), window_us=100_000, source="audio")
+    alignment = align_activity_profiles(
+        profile,
+        profile,
+        search_us=0,
+        ambiguity_radius_us=100_000,
+    ).model_copy(update={"offset_us": -500_000})
+
+    result = apply_activity_alignment(document, alignment)
+
+    assert result.document.cues[0].start_us == 0
+    assert result.document.cues[0].end_us == 500_000
+    assert result.clipped_cue_count == 1

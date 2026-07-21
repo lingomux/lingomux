@@ -8,7 +8,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from lingomux.errors import InvalidInputError
-from lingomux.subtitles import TimedDocument
+from lingomux.subtitles import SubtitleCue, TimedDocument
 
 
 class ActivityProfile(BaseModel):
@@ -54,6 +54,15 @@ class ActivityAlignment(BaseModel):
     evaluated_offsets: int = Field(gt=0)
     window_us: int = Field(gt=0)
     ambiguity_radius_us: int = Field(ge=0)
+
+
+class ActivitySyncResult(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    document: TimedDocument
+    alignment: ActivityAlignment
+    dropped_cue_count: int = Field(ge=0)
+    clipped_cue_count: int = Field(ge=0)
 
 
 def measure_wave_activity(
@@ -188,6 +197,36 @@ def require_activity_alignment(
             f"at least {minimum_margin:.3f} is required"
         )
     return report
+
+
+def apply_activity_alignment(
+    document: TimedDocument,
+    alignment: ActivityAlignment,
+) -> ActivitySyncResult:
+    cues: list[SubtitleCue] = []
+    dropped = 0
+    clipped = 0
+    for cue in document.cues:
+        start = cue.start_us + alignment.offset_us
+        end = cue.end_us + alignment.offset_us
+        if end <= 0:
+            dropped += 1
+            continue
+        if start < 0:
+            start = 0
+            clipped += 1
+        if end <= start:
+            dropped += 1
+            continue
+        cues.append(cue.model_copy(update={"start_us": start, "end_us": end}))
+    if not cues:
+        raise InvalidInputError("Audio alignment removed every subtitle cue")
+    return ActivitySyncResult(
+        document=TimedDocument(language=document.language, cues=cues),
+        alignment=alignment,
+        dropped_cue_count=dropped,
+        clipped_cue_count=clipped,
+    )
 
 
 def _activity_f1(audio: tuple[bool, ...], subtitle: tuple[bool, ...], shift: int) -> float:
