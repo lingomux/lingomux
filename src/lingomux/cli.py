@@ -41,7 +41,12 @@ from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
 from lingomux.review import create_review_server, review_server_url
 from lingomux.speech_pipeline import run_speech_subtitle_pipeline
-from lingomux.studio import build_command_catalog, create_studio_server, studio_server_url
+from lingomux.studio import (
+    build_command_catalog,
+    build_mobile_studio_plan,
+    create_studio_server,
+    studio_server_url,
+)
 from lingomux.subtitles import (
     AssStyle,
     Severity,
@@ -545,7 +550,7 @@ def open_studio(
     selected_workspace = workspace or Path.cwd()
     try:
         group = cast(TyperGroup, get_command(app))
-        catalog = build_command_catalog(group, excluded=frozenset({"ui"}))
+        catalog = build_command_catalog(group, excluded=frozenset({"mobile", "ui"}))
         server = create_studio_server(selected_workspace, catalog, port=port)
     except (LingoMuxError, OSError, ValueError) as error:
         typer.echo(f"error: {error}", err=True)
@@ -556,6 +561,70 @@ def open_studio(
     typer.echo("stop        press Ctrl+C")
     if open_browser:
         webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        typer.echo("stopped")
+    finally:
+        server.server_close()
+
+
+@app.command("mobile")
+def open_mobile_studio(
+    ssh_destination: Annotated[
+        str,
+        typer.Option("--ssh", help="SSH destination for the computer, such as user@computer."),
+    ],
+    workspace: Annotated[
+        Path | None,
+        typer.Option(
+            "--workspace",
+            "-w",
+            exists=True,
+            file_okay=False,
+            dir_okay=True,
+            readable=True,
+            resolve_path=True,
+            help="Directory containing media and subtitle files.",
+        ),
+    ] = None,
+    port: Annotated[
+        int,
+        typer.Option(min=0, max=65_535, help="Computer loopback port. Zero selects a free port."),
+    ] = 0,
+    phone_port: Annotated[
+        int | None,
+        typer.Option(min=1, max=65_535, help="Phone loopback port. Defaults to the computer port."),
+    ] = None,
+) -> None:
+    """Control the local Studio from a phone through an SSH tunnel."""
+    selected_workspace = workspace or Path.cwd()
+    try:
+        group = cast(TyperGroup, get_command(app))
+        catalog = build_command_catalog(group, excluded=frozenset({"mobile", "ui"}))
+        server = create_studio_server(
+            selected_workspace,
+            catalog,
+            port=port,
+            allowed_loopback_ports=(
+                frozenset({phone_port}) if phone_port is not None else frozenset()
+            ),
+        )
+        _host, desktop_port = cast(tuple[str, int], server.server_address)
+        plan = build_mobile_studio_plan(
+            desktop_port=desktop_port,
+            launch_token=server.studio_state.sessions.launch_token,
+            ssh_destination=ssh_destination,
+            phone_port=phone_port,
+        )
+    except (LingoMuxError, OSError, ValueError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    typer.echo(f"phone       {plan.phone_url}")
+    typer.echo(f"tunnel      {plan.tunnel_command}")
+    typer.echo(f"workspace   {selected_workspace.resolve()}")
+    typer.echo("security    keep the tunnel and phone URL private")
+    typer.echo("stop        press Ctrl+C")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

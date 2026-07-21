@@ -6,10 +6,12 @@ import time
 from pathlib import Path
 from typing import cast
 
+import pytest
 from typer.core import TyperGroup
 from typer.main import get_command
 
 from lingomux.cli import app
+from lingomux.errors import InvalidInputError
 from lingomux.studio import build_command_catalog, create_studio_server
 
 
@@ -176,6 +178,50 @@ def test_studio_server_rejects_bad_origin_and_host(tmp_path: Path) -> None:
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_studio_server_accepts_one_forwarded_loopback_port(tmp_path: Path) -> None:
+    catalog = build_command_catalog(cast(TyperGroup, get_command(app)))
+    forwarded_port = 9_080
+    server = create_studio_server(
+        tmp_path,
+        catalog,
+        launch_token="test-launch-token",
+        capabilities=(),
+        allowed_loopback_ports=frozenset({forwarded_port}),
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = cast(tuple[str, int], server.server_address)
+    connection = http.client.HTTPConnection(host, port, timeout=5)
+    forwarded_origin = f"http://127.0.0.1:{forwarded_port}"
+    try:
+        connection.request(
+            "POST",
+            "/api/v1/session?token=test-launch-token",
+            headers={"Host": f"127.0.0.1:{forwarded_port}", "Origin": forwarded_origin},
+        )
+        response = connection.getresponse()
+        response.read()
+
+        assert response.status == 200
+    finally:
+        connection.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_studio_server_rejects_invalid_forwarded_port(tmp_path: Path) -> None:
+    catalog = build_command_catalog(cast(TyperGroup, get_command(app)))
+
+    with pytest.raises(InvalidInputError, match="between 1 and 65535"):
+        create_studio_server(
+            tmp_path,
+            catalog,
+            capabilities=(),
+            allowed_loopback_ports=frozenset({0}),
+        )
 
 
 def test_studio_server_cancels_running_job(tmp_path: Path) -> None:

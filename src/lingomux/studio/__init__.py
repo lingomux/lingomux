@@ -6,6 +6,7 @@ from lingomux.studio.capabilities import (
 )
 from lingomux.studio.catalog import build_command_catalog
 from lingomux.studio.jobs import StudioJobManager
+from lingomux.studio.mobile import MobileStudioPlan, build_mobile_studio_plan
 from lingomux.studio.models import (
     CommandDefinition,
     CommandField,
@@ -46,6 +47,7 @@ __all__ = [
     "CommandRisk",
     "CommandValueKind",
     "JobStatus",
+    "MobileStudioPlan",
     "ShellKind",
     "StudioJobRequest",
     "StudioJobManager",
@@ -59,6 +61,7 @@ __all__ = [
     "StudioCapability",
     "build_command_catalog",
     "build_command_arguments",
+    "build_mobile_studio_plan",
     "render_shell_command",
     "preview_command",
     "StudioWorkspace",

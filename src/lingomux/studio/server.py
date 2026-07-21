@@ -52,6 +52,7 @@ class StudioServerState:
     refresh_capabilities: bool
     sessions: StudioSessionStore
     jobs: StudioJobManager
+    allowed_loopback_ports: frozenset[int]
 
 
 class StudioHttpServer(ThreadingHTTPServer):
@@ -73,11 +74,15 @@ def create_studio_server(
     capabilities: tuple[StudioCapability, ...] | None = None,
     command_prefix: tuple[str, ...] | None = None,
     request_timeout: float = 15.0,
+    allowed_loopback_ports: frozenset[int] | None = None,
 ) -> StudioHttpServer:
     if host != "127.0.0.1":
         raise InvalidInputError("Studio server must bind to 127.0.0.1")
     if not 0.05 <= request_timeout <= 300:
         raise InvalidInputError("Studio request timeout must be between 0.05 and 300 seconds")
+    extra_ports = allowed_loopback_ports or frozenset()
+    if any(port_number < 1 or port_number > 65_535 for port_number in extra_ports):
+        raise InvalidInputError("Studio loopback ports must be between 1 and 65535")
     selected_workspace = StudioWorkspace(workspace)
     sessions = StudioSessionStore(launch_token)
     jobs = StudioJobManager(catalog, selected_workspace, command_prefix=command_prefix)
@@ -94,6 +99,9 @@ def create_studio_server(
         refresh_capabilities=capabilities is None,
         sessions=sessions,
         jobs=jobs,
+        allowed_loopback_ports=frozenset(
+            {cast(tuple[str, int], server.server_address)[1], *extra_ports}
+        ),
     )
     server.request_timeout = request_timeout
     return server
@@ -434,8 +442,12 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def _valid_host(self) -> bool:
         supplied = self.headers.get("Host", "")
-        host, port = cast(tuple[str, int], self.studio_server.server_address)
-        allowed = {f"{host}:{port}", f"localhost:{port}"}
+        host, _port = cast(tuple[str, int], self.studio_server.server_address)
+        allowed = {
+            value
+            for port in self.studio_server.studio_state.allowed_loopback_ports
+            for value in (f"{host}:{port}", f"localhost:{port}")
+        }
         if supplied not in allowed:
             self._send_error(HTTPStatus.MISDIRECTED_REQUEST, "invalid-host", "Host is not allowed")
             return False
@@ -443,8 +455,12 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def _valid_origin(self) -> bool:
         supplied = self.headers.get("Origin", "")
-        host, port = cast(tuple[str, int], self.studio_server.server_address)
-        allowed = {f"http://{host}:{port}", f"http://localhost:{port}"}
+        host, _port = cast(tuple[str, int], self.studio_server.server_address)
+        allowed = {
+            value
+            for port in self.studio_server.studio_state.allowed_loopback_ports
+            for value in (f"http://{host}:{port}", f"http://localhost:{port}")
+        }
         if supplied not in allowed:
             self._send_error(HTTPStatus.FORBIDDEN, "invalid-origin", "Origin is not allowed")
             return False
