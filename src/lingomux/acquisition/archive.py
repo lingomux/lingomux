@@ -198,6 +198,29 @@ def inspect_subtitle_archive(
     )
 
 
+def select_subtitle_archive_entry(
+    inspection: ArchiveInspection,
+    *,
+    member_path: str | None = None,
+) -> ArchiveEntry:
+    if member_path is None:
+        if len(inspection.entries) == 1:
+            return inspection.entries[0]
+        raise InvalidInputError(
+            "Subtitle archive contains multiple files; pass --archive-member with one path"
+        )
+
+    requested = member_path.strip().replace("\\", "/")
+    if not requested:
+        raise InvalidInputError("Subtitle archive member path cannot be blank")
+    matching = [
+        entry for entry in inspection.entries if entry.path.casefold() == requested.casefold()
+    ]
+    if not matching:
+        raise InvalidInputError(f"Subtitle archive member was not found: {requested}")
+    return matching[0]
+
+
 def extract_inspected_subtitle_archive(
     inspection: ArchiveInspection,
     *,

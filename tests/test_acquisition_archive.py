@@ -17,6 +17,7 @@ from lingomux.acquisition.archive import (
     ArchivePolicy,
     extract_inspected_subtitle_archive,
     inspect_subtitle_archive,
+    select_subtitle_archive_entry,
 )
 from lingomux.errors import InvalidInputError
 from lingomux.paths import FileIdentity, promote_outputs
@@ -43,6 +44,42 @@ def test_archive_inspection_accepts_supported_subtitles(tmp_path: Path) -> None:
     assert [entry.suffix for entry in report.entries] == [".srt", ".vtt"]
     assert report.total_uncompressed_bytes > 0
     assert isinstance(report.entries, tuple)
+
+
+def test_archive_member_selection_accepts_a_single_entry(tmp_path: Path) -> None:
+    path = write_zip(tmp_path / "subtitles.zip", {"episode.fa.srt": "Subtitle"})
+    inspection = inspect_subtitle_archive(path)
+
+    selected = select_subtitle_archive_entry(inspection)
+
+    assert selected.path == "episode.fa.srt"
+
+
+def test_archive_member_selection_requires_a_choice_for_multiple_entries(tmp_path: Path) -> None:
+    path = write_zip(
+        tmp_path / "subtitles.zip",
+        {"episode.en.srt": "English", "release/episode.fa.srt": "Persian"},
+    )
+    inspection = inspect_subtitle_archive(path)
+
+    with pytest.raises(InvalidInputError, match="pass --archive-member"):
+        select_subtitle_archive_entry(inspection)
+
+    selected = select_subtitle_archive_entry(
+        inspection,
+        member_path=r"RELEASE\EPISODE.FA.SRT",
+    )
+    assert selected.path == "release/episode.fa.srt"
+
+
+def test_archive_member_selection_rejects_unknown_and_blank_paths(tmp_path: Path) -> None:
+    path = write_zip(tmp_path / "subtitles.zip", {"episode.fa.srt": "Subtitle"})
+    inspection = inspect_subtitle_archive(path)
+
+    with pytest.raises(InvalidInputError, match="cannot be blank"):
+        select_subtitle_archive_entry(inspection, member_path="  ")
+    with pytest.raises(InvalidInputError, match="was not found"):
+        select_subtitle_archive_entry(inspection, member_path="episode.en.srt")
 
 
 @pytest.mark.parametrize(

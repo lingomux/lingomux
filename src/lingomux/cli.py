@@ -391,6 +391,10 @@ def acquire_subtitle(
         str | None,
         typer.Option(help="Provider candidate ID. Required when the best score is tied."),
     ] = None,
+    archive_member: Annotated[
+        str | None,
+        typer.Option(help="Subtitle path to publish when a download ZIP has multiple files."),
+    ] = None,
     max_candidates: Annotated[int, typer.Option(min=1, max=1_000)] = 50,
     max_bytes: Annotated[int, typer.Option(min=1, max=100_000_000)] = 20_000_000,
     timeout: Annotated[float, typer.Option(min=1, max=300)] = 30.0,
@@ -444,6 +448,7 @@ def acquire_subtitle(
             episode=episode,
             subtype=subtype,
             candidate_id=candidate_id,
+            archive_member=archive_member,
             limits=limits,
             sync_audio=sync_audio,
             audio_stream_index=audio_track,
@@ -464,6 +469,8 @@ def acquire_subtitle(
     typer.echo(f"candidate   {report.candidate_id}")
     typer.echo(f"bytes       {report.downloaded_bytes}")
     typer.echo(f"hash match  {'yes' if report.media_hash_match else 'no'}")
+    if report.archive_member is not None:
+        typer.echo(f"archive     {report.archive_member}")
     if report.sync_report is not None:
         typer.echo(f"sync offset {report.sync_report.alignment.offset_us / 1_000:.0f} ms")
         typer.echo(f"sync score  {report.sync_report.alignment.score:.3f}")

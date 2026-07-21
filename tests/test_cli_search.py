@@ -308,6 +308,7 @@ def test_acquire_uses_default_output_and_short_options(
         assert kwargs["language"] == "fa"
         assert kwargs["output"] is None
         assert kwargs["sync_audio"] is False
+        assert kwargs["archive_member"] is None
         return report
 
     monkeypatch.setattr("lingomux.cli.acquire_media_subtitle", fake_acquire)

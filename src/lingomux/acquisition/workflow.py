@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from lingomux.acquisition.download import write_subtitle_download
+from lingomux.acquisition.download import prepare_subtitle_download, write_subtitle_download
 from lingomux.acquisition.provider import (
     AcquisitionRequestLimits,
     SubtitleAcquisitionProvider,
@@ -25,6 +25,7 @@ class SubtitleAcquisitionReport(BaseModel):
     provider_name: str
     candidate_id: str
     source_file_name: str
+    archive_member: str | None = None
     downloaded_bytes: int = Field(gt=0)
     candidate_count: int = Field(ge=0)
     media_hash_match: bool
@@ -44,6 +45,7 @@ def acquire_media_subtitle(
     episode: int | None = None,
     subtype: SubtitleSubtype = SubtitleSubtype.FULL_DIALOGUE,
     candidate_id: str | None = None,
+    archive_member: str | None = None,
     limits: AcquisitionRequestLimits | None = None,
     sync_audio: bool = False,
     audio_stream_index: int | None = None,
@@ -66,18 +68,24 @@ def acquire_media_subtitle(
     )
     candidate = select_download_candidate(search.ranking, candidate_id=candidate_id)
     downloaded = provider.download(candidate, limits=request_limits)
-    source_suffix = Path(downloaded.file_name).suffix.casefold()
-    target = output or media.with_name(f"{media.stem}.{search.request.language}{source_suffix}")
     sync_report: AudioSyncReport | None = None
 
-    if sync_audio:
-        if source_suffix != ".srt":
-            raise InvalidInputError("Audio synchronization requires a downloaded SRT file")
-        if target.suffix.casefold() != ".srt":
-            raise InvalidInputError("Audio-synchronized output must use the .srt extension")
-        with tempfile.TemporaryDirectory(prefix="lingomux-acquire-") as temporary_directory:
-            staged_download = Path(temporary_directory) / downloaded.file_name
-            written_download = write_subtitle_download(downloaded, staged_download)
+    with tempfile.TemporaryDirectory(prefix="lingomux-acquire-") as temporary_directory:
+        prepared = prepare_subtitle_download(
+            downloaded,
+            Path(temporary_directory),
+            archive_member=archive_member,
+        )
+        selected_download = prepared.result
+        source_suffix = Path(selected_download.file_name).suffix.casefold()
+        target = output or media.with_name(f"{media.stem}.{search.request.language}{source_suffix}")
+        if sync_audio:
+            if source_suffix != ".srt":
+                raise InvalidInputError("Audio synchronization requires a downloaded SRT file")
+            if target.suffix.casefold() != ".srt":
+                raise InvalidInputError("Audio-synchronized output must use the .srt extension")
+            staged_download = Path(temporary_directory) / selected_download.file_name
+            written_download = write_subtitle_download(selected_download, staged_download)
             sync_report = synchronize_subtitle_to_audio(
                 media,
                 written_download,
@@ -89,9 +97,9 @@ def acquire_media_subtitle(
                 minimum_margin=minimum_sync_margin,
                 overwrite=overwrite,
             )
-        written = Path(sync_report.output)
-    else:
-        written = write_subtitle_download(downloaded, target, overwrite=overwrite)
+            written = Path(sync_report.output)
+        else:
+            written = write_subtitle_download(selected_download, target, overwrite=overwrite)
 
     return SubtitleAcquisitionReport(
         output=str(written),
@@ -99,6 +107,7 @@ def acquire_media_subtitle(
         provider_name=search.result.provider.display_name,
         candidate_id=candidate.candidate_id,
         source_file_name=downloaded.file_name,
+        archive_member=prepared.archive_member,
         downloaded_bytes=downloaded.size_bytes,
         candidate_count=len(search.ranking.ranked),
         media_hash_match=candidate.media_hash_match,

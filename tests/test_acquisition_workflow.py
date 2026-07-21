@@ -1,3 +1,4 @@
+import zipfile
 from pathlib import Path
 
 from pytest import MonkeyPatch
@@ -57,6 +58,26 @@ class FixtureProvider:
         )
 
 
+class ArchiveFixtureProvider(FixtureProvider):
+    def __init__(self, archive: Path) -> None:
+        self.archive = archive
+
+    def download(
+        self,
+        candidate: SubtitleCandidate,
+        **kwargs: object,
+    ) -> SubtitleDownloadResult:
+        return SubtitleDownloadResult(
+            provider_id="fixture",
+            candidate_id=candidate.candidate_id,
+            file_name="Example.zip",
+            media_type="application/zip",
+            content=self.archive.read_bytes(),
+            attribution=self.identity.attribution,
+            terms_url=self.identity.terms_url,
+        )
+
+
 def test_acquire_media_subtitle_downloads_ranked_match(tmp_path: Path) -> None:
     media = tmp_path / "Example.Film.2026.mkv"
     media.write_bytes(b"fixture")
@@ -69,6 +90,28 @@ def test_acquire_media_subtitle_downloads_ranked_match(tmp_path: Path) -> None:
     assert report.candidate_id == "file:501"
     assert report.media_hash_match is True
     assert report.synchronized is False
+
+
+def test_acquire_media_subtitle_publishes_selected_archive_member(tmp_path: Path) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(b"fixture")
+    archive = tmp_path / "provider.zip"
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as package:
+        package.writestr("Example.en.srt", "1\n00:00:00,000 --> 00:00:01,000\nHi\n")
+        package.writestr("Example.fa.srt", "1\n00:00:00,000 --> 00:00:01,000\nSalam\n")
+
+    report = acquire_media_subtitle(
+        ArchiveFixtureProvider(archive),
+        media,
+        language="fa",
+        archive_member="Example.fa.srt",
+    )
+
+    output = tmp_path / "Example.Film.2026.fa.srt"
+    assert output.read_bytes().endswith(b"Salam\n")
+    assert report.output == str(output.resolve())
+    assert report.source_file_name == "Example.zip"
+    assert report.archive_member == "Example.fa.srt"
 
 
 def test_acquire_media_subtitle_can_sync_before_publish(

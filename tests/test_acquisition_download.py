@@ -1,8 +1,9 @@
+import zipfile
 from pathlib import Path
 
 import pytest
 
-from lingomux.acquisition.download import write_subtitle_download
+from lingomux.acquisition.download import prepare_subtitle_download, write_subtitle_download
 from lingomux.acquisition.provider import ProviderAttribution, SubtitleDownloadResult
 from lingomux.errors import InvalidInputError
 
@@ -66,3 +67,37 @@ def test_write_subtitle_download_rejects_invalid_zip(tmp_path: Path) -> None:
         write_subtitle_download(result, output)
 
     assert not output.exists()
+
+
+def test_prepare_subtitle_download_selects_and_validates_archive_member(tmp_path: Path) -> None:
+    archive = tmp_path / "source.zip"
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as package:
+        package.writestr("release/Example.en.srt", "1\n00:00:00,000 --> 00:00:01,000\nHi\n")
+        package.writestr("release/Example.fa.srt", "1\n00:00:00,000 --> 00:00:01,000\nSalam\n")
+    result = download_result().model_copy(
+        update={
+            "file_name": "Example.zip",
+            "media_type": "application/zip",
+            "content": archive.read_bytes(),
+        }
+    )
+
+    prepared = prepare_subtitle_download(
+        result,
+        tmp_path / "work",
+        archive_member="release/Example.fa.srt",
+    )
+
+    assert prepared.archive_member == "release/Example.fa.srt"
+    assert prepared.result.file_name == "Example.fa.srt"
+    assert prepared.result.media_type == "application/x-subrip"
+    assert prepared.result.content.endswith(b"Salam\n")
+
+
+def test_prepare_subtitle_download_rejects_member_for_plain_file(tmp_path: Path) -> None:
+    with pytest.raises(InvalidInputError, match="requires a ZIP"):
+        prepare_subtitle_download(
+            download_result(),
+            tmp_path,
+            archive_member="Example.fa.srt",
+        )
