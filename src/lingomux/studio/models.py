@@ -65,3 +65,12 @@ class CommandRequest(BaseModel):
     command: str = Field(pattern=r"^[a-z][a-z0-9-]*$")
     values: dict[str, JsonValue] = Field(default_factory=dict)
     shell: ShellKind = ShellKind.POWERSHELL
+
+
+class CommandPreview(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    command: str = Field(pattern=r"^[a-z][a-z0-9-]*$")
+    arguments: tuple[str, ...]
+    shell: ShellKind
+    rendered: str = Field(min_length=1, max_length=100_000)

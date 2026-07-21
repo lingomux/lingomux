@@ -5,6 +5,7 @@ from lingomux.studio import (
     CommandDefinition,
     CommandField,
     CommandFieldKind,
+    CommandPreview,
     CommandRequest,
     CommandValueKind,
 )
@@ -52,3 +53,14 @@ def test_command_request_rejects_unknown_fields() -> None:
 def test_command_names_reject_shell_syntax() -> None:
     with pytest.raises(ValidationError, match="string_pattern_mismatch"):
         CommandRequest(command="inspect; whoami")
+
+
+def test_command_preview_keeps_argv_separate() -> None:
+    preview = CommandPreview(
+        command="inspect",
+        arguments=("inspect", "film name.mkv"),
+        shell="powershell",
+        rendered="lingomux inspect 'film name.mkv'",
+    )
+
+    assert preview.arguments == ("inspect", "film name.mkv")
