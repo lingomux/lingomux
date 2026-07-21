@@ -8,6 +8,11 @@ from lingomux.acquisition.archive import (
     extract_inspected_subtitle_archive,
     inspect_subtitle_archive,
 )
+from lingomux.acquisition.opensubtitles import (
+    OPENSUBTITLES_API_KEY_ENV,
+    OpenSubtitlesProvider,
+    opensubtitles_from_environment,
+)
 from lingomux.acquisition.ranking import (
     CandidateScoreReason,
     RankedSubtitleCandidate,
@@ -48,4 +53,16 @@ def test_acquisition_exports_candidate_ranking_api() -> None:
         "SubtitleCandidateRanking",
         "rank_subtitle_candidates",
         "unique_best_candidate",
+    } <= set(acquisition.__all__)
+
+
+def test_acquisition_exports_opensubtitles_api() -> None:
+    assert acquisition.OPENSUBTITLES_API_KEY_ENV is OPENSUBTITLES_API_KEY_ENV
+    assert acquisition.OpenSubtitlesProvider is OpenSubtitlesProvider
+    assert acquisition.opensubtitles_from_environment is opensubtitles_from_environment
+    assert {
+        "OPENSUBTITLES_API_KEY_ENV",
+        "OpenSubtitlesProvider",
+        "ProviderNetworkPolicy",
+        "opensubtitles_from_environment",
     } <= set(acquisition.__all__)

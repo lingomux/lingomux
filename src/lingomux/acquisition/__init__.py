@@ -13,6 +13,12 @@ from lingomux.acquisition.models import (
     MediaIdentity,
     MediaIdentityEvidence,
 )
+from lingomux.acquisition.network import ProviderNetworkPolicy
+from lingomux.acquisition.opensubtitles import (
+    OPENSUBTITLES_API_KEY_ENV,
+    OpenSubtitlesProvider,
+    opensubtitles_from_environment,
+)
 from lingomux.acquisition.provider import (
     AcquisitionProviderCapabilities,
     AcquisitionProviderIdentity,
@@ -44,10 +50,13 @@ __all__ = [
     "MediaHash",
     "MediaIdentity",
     "MediaIdentityEvidence",
+    "OPENSUBTITLES_API_KEY_ENV",
+    "OpenSubtitlesProvider",
     "AcquisitionProviderCapabilities",
     "AcquisitionProviderIdentity",
     "AcquisitionRequestLimits",
     "ProviderId",
+    "ProviderNetworkPolicy",
     "ProviderAttribution",
     "RankedSubtitleCandidate",
     "SubtitleAcquisitionProvider",
@@ -58,6 +67,7 @@ __all__ = [
     "SubtitleSearchResult",
     "extract_inspected_subtitle_archive",
     "inspect_subtitle_archive",
+    "opensubtitles_from_environment",
     "rank_subtitle_candidates",
     "unique_best_candidate",
 ]
