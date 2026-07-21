@@ -45,6 +45,19 @@ def test_workspace_lists_nested_parent(tmp_path: Path) -> None:
     assert listing.parent == "Series"
 
 
+def test_workspace_lists_unicode_names_and_normalizes_suffixes(tmp_path: Path) -> None:
+    (tmp_path / "قسمت ۰۱.mkv").write_bytes(b"video")
+    (tmp_path / "قسمت ۰۱.FA.SRT").write_text("subtitle", encoding="utf-8")
+    workspace = StudioWorkspace(tmp_path)
+
+    listing = workspace.listing()
+    entries = {item.name: item for item in listing.entries}
+
+    assert set(entries) == {"قسمت ۰۱.mkv", "قسمت ۰۱.FA.SRT"}
+    assert entries["قسمت ۰۱.FA.SRT"].suffix == ".srt"
+    assert workspace.resolve(entries["قسمت ۰۱.mkv"].path).read_bytes() == b"video"
+
+
 def test_workspace_rejects_parent_escape(tmp_path: Path) -> None:
     workspace = StudioWorkspace(tmp_path)
 
