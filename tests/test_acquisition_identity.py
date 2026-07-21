@@ -1,0 +1,35 @@
+from pathlib import Path
+
+from lingomux.acquisition.identity import media_identity_from_path
+
+
+def test_media_identity_reads_common_episode_filename() -> None:
+    identity = media_identity_from_path(Path("Example.Show.S02E03.1080p.WEB.mkv"))
+
+    assert identity.title == "Example Show"
+    assert identity.season == 2
+    assert identity.episode == 3
+    assert identity.year is None
+
+
+def test_media_identity_reads_film_year() -> None:
+    identity = media_identity_from_path(Path("Example.Film.2026.2160p.mkv"))
+
+    assert identity.title == "Example Film"
+    assert identity.year == 2026
+
+
+def test_media_identity_prefers_command_options() -> None:
+    identity = media_identity_from_path(
+        Path("Wrong.Name.2025.mkv"),
+        title="Correct Name",
+        year=2026,
+        season=0,
+        episode=1,
+    )
+
+    assert identity.title == "Correct Name"
+    assert identity.year == 2026
+    assert identity.season == 0
+    assert identity.episode == 1
+    assert all(item.source == "command option" for item in identity.evidence)
