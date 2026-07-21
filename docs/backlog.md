@@ -157,6 +157,23 @@ request limits, attribution rules, and tests that do not contact the live servic
 | TRANS-012 | P2 | Blocked | Add scene and speaker-aware batching | `ASR-001` | Shot or speaker evidence can split batches; absent evidence falls back to the current gap rule |
 | TRANS-013 | P2 | Blocked | Report SubER, chrF, and COMET experiments | `TRANS-008` | Metrics are opt-in, versioned, reproducible, and cannot approve a release without human review |
 
+## Local Studio
+
+| ID | Priority | Status | Contribution | Dependencies | Acceptance test |
+| --- | --- | --- | --- | --- | --- |
+| STUDIO-001 | P0 | Complete | Generate forms from CLI command definitions | None | Every visible CLI command exposes typed required, basic, and advanced fields without a second option registry |
+| STUDIO-002 | P0 | Complete | Protect the loopback session and workspace | None | One-time launch, cookie, CSRF, Host, Origin, CSP, and resolved-root tests pass |
+| STUDIO-003 | P0 | Complete | Run and cancel local jobs | `STUDIO-001` | Argument arrays run without a shell and cancellation stops descendant processes on Windows and POSIX |
+| STUDIO-004 | P0 | Complete | Confirm active command risks | `STUDIO-001` | Network, model download, overwrite, browser, and in-place actions require server-checked acknowledgement |
+| STUDIO-005 | P1 | Complete | Track and download changed outputs | `STUDIO-003` | Created and modified outputs appear on job cards, while deleted or replaced files are rejected |
+| STUDIO-006 | P1 | In progress | Turn media inspection into track selectors | `CORE-004` | Inspect results populate audio, video, and subtitle fields without copying indexes |
+| STUDIO-007 | P1 | Design | Add provider candidate approval | `ACQ-003`, `ACQ-007` | Evidence, score reasons, terms, and release identity are shown before download |
+| STUDIO-008 | P1 | Ready | Preview subtitle appearance | None | Font, color, outline, margins, alignment, and RTL text render against a safe sample frame |
+| STUDIO-009 | P2 | Ready | Preserve non-secret form drafts | `STUDIO-001` | Switching commands and reloading restores local values without storing credentials or launch tokens |
+| STUDIO-010 | P1 | Ready | Add browser smoke tests | `STUDIO-001` | Desktop, mobile, keyboard, RTL, consent, cancellation, and artifact flows run in CI |
+| STUDIO-011 | P2 | Ready | Add job filtering and rerun actions | `STUDIO-003` | Users can filter by state and copy a completed job back into an editable form |
+| STUDIO-012 | P1 | Design | Integrate subtitle review into Studio | `REVIEW-001` | Generated SRT artifacts open in the existing session with explicit save behavior |
+
 ## Review application
 
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
