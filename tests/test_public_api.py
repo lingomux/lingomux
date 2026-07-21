@@ -1,6 +1,14 @@
 from importlib.resources import files
 
 import lingomux
+from lingomux.automatic import (
+    AutomaticBurnResult,
+    AutomaticBurnTimings,
+    AutomaticSubtitleSelection,
+    burn_automatically,
+    find_local_subtitle,
+    select_embedded_subtitle,
+)
 from lingomux.errors import LingoMuxError
 from lingomux.manifest import read_manifest_schema
 from lingomux.manifest_validation import (
@@ -22,6 +30,12 @@ def test_package_ships_typing_marker() -> None:
 
 
 def test_top_level_exports_supported_workflows() -> None:
+    assert lingomux.AutomaticBurnResult is AutomaticBurnResult
+    assert lingomux.AutomaticBurnTimings is AutomaticBurnTimings
+    assert lingomux.AutomaticSubtitleSelection is AutomaticSubtitleSelection
+    assert lingomux.burn_automatically is burn_automatically
+    assert lingomux.find_local_subtitle is find_local_subtitle
+    assert lingomux.select_embedded_subtitle is select_embedded_subtitle
     assert lingomux.LingoMuxError is LingoMuxError
     assert lingomux.ManifestVerificationIssue is ManifestVerificationIssue
     assert lingomux.ManifestVerificationReport is ManifestVerificationReport
@@ -36,6 +50,9 @@ def test_top_level_exports_supported_workflows() -> None:
     assert lingomux.read_manifest_schema is read_manifest_schema
     assert set(lingomux.__all__) == {
         "LingoMuxError",
+        "AutomaticBurnResult",
+        "AutomaticBurnTimings",
+        "AutomaticSubtitleSelection",
         "ManifestVerificationIssue",
         "ManifestVerificationReport",
         "PipelineStage",
@@ -43,10 +60,13 @@ def test_top_level_exports_supported_workflows() -> None:
         "ProgressEvent",
         "ProgressState",
         "__version__",
+        "burn_automatically",
+        "find_local_subtitle",
         "plan_pipeline",
         "read_manifest_schema",
         "run_embedded_subtitle_pipeline",
         "run_speech_subtitle_pipeline",
+        "select_embedded_subtitle",
         "verify_manifest",
     }
 
