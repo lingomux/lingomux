@@ -254,3 +254,82 @@ def test_studio_server_cancels_running_job(tmp_path: Path) -> None:
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_studio_server_downloads_job_artifact(tmp_path: Path) -> None:
+    (tmp_path / "film.mkv").write_bytes(b"video")
+    code = (
+        "import pathlib,sys; "
+        "output=sys.argv[sys.argv.index('--output')+1]; "
+        "pathlib.Path(output).write_text('subtitle', encoding='utf-8')"
+    )
+    catalog = build_command_catalog(cast(TyperGroup, get_command(app)))
+    server = create_studio_server(
+        tmp_path,
+        catalog,
+        launch_token="test-launch-token",
+        capabilities=(),
+        command_prefix=(sys.executable, "-c", code),
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = cast(tuple[str, int], server.server_address)
+    origin = f"http://{host}:{port}"
+    connection = http.client.HTTPConnection(host, port, timeout=5)
+    try:
+        connection.request(
+            "POST",
+            "/api/v1/session?token=test-launch-token",
+            headers={"Origin": origin},
+        )
+        session_response = connection.getresponse()
+        session_payload = json.loads(session_response.read())
+        cookie = session_response.getheader("Set-Cookie")
+        assert cookie is not None
+        session_cookie = cookie.split(";", 1)[0]
+        headers = {
+            "Content-Type": "application/json",
+            "Cookie": session_cookie,
+            "Origin": origin,
+            "X-LingoMux-CSRF": session_payload["csrf_token"],
+        }
+        body = json.dumps(
+            {
+                "operation": {
+                    "command": "transcribe-fast",
+                    "values": {"media": "film.mkv", "output": "film.fa.srt"},
+                }
+            }
+        ).encode()
+        connection.request("POST", "/api/v1/jobs", body=body, headers=headers)
+        submitted = connection.getresponse()
+        job_payload = json.loads(submitted.read())
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and job_payload["status"] in {"queued", "running"}:
+            connection.request(
+                "GET",
+                f"/api/v1/jobs/{job_payload['job_id']}",
+                headers={"Cookie": session_cookie},
+            )
+            job_payload = json.loads(connection.getresponse().read())
+            time.sleep(0.01)
+
+        assert job_payload["status"] == "succeeded"
+        assert job_payload["artifacts"][0]["path"] == "film.fa.srt"
+        connection.request(
+            "GET",
+            f"/api/v1/jobs/{job_payload['job_id']}/artifacts/0",
+            headers={"Cookie": session_cookie},
+        )
+        download = connection.getresponse()
+        assert download.status == 200
+        assert download.getheader("Content-Type") == "application/x-subrip; charset=utf-8"
+        assert download.getheader("Content-Disposition") == (
+            "attachment; filename*=UTF-8''film.fa.srt"
+        )
+        assert download.read() == b"subtitle"
+    finally:
+        connection.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,6 +32,12 @@ STATIC_TYPES = {
     "app.css": "text/css; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8",
     "index.html": "text/html; charset=utf-8",
+}
+ARTIFACT_TYPES = {
+    ".ass": "text/x-ssa; charset=utf-8",
+    ".srt": "application/x-subrip; charset=utf-8",
+    ".ssa": "text/x-ssa; charset=utf-8",
+    ".vtt": "text/vtt; charset=utf-8",
 }
 MAXIMUM_API_BYTES = 1_000_000
 
@@ -136,7 +143,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 ],
             )
         elif route.startswith("/api/v1/jobs/"):
-            self._send_job(route.removeprefix("/api/v1/jobs/"))
+            self._send_job_resource(route.removeprefix("/api/v1/jobs/"))
         else:
             self._send_error(HTTPStatus.NOT_FOUND, "route-not-found", "Route was not found")
 
@@ -217,6 +224,60 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_error(HTTPStatus.NOT_FOUND, "job-not-found", str(error))
             return
         self._send_json(HTTPStatus.OK, snapshot.model_dump(mode="json"))
+
+    def _send_job_resource(self, resource: str) -> None:
+        parts = resource.split("/")
+        if len(parts) == 1:
+            self._send_job(parts[0])
+            return
+        if len(parts) == 3 and parts[1] == "artifacts":
+            try:
+                artifact_index = int(parts[2])
+            except ValueError:
+                artifact_index = -1
+            self._send_artifact(parts[0], artifact_index)
+            return
+        self._send_error(HTTPStatus.NOT_FOUND, "route-not-found", "Route was not found")
+
+    def _send_artifact(self, job_id: str, artifact_index: int) -> None:
+        try:
+            snapshot = self.studio_server.studio_state.jobs.get(job_id)
+            artifact = snapshot.artifacts[artifact_index] if artifact_index >= 0 else None
+        except (LingoMuxError, IndexError):
+            artifact = None
+        if artifact is None:
+            self._send_error(HTTPStatus.NOT_FOUND, "artifact-not-found", "Artifact was not found")
+            return
+        try:
+            path = self.studio_server.studio_state.workspace.resolve(artifact.path)
+            size = path.stat().st_size
+            source = path.open("rb")
+        except (LingoMuxError, OSError):
+            self._send_error(
+                HTTPStatus.NOT_FOUND,
+                "artifact-unavailable",
+                "Artifact is no longer available",
+            )
+            return
+        content_type = ARTIFACT_TYPES.get(
+            path.suffix.casefold(),
+            mimetypes.guess_type(artifact.name)[0] or "application/octet-stream",
+        )
+        self.send_response(HTTPStatus.OK)
+        self._security_headers()
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(size))
+        self.send_header(
+            "Content-Disposition",
+            f"attachment; filename*=UTF-8''{quote(artifact.name, safe='')}",
+        )
+        self.end_headers()
+        with source:
+            try:
+                while chunk := source.read(64 * 1024):
+                    self.wfile.write(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                return
 
     def _cancel_job(self, job_id: str) -> None:
         try:
