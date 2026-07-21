@@ -148,3 +148,20 @@ def test_studio_server_reports_missing_jobs_and_routes(tmp_path: Path) -> None:
         payload = json.loads(unknown.read())
         assert unknown.status == 404
         assert payload["error"]["code"] == "route-not-found"
+
+
+@pytest.mark.parametrize("method", ["DELETE", "HEAD", "OPTIONS", "PATCH", "PUT", "TRACE"])
+def test_studio_server_rejects_unsupported_methods(tmp_path: Path, method: str) -> None:
+    with running_studio(tmp_path) as (_, connection, _):
+        connection.request(method, "/api/v1/status")
+        response = connection.getresponse()
+        content = response.read()
+
+        assert response.status == 405
+        assert response.getheader("Allow") == "GET, POST"
+        assert response.getheader("Cache-Control") == "no-store"
+        assert response.getheader("Content-Security-Policy") is not None
+        if method == "HEAD":
+            assert content == b""
+        else:
+            assert json.loads(content)["error"]["code"] == "method-not-allowed"

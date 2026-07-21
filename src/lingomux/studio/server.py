@@ -170,6 +170,38 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             return
         self._send_error(HTTPStatus.NOT_FOUND, "route-not-found", "Route was not found")
 
+    def do_DELETE(self) -> None:
+        self._method_not_allowed()
+
+    def do_HEAD(self) -> None:
+        self._method_not_allowed()
+
+    def do_OPTIONS(self) -> None:
+        self._method_not_allowed()
+
+    def do_PATCH(self) -> None:
+        self._method_not_allowed()
+
+    def do_PUT(self) -> None:
+        self._method_not_allowed()
+
+    def do_TRACE(self) -> None:
+        self._method_not_allowed()
+
+    def _method_not_allowed(self) -> None:
+        if not self._valid_host():
+            return
+        self._send_json(
+            HTTPStatus.METHOD_NOT_ALLOWED,
+            {
+                "error": {
+                    "code": "method-not-allowed",
+                    "message": "HTTP method is not allowed",
+                }
+            },
+            headers={"Allow": "GET, POST"},
+        )
+
     def _bootstrap_session(self) -> None:
         query = parse_qs(urlsplit(self.path).query)
         supplied = query.get("token", [""])[0]
@@ -408,7 +440,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", STATIC_TYPES[name])
         self.send_header("Content-Length", str(len(content)))
         self.end_headers()
-        self.wfile.write(content)
+        if self.command != "HEAD":
+            self.wfile.write(content)
 
     def _send_json(
         self,
