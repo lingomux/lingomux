@@ -139,12 +139,14 @@ def test_job_manager_cancels_queued_process(tmp_path: Path) -> None:
         _wait_for_status(manager, running.job_id, JobStatus.RUNNING)
         queued = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
         cancelled = manager.cancel(queued.job_id)
+        waited = manager.wait(queued.job_id, timeout=1)
         manager.cancel(running.job_id)
         manager.wait(running.job_id, timeout=10)
     finally:
         manager.close()
 
     assert cancelled.status is JobStatus.CANCELLED
+    assert waited.status is JobStatus.CANCELLED
 
 
 def _wait_for_status(

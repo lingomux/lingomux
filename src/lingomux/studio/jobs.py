@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from secrets import token_hex
@@ -129,7 +129,10 @@ class StudioJobManager:
                 raise InvalidInputError("Studio job was not found")
             future = record.future
         if future is not None:
-            future.result(timeout=timeout)
+            try:
+                future.result(timeout=timeout)
+            except CancelledError:
+                pass
         return self.get(job_id)
 
     def close(self, *, wait: bool = True) -> None:
