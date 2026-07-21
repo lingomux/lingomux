@@ -11,6 +11,7 @@ from lingomux.errors import ExternalToolError, InvalidInputError
 from lingomux.media.burn import (
     burn_subtitle,
     render_ass_filter,
+    select_automatic_video_encoder,
     select_video_stream,
     verify_burned_media,
 )
@@ -50,6 +51,43 @@ def test_select_video_stream_prefers_default_over_larger_video() -> None:
     )
 
     assert select_video_stream(report).index == 2
+
+
+def test_automatic_video_encoder_uses_nvenc_when_probe_passes(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    commands: list[tuple[str, ...]] = []
+
+    def successful_probe(
+        args: Sequence[str | Path],
+        *,
+        timeout: float | None = None,
+    ) -> CommandResult:
+        command = tuple(str(item) for item in args)
+        commands.append(command)
+        assert timeout == 15
+        return CommandResult(args=command, stdout="", stderr="")
+
+    monkeypatch.setattr("lingomux.media.burn.run_command", successful_probe)
+
+    assert select_automatic_video_encoder() == "h264_nvenc"
+    assert "h264_nvenc" in commands[0]
+
+
+def test_automatic_video_encoder_falls_back_to_libx264(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    def failed_probe(
+        _args: Sequence[str | Path],
+        *,
+        timeout: float | None = None,
+    ) -> CommandResult:
+        del timeout
+        raise ExternalToolError("NVENC is unavailable")
+
+    monkeypatch.setattr("lingomux.media.burn.run_command", failed_probe)
+
+    assert select_automatic_video_encoder() == "libx264"
 
 
 def test_select_video_stream_uses_an_explicit_track() -> None:

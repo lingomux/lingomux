@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from lingomux.errors import InvalidInputError, LingoMuxError
+from lingomux.errors import ExternalToolError, InvalidInputError, LingoMuxError
 from lingomux.media.ffprobe import probe_media
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.media.verify import decode_media
@@ -37,6 +37,35 @@ SOFTWARE_ENCODER_PRESETS = frozenset(
 NVENC_PRESETS = frozenset({"p1", "p2", "p3", "p4", "p5", "p6", "p7"})
 AUDIO_BIT_RATE = re.compile(r"^[1-9][0-9]{0,5}[kKmM]$")
 MAXIMUM_DURATION_DIFFERENCE_SECONDS = 1.0
+
+
+def select_automatic_video_encoder() -> str:
+    """Select NVENC when the installed FFmpeg can start it, else select libx264."""
+    try:
+        run_command(
+            (
+                "ffmpeg",
+                "-nostdin",
+                "-hide_banner",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=size=64x64:duration=0.04",
+                "-frames:v",
+                "1",
+                "-c:v",
+                "h264_nvenc",
+                "-f",
+                "null",
+                "-",
+            ),
+            timeout=15,
+        )
+    except ExternalToolError:
+        return "libx264"
+    return "h264_nvenc"
 
 
 class BurnVerification(BaseModel):

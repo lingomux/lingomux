@@ -1,4 +1,9 @@
-from lingomux.media.burn import BurnResult, BurnVerification, burn_subtitle
+from lingomux.media.burn import (
+    BurnResult,
+    BurnVerification,
+    burn_subtitle,
+    select_automatic_video_encoder,
+)
 from lingomux.media.extract import extract_subtitle
 from lingomux.media.ffprobe import probe_media
 from lingomux.media.models import ChapterInfo, MediaReport, StreamInfo
@@ -19,6 +24,7 @@ __all__ = [
     "extract_subtitle",
     "mux_subtitle",
     "probe_media",
+    "select_automatic_video_encoder",
     "validate_subtitle_track",
     "verify_muxed_media",
 ]
