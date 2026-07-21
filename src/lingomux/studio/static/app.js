@@ -553,9 +553,7 @@ function collectCommandRequest(reportErrors = false) {
         .split(/\r?\n/)
         .map((item) => item.trim())
         .filter(Boolean);
-    } else if (field.value_kind === "integer") {
-      values[field.name] = Number.parseInt(raw, 10);
-    } else if (field.value_kind === "float") {
+    } else if (field.value_kind === "integer" || field.value_kind === "float") {
       values[field.name] = Number(raw);
     } else {
       values[field.name] = raw;
