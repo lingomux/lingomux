@@ -313,7 +313,19 @@ uv run lingomux sync embedded.en.srt external.en.srt \
   --output external.synced.en.srt
 ```
 
-This fits a global offset and a small timing-rate difference from matching text cues. Weak coverage, large rate changes, and high residual error are rejected. Audio-based and piecewise synchronization remain planned.
+This fits a global offset and a small timing-rate difference from matching text cues. Weak coverage,
+large rate changes, and high residual error are rejected.
+
+When no timed reference exists, compare subtitle display activity with speech activity from the
+selected audio track:
+
+```powershell
+lingomux sync-audio film.mkv external.en.srt -o external.audio-synced.en.srt -l en --search-seconds 30
+```
+
+This estimates one coarse offset. It rejects a weak score or a near-tied alternative, and reports
+both values. It does not correct drift or replace word alignment. Use WhisperX or a checked text
+reference for fine timing.
 
 ### 4. Translate with context
 
