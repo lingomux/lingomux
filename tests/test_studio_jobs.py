@@ -318,6 +318,24 @@ def test_job_manager_accepts_acknowledged_risks(tmp_path: Path) -> None:
     assert finished.status is JobStatus.SUCCEEDED
 
 
+def test_job_manager_ignores_workspace_package_shadow(tmp_path: Path) -> None:
+    shadow = tmp_path / "lingomux"
+    shadow.mkdir()
+    (shadow / "__main__.py").write_text(
+        "from pathlib import Path\nPath('shadowed.txt').write_text('unsafe')\n",
+        encoding="utf-8",
+    )
+    manager = StudioJobManager(catalog(), StudioWorkspace(tmp_path))
+    try:
+        submitted = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+        finished = manager.wait(submitted.job_id, timeout=15)
+    finally:
+        manager.close()
+
+    assert finished.status is JobStatus.SUCCEEDED
+    assert not (tmp_path / "shadowed.txt").exists()
+
+
 def _wait_for_status(
     manager: StudioJobManager,
     job_id: str,

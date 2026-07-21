@@ -67,7 +67,7 @@ class StudioJobManager:
             raise ValueError("Studio history limit must be between 1 and 10000")
         self._catalog = catalog
         self._workspace = workspace
-        self._command_prefix = command_prefix or (sys.executable, "-m", "lingomux")
+        self._command_prefix = command_prefix or (sys.executable, "-I", "-m", "lingomux")
         self._executor = ThreadPoolExecutor(
             max_workers=maximum_workers,
             thread_name_prefix="lingomux",
