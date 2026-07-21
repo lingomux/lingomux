@@ -53,6 +53,7 @@ class ActivityAlignment(BaseModel):
     confidence_margin: float = Field(ge=0, le=1, allow_inf_nan=False)
     evaluated_offsets: int = Field(gt=0)
     window_us: int = Field(gt=0)
+    ambiguity_radius_us: int = Field(ge=0)
 
 
 def measure_wave_activity(
@@ -134,11 +135,14 @@ def align_activity_profiles(
     subtitle: ActivityProfile,
     *,
     search_us: int = 30_000_000,
+    ambiguity_radius_us: int = 1_000_000,
 ) -> ActivityAlignment:
     if audio.window_us != subtitle.window_us:
         raise InvalidInputError("Audio and subtitle activity windows must match")
     if search_us < 0:
         raise InvalidInputError("Activity alignment search range cannot be negative")
+    if ambiguity_radius_us < audio.window_us:
+        raise InvalidInputError("Activity ambiguity radius must be at least one window")
     search_windows = search_us // audio.window_us
     scores = [
         (shift, _activity_f1(audio.active, subtitle.active, shift))
@@ -146,7 +150,11 @@ def align_activity_profiles(
     ]
     ranked = sorted(scores, key=lambda item: (-item[1], abs(item[0]), item[0]))
     best_shift, best_score = ranked[0]
-    second_score = ranked[1][1] if len(ranked) > 1 else 0.0
+    ambiguity_windows = math.ceil(ambiguity_radius_us / audio.window_us)
+    alternatives = [
+        score for shift, score in ranked[1:] if abs(shift - best_shift) >= ambiguity_windows
+    ]
+    second_score = max(alternatives, default=0.0)
     return ActivityAlignment(
         offset_us=best_shift * audio.window_us,
         score=best_score,
@@ -154,6 +162,7 @@ def align_activity_profiles(
         confidence_margin=max(0.0, best_score - second_score),
         evaluated_offsets=len(scores),
         window_us=audio.window_us,
+        ambiguity_radius_us=ambiguity_radius_us,
     )
 
 

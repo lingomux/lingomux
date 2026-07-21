@@ -76,7 +76,12 @@ def test_activity_alignment_finds_positive_offset() -> None:
         source="audio",
     )
 
-    report = align_activity_profiles(audio, subtitle, search_us=500_000)
+    report = align_activity_profiles(
+        audio,
+        subtitle,
+        search_us=500_000,
+        ambiguity_radius_us=100_000,
+    )
 
     assert report.offset_us == 200_000
     assert report.score == 1.0
@@ -89,3 +94,34 @@ def test_activity_alignment_rejects_different_windows() -> None:
 
     with pytest.raises(InvalidInputError, match="windows must match"):
         align_activity_profiles(audio, subtitle)
+
+
+def test_activity_alignment_ignores_nearby_competitors() -> None:
+    subtitle = activity_profile(
+        (False, True, True, True, True, False),
+        window_us=100_000,
+        source="subtitle",
+    )
+    audio = activity_profile(
+        (False, False, False, True, True, True, True, False),
+        window_us=100_000,
+        source="audio",
+    )
+
+    report = align_activity_profiles(
+        audio,
+        subtitle,
+        search_us=500_000,
+        ambiguity_radius_us=300_000,
+    )
+
+    assert report.offset_us == 200_000
+    assert report.score == 1.0
+    assert report.second_score < report.score
+
+
+def test_activity_alignment_validates_ambiguity_radius() -> None:
+    profile = activity_profile((True,), window_us=100_000, source="audio")
+
+    with pytest.raises(InvalidInputError, match="at least one window"):
+        align_activity_profiles(profile, profile, ambiguity_radius_us=50_000)
