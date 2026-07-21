@@ -23,6 +23,7 @@ from lingomux.ocr.render import (
     build_bitmap_render_command,
     render_bitmap_cues,
 )
+from lingomux.ocr.runner import BitmapOcrTranscriptionReport, transcribe_bitmap_subtitles
 from lingomux.ocr.selection import bitmap_subtitle_streams, select_bitmap_subtitle_stream
 from lingomux.ocr.tesseract import (
     TesseractInstallation,
@@ -36,6 +37,7 @@ __all__ = [
     "BitmapOcrReport",
     "BitmapSubtitleCodec",
     "BitmapPacketTiming",
+    "BitmapOcrTranscriptionReport",
     "OcrCue",
     "OcrPreprocessSettings",
     "TesseractInstallation",
@@ -57,4 +59,5 @@ __all__ = [
     "render_bitmap_cues",
     "select_bitmap_subtitle_stream",
     "tesseract_language_code",
+    "transcribe_bitmap_subtitles",
 ]
