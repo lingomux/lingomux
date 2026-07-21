@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
 from typing import cast
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from pydantic import ValidationError
 
@@ -56,6 +56,12 @@ def create_review_server(
         token=token or secrets.token_urlsafe(24),
     )
     return server
+
+
+def review_server_url(server: ReviewHttpServer) -> str:
+    host, port = cast(tuple[str, int], server.server_address)
+    token = quote(server.review_state.token, safe="")
+    return f"http://{host}:{port}/?token={token}"
 
 
 class ReviewRequestHandler(BaseHTTPRequestHandler):

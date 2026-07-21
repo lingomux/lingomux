@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
+import webbrowser
 from pathlib import Path
 from typing import Annotated
 
@@ -32,6 +33,7 @@ from lingomux.ocr import OcrPreprocessSettings, transcribe_bitmap_subtitles
 from lingomux.paths import prepare_output
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
+from lingomux.review import create_review_server, review_server_url
 from lingomux.speech_pipeline import run_speech_subtitle_pipeline
 from lingomux.subtitles import (
     AssStyle,
@@ -244,6 +246,47 @@ def fetch_subtitle(
     typer.echo(f"provider    {report.result.provider.display_name}")
     typer.echo(f"candidate   {candidate.candidate_id}")
     typer.echo(f"bytes       {downloaded.size_bytes}")
+
+
+@app.command("review")
+def review_subtitle(
+    media: InputFile,
+    subtitle: InputFile,
+    language: Annotated[
+        str,
+        typer.Option("--language", "-l", help="BCP 47 subtitle language."),
+    ] = "und",
+    port: Annotated[
+        int,
+        typer.Option(min=0, max=65_535, help="Loopback port. Zero selects a free port."),
+    ] = 0,
+    open_browser: Annotated[
+        bool,
+        typer.Option("--open/--no-open", help="Open the review page in the default browser."),
+    ] = True,
+) -> None:
+    """Edit an SRT beside local video in a loopback browser UI."""
+    try:
+        server = create_review_server(
+            media,
+            subtitle,
+            language=language,
+            port=port,
+        )
+    except (LingoMuxError, OSError, ValueError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    url = review_server_url(server)
+    typer.echo(f"review      {url}")
+    typer.echo("stop        press Ctrl+C")
+    if open_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        typer.echo("stopped")
+    finally:
+        server.server_close()
 
 
 @app.command("inspect")
