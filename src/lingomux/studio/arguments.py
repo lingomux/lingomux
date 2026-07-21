@@ -110,7 +110,7 @@ def _integer_value(field: CommandField, value: str | int | float) -> int:
 def _float_value(field: CommandField, value: str | int | float) -> float:
     try:
         number = float(value)
-    except ValueError as error:
+    except (OverflowError, ValueError) as error:
         raise InvalidInputError(f"{field.label} must be a number") from error
     if not math.isfinite(number):
         raise InvalidInputError(f"{field.label} must be finite")

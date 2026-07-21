@@ -110,6 +110,21 @@ def test_rejects_nonfinite_numbers(value: str) -> None:
         build_command_arguments(catalog(), request)
 
 
+def test_rejects_float_overflow() -> None:
+    request = CommandRequest(
+        command="burn",
+        values={
+            "media": "film.mkv",
+            "subtitle": "film.srt",
+            "output": "burned.mkv",
+            "font_size": 10**400,
+        },
+    )
+
+    with pytest.raises(InvalidInputError, match="Font size must be a number"):
+        build_command_arguments(catalog(), request)
+
+
 def test_rejects_multiline_arguments() -> None:
     request = CommandRequest(command="inspect", values={"media": "film.mkv\nwhoami"})
 
