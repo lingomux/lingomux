@@ -8,6 +8,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from lingomux.errors import InvalidInputError
+from lingomux.subtitles import TimedDocument
 
 
 class ActivityProfile(BaseModel):
@@ -90,3 +91,28 @@ def activity_profile(
         return ActivityProfile(window_us=window_us, active=active, source=source)
     except ValueError as error:
         raise InvalidInputError("Cannot build activity profile") from error
+
+
+def subtitle_activity(
+    document: TimedDocument,
+    *,
+    window_us: int = 100_000,
+    padding_us: int = 100_000,
+) -> ActivityProfile:
+    if not 10_000 <= window_us <= 5_000_000:
+        raise InvalidInputError("Subtitle activity window must be from 10 ms to 5 seconds")
+    if padding_us < 0:
+        raise InvalidInputError("Subtitle activity padding cannot be negative")
+    if not document.cues:
+        raise InvalidInputError("Subtitle activity requires at least one cue")
+    duration_us = document.duration_us + padding_us
+    window_count = max(1, math.ceil(duration_us / window_us))
+    active = [False] * window_count
+    for cue in document.cues:
+        start = max(0, cue.start_us - padding_us)
+        end = cue.end_us + padding_us
+        first = start // window_us
+        last = min(window_count - 1, max(first, (end - 1) // window_us))
+        for index in range(first, last + 1):
+            active[index] = True
+    return activity_profile(tuple(active), window_us=window_us, source="subtitle-cues")

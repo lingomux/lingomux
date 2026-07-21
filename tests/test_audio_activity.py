@@ -4,8 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from lingomux.alignment.activity import activity_profile, measure_wave_activity
+from lingomux.alignment.activity import activity_profile, measure_wave_activity, subtitle_activity
 from lingomux.errors import InvalidInputError
+from lingomux.subtitles import SubtitleCue, TimedDocument
 
 
 def test_activity_profile_reports_duration_and_ratio() -> None:
@@ -39,3 +40,20 @@ def test_measure_wave_activity_detects_signal_windows(tmp_path: Path) -> None:
 def test_measure_wave_activity_rejects_invalid_threshold(tmp_path: Path) -> None:
     with pytest.raises(InvalidInputError, match="finite number"):
         measure_wave_activity(tmp_path / "missing.wav", minimum_rms=float("nan"))
+
+
+def test_subtitle_activity_marks_cue_windows() -> None:
+    document = TimedDocument(
+        language="en",
+        cues=[SubtitleCue(id="1", start_us=1_000_000, end_us=1_500_000, text="Hello")],
+    )
+
+    profile = subtitle_activity(document, window_us=100_000, padding_us=100_000)
+
+    assert profile.active[8] is False
+    assert all(profile.active[index] for index in range(9, 16))
+
+
+def test_subtitle_activity_requires_cues() -> None:
+    with pytest.raises(InvalidInputError, match="at least one cue"):
+        subtitle_activity(TimedDocument(language="en"))
