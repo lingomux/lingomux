@@ -1,0 +1,38 @@
+import pytest
+from pydantic import ValidationError
+
+from lingomux.studio import (
+    CommandDefinition,
+    CommandField,
+    CommandFieldKind,
+    CommandRequest,
+    CommandValueKind,
+)
+
+
+def test_command_definition_serializes_typed_fields() -> None:
+    definition = CommandDefinition(
+        name="transcribe-fast",
+        summary="Create a subtitle from speech.",
+        fields=(
+            CommandField(
+                name="media",
+                label="Media",
+                field_kind=CommandFieldKind.ARGUMENT,
+                value_kind=CommandValueKind.PATH,
+                required=True,
+            ),
+        ),
+    )
+
+    assert definition.model_dump(mode="json")["fields"][0]["value_kind"] == "path"
+
+
+def test_command_request_rejects_unknown_fields() -> None:
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        CommandRequest(command="inspect", values={}, unexpected=True)  # type: ignore[call-arg]
+
+
+def test_command_names_reject_shell_syntax() -> None:
+    with pytest.raises(ValidationError, match="string_pattern_mismatch"):
+        CommandRequest(command="inspect; whoami")
