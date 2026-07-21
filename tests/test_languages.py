@@ -2,6 +2,7 @@ import pytest
 
 from lingomux.errors import InvalidInputError
 from lingomux.languages import (
+    is_rtl_language,
     languages_match,
     matroska_language_code,
     media_language_code,
@@ -120,3 +121,21 @@ def test_media_language_code_uses_container_capabilities() -> None:
     assert media_language_code("fa-IR", "matroska,webm") == "fa-IR"
     assert media_language_code("fa-IR", "mov,mp4,m4a,3gp,3g2,mj2") == "fas"
     assert media_language_code("en-US", "mov,mp4,m4a,3gp,3g2,mj2") == "eng"
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        ("fa", True),
+        ("ar-EG", True),
+        ("he", True),
+        ("ur", True),
+        ("az-Arab", True),
+        ("ku-Arab", True),
+        ("ku-Latn", False),
+        ("fa-Latn", False),
+        ("en", False),
+    ],
+)
+def test_language_direction(language: str, expected: bool) -> None:
+    assert is_rtl_language(language) is expected

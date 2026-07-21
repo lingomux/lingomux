@@ -94,6 +94,38 @@ GRANDFATHERED_ALIASES: dict[str, str] = {
     "zh-xiang": "hsn",
 }
 
+RTL_LANGUAGE_BASES = frozenset(
+    {
+        "ar",
+        "arc",
+        "ckb",
+        "dv",
+        "fa",
+        "he",
+        "ks",
+        "ps",
+        "sd",
+        "syr",
+        "ug",
+        "ur",
+        "yi",
+    }
+)
+RTL_SCRIPTS = frozenset(
+    {
+        "Adlm",
+        "Arab",
+        "Hebr",
+        "Mand",
+        "Nkoo",
+        "Rohg",
+        "Samr",
+        "Syrc",
+        "Thaa",
+    }
+)
+LTR_SCRIPTS = frozenset({"Cyrl", "Grek", "Latn"})
+
 
 def normalize_language_tag(value: str) -> str:
     candidate = value.strip().replace("_", "-")
@@ -206,6 +238,21 @@ def languages_match(left: str, right: str) -> bool:
     if left_parts[0] != right_parts[0]:
         return False
     return len(left_parts) == 1 or len(right_parts) == 1
+
+
+def is_rtl_language(language: str) -> bool:
+    """Return true when a language tag uses a right-to-left script."""
+    normalized = normalize_language_tag(language)
+    parts = normalized.split("-")
+    script = next(
+        (part for part in parts[1:] if len(part) == 4 and part.isalpha()),
+        None,
+    )
+    if script in RTL_SCRIPTS:
+        return True
+    if script in LTR_SCRIPTS:
+        return False
+    return parts[0] in RTL_LANGUAGE_BASES
 
 
 def _valid_variant(part: str) -> bool:

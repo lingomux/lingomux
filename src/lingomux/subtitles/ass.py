@@ -8,6 +8,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from lingomux.errors import InvalidInputError, SubtitleParseError
+from lingomux.languages import is_rtl_language
 from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
 from lingomux.subtitles.models import SubtitleCue, TimedDocument
 
@@ -19,6 +20,8 @@ ASS_TIMESTAMP = re.compile(
 )
 ASS_OVERRIDE = re.compile(r"\{\\(?P<tag>i|b|u|s)(?P<enabled>0|1)\}")
 MAXIMUM_ASS_BYTES = 20_000_000
+RIGHT_TO_LEFT_EMBEDDING = "\u202b"
+POP_DIRECTIONAL_FORMATTING = "\u202c"
 ASS_EVENT_FORMAT = (
     "Layer",
     "Start",
@@ -359,7 +362,8 @@ class AssStyle(BaseModel):
 def render_ass(document: TimedDocument, style: AssStyle | None = None) -> str:
     selected_style = style or AssStyle()
     header = _render_header(selected_style)
-    events = [_render_event(cue) for cue in document.cues]
+    right_to_left = is_rtl_language(document.language)
+    events = [_render_event(cue, right_to_left=right_to_left) for cue in document.cues]
     return header + "\n".join(events) + ("\n" if events else "")
 
 
@@ -433,12 +437,13 @@ def _ass_color(value: str) -> str:
     return f"&H{ass_alpha:02X}{blue.upper()}{green.upper()}{red.upper()}"
 
 
-def _render_event(cue: SubtitleCue) -> str:
+def _render_event(cue: SubtitleCue, *, right_to_left: bool = False) -> str:
     start_centiseconds = round(cue.start_us / 10_000)
     end_centiseconds = max(start_centiseconds + 1, round(cue.end_us / 10_000))
     return (
         f"Dialogue: 0,{_format_ass_time(start_centiseconds)},"
-        f"{_format_ass_time(end_centiseconds)},Default,,0,0,0,,{_render_event_text(cue.text)}"
+        f"{_format_ass_time(end_centiseconds)},Default,,0,0,0,,"
+        f"{_render_event_text(cue.text, right_to_left=right_to_left)}"
     )
 
 
@@ -449,18 +454,30 @@ def _format_ass_time(total_centiseconds: int) -> str:
     return f"{hours}:{minutes:02d}:{seconds:02d}.{centiseconds:02d}"
 
 
-def _render_event_text(text: str) -> str:
-    rendered: list[str] = []
+def _render_event_text(text: str, *, right_to_left: bool = False) -> str:
+    rendered = [RIGHT_TO_LEFT_EMBEDDING] if right_to_left else []
     position = 0
     for match in SRT_STYLE_TAG.finditer(text):
-        rendered.append(_escape_ass_text(text[position : match.start()]))
+        rendered.append(
+            _escape_ass_text(
+                text[position : match.start()],
+                right_to_left=right_to_left,
+            )
+        )
         tag = match.group("tag").lower()
         enabled = not match.group().startswith("</")
         rendered.append(f"{{\\{tag}{1 if enabled else 0}}}")
         position = match.end()
-    rendered.append(_escape_ass_text(text[position:]))
+    rendered.append(_escape_ass_text(text[position:], right_to_left=right_to_left))
+    if right_to_left:
+        rendered.append(POP_DIRECTIONAL_FORMATTING)
     return "".join(rendered)
 
 
-def _escape_ass_text(text: str) -> str:
-    return text.replace("\\", r"\\").replace("{", r"\{").replace("}", r"\}").replace("\n", r"\N")
+def _escape_ass_text(text: str, *, right_to_left: bool = False) -> str:
+    line_break = r"\N"
+    if right_to_left:
+        line_break = POP_DIRECTIONAL_FORMATTING + line_break + RIGHT_TO_LEFT_EMBEDDING
+    return (
+        text.replace("\\", r"\\").replace("{", r"\{").replace("}", r"\}").replace("\n", line_break)
+    )

@@ -50,7 +50,8 @@ def test_render_ass_writes_style_and_safe_event_text() -> None:
     assert ",-1,110,95,1.5,-2,3," in output
     assert ",8,80,80,72,1" in output
     assert "Dialogue: 0,0:00:01.23,0:00:03.45" in output
-    assert r"{\i1}سلام{\i0}\N\{literal\} \\ path" in output
+    assert "\u202b" + r"{\i1}سلام{\i0}" + "\u202c" + r"\N" in output
+    assert "\u202b" + r"\{literal\} \\ path" + "\u202c" in output
 
 
 def test_write_ass_uses_a_utf8_byte_order_mark(tmp_path: Path) -> None:
@@ -103,6 +104,29 @@ def test_render_ass_preserves_a_nonzero_short_interval() -> None:
     output = render_ass(short)
 
     assert "Dialogue: 0,0:00:00.00,0:00:00.01" in output
+
+
+def test_render_ass_sets_rtl_direction_for_each_visual_line() -> None:
+    rtl_document = TimedDocument(
+        language="fa",
+        cues=[SubtitleCue(id="1", start_us=0, end_us=1_000_000, text="سلام.\nخوبی؟")],
+    )
+
+    output = render_ass(rtl_document)
+
+    assert "\u202bسلام.\u202c\\N\u202bخوبی؟\u202c" in output
+
+
+def test_render_ass_does_not_change_ltr_direction() -> None:
+    ltr_document = TimedDocument(
+        language="en",
+        cues=[SubtitleCue(id="1", start_us=0, end_us=1_000_000, text="Hello.")],
+    )
+
+    output = render_ass(ltr_document)
+
+    assert "\u202b" not in output
+    assert "\u202c" not in output
 
 
 @pytest.mark.parametrize(
