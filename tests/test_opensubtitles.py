@@ -5,7 +5,11 @@ from pydantic import SecretStr
 from lingomux.acquisition.http import HttpPayload
 from lingomux.acquisition.models import MediaIdentity
 from lingomux.acquisition.network import ProviderNetworkPolicy
-from lingomux.acquisition.opensubtitles import OpenSubtitlesProvider, parse_opensubtitles_search
+from lingomux.acquisition.opensubtitles import (
+    OpenSubtitlesProvider,
+    opensubtitles_from_environment,
+    parse_opensubtitles_search,
+)
 from lingomux.acquisition.provider import (
     AcquisitionRequestLimits,
     SubtitleCandidate,
@@ -177,3 +181,12 @@ def test_opensubtitles_provider_downloads_candidate() -> None:
     assert result.file_name == "Example.fa.srt"
     assert result.media_type == "application/x-subrip"
     assert result.content.endswith(b"Salam\n")
+
+
+def test_opensubtitles_factory_reads_api_key_environment() -> None:
+    provider = opensubtitles_from_environment(
+        policy=ProviderNetworkPolicy(),
+        environment={"OPENSUBTITLES_API_KEY": "example-api-key"},
+    )
+
+    assert provider.identity.provider_id == "opensubtitles"

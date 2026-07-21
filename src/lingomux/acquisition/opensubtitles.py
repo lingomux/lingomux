@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from fractions import Fraction
 from urllib.parse import urlencode
@@ -32,6 +33,7 @@ OPENSUBTITLES_HOSTS = frozenset(
     }
 )
 OPENSUBTITLES_TERMS_URL = "https://opensubtitles.stoplight.io/docs/opensubtitles-api"
+OPENSUBTITLES_API_KEY_ENV = "OPENSUBTITLES_API_KEY"
 
 
 class OpenSubtitlesProvider:
@@ -116,6 +118,25 @@ class OpenSubtitlesProvider:
             "Api-Key": self._api_key.get_secret_value(),
             "User-Agent": self._policy.user_agent.replace("/", " v", 1),
         }
+
+
+def opensubtitles_from_environment(
+    *,
+    policy: ProviderNetworkPolicy,
+    environment: Mapping[str, str] | None = None,
+    transport: HttpTransport | None = None,
+) -> OpenSubtitlesProvider:
+    values = os.environ if environment is None else environment
+    api_key = values.get(OPENSUBTITLES_API_KEY_ENV, "").strip()
+    if not api_key:
+        raise ExternalToolError(
+            f"Set {OPENSUBTITLES_API_KEY_ENV} before using OpenSubtitles"
+        )
+    return OpenSubtitlesProvider(
+        api_key=SecretStr(api_key),
+        policy=policy,
+        transport=transport,
+    )
 
 
 def _search_query(request: SubtitleSearchRequest) -> dict[str, str]:
