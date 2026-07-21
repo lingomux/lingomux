@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -74,3 +75,34 @@ class CommandPreview(BaseModel):
     arguments: tuple[str, ...]
     shell: ShellKind
     rendered: str = Field(min_length=1, max_length=100_000)
+
+
+class JobStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    CANCEL_REQUESTED = "cancel_requested"
+    CANCELLED = "cancelled"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+class StudioJobRequest(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    operation: CommandRequest
+
+
+class StudioJobSnapshot(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    status: JobStatus
+    preview: CommandPreview
+    created_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    exit_code: int | None = None
+    stdout: str = Field(default="", max_length=1_000_000)
+    stderr: str = Field(default="", max_length=1_000_000)
+    output_truncated: bool = False
+    failure: str | None = Field(default=None, max_length=2_000)

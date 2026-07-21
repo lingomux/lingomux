@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 from pydantic import ValidationError
 
@@ -8,7 +10,10 @@ from lingomux.studio import (
     CommandPreview,
     CommandRequest,
     CommandValueKind,
+    JobStatus,
     ShellKind,
+    StudioJobRequest,
+    StudioJobSnapshot,
 )
 
 
@@ -65,3 +70,22 @@ def test_command_preview_keeps_argv_separate() -> None:
     )
 
     assert preview.arguments == ("inspect", "film name.mkv")
+
+
+def test_job_snapshot_serializes_state() -> None:
+    operation = CommandRequest(command="inspect", values={"media": "film.mkv"})
+    request = StudioJobRequest(operation=operation)
+    snapshot = StudioJobSnapshot(
+        job_id="0" * 32,
+        status=JobStatus.QUEUED,
+        preview=CommandPreview(
+            command="inspect",
+            arguments=("inspect", "film.mkv"),
+            shell=ShellKind.POWERSHELL,
+            rendered="lingomux inspect film.mkv",
+        ),
+        created_at=datetime(2026, 7, 20, tzinfo=UTC),
+    )
+
+    assert request.operation.command == "inspect"
+    assert snapshot.model_dump(mode="json")["status"] == "queued"

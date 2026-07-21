@@ -7,7 +7,10 @@ from lingomux.studio.models import (
     CommandPreview,
     CommandRequest,
     CommandValueKind,
+    JobStatus,
     ShellKind,
+    StudioJobRequest,
+    StudioJobSnapshot,
 )
 from lingomux.studio.preview import preview_command
 from lingomux.studio.shells import render_shell_command
@@ -26,7 +29,10 @@ __all__ = [
     "CommandPreview",
     "CommandRequest",
     "CommandValueKind",
+    "JobStatus",
     "ShellKind",
+    "StudioJobRequest",
+    "StudioJobSnapshot",
     "build_command_catalog",
     "build_command_arguments",
     "render_shell_command",
