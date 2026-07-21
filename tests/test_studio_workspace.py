@@ -9,6 +9,7 @@ from lingomux.cli import app
 from lingomux.errors import InvalidInputError
 from lingomux.studio import CommandRequest, build_command_catalog
 from lingomux.studio.workspace import (
+    MAXIMUM_DIRECTORY_ENTRIES,
     StudioWorkspace,
     WorkspaceEntryKind,
     validate_workspace_request,
@@ -107,3 +108,14 @@ def test_request_rejects_directory_for_media_file(tmp_path: Path) -> None:
 
     with pytest.raises(InvalidInputError, match="must be a file"):
         validate_workspace_request(catalog(), request, workspace)
+
+
+def test_workspace_bounds_large_directory_listings(tmp_path: Path) -> None:
+    for index in range(MAXIMUM_DIRECTORY_ENTRIES + 1):
+        (tmp_path / f"subtitle-{index:04}.srt").touch()
+    workspace = StudioWorkspace(tmp_path)
+
+    listing = workspace.listing()
+
+    assert len(listing.entries) == MAXIMUM_DIRECTORY_ENTRIES
+    assert listing.truncated is True

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from enum import StrEnum
+from itertools import islice
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -67,26 +68,26 @@ class StudioWorkspace:
         directory = self.resolve(relative or ".")
         if not directory.is_dir():
             raise InvalidInputError(f"Workspace path is not a directory: {relative}")
-        entries = self._entries(directory)
-        selected = entries[:MAXIMUM_DIRECTORY_ENTRIES]
+        entries, truncated = self._entries(directory)
         current = self._relative(directory)
         parent_path = directory.parent if directory != self._root else None
         return WorkspaceListing(
             root=self._root,
             path=current,
             parent=self._relative(parent_path) if parent_path is not None else None,
-            entries=tuple(selected),
-            truncated=len(entries) > len(selected),
+            entries=tuple(entries),
+            truncated=truncated,
         )
 
-    def _entries(self, directory: Path) -> list[WorkspaceEntry]:
+    def _entries(self, directory: Path) -> tuple[list[WorkspaceEntry], bool]:
         entries: list[WorkspaceEntry] = []
         try:
-            children = list(directory.iterdir())
+            children = list(islice(directory.iterdir(), MAXIMUM_DIRECTORY_ENTRIES + 1))
         except OSError as error:
             relative = self._relative(directory)
             raise InvalidInputError(f"Cannot list workspace path: {relative}") from error
-        for child in children:
+        truncated = len(children) > MAXIMUM_DIRECTORY_ENTRIES
+        for child in children[:MAXIMUM_DIRECTORY_ENTRIES]:
             try:
                 resolved = child.resolve()
                 resolved.relative_to(self._root)
@@ -110,7 +111,7 @@ class StudioWorkspace:
                 )
             )
         entries.sort(key=lambda item: (item.kind is WorkspaceEntryKind.FILE, item.name.casefold()))
-        return entries
+        return entries, truncated
 
     def _relative(self, path: Path) -> str:
         relative = path.relative_to(self._root)
