@@ -1,5 +1,6 @@
 import urllib.request
 
+import pytest
 from pydantic import SecretStr
 
 from lingomux.acquisition.http import HttpPayload
@@ -15,6 +16,7 @@ from lingomux.acquisition.provider import (
     SubtitleCandidate,
     SubtitleSearchRequest,
 )
+from lingomux.errors import ExternalToolError
 
 
 def test_parse_opensubtitles_search_builds_file_candidates() -> None:
@@ -190,3 +192,39 @@ def test_opensubtitles_factory_reads_api_key_environment() -> None:
     )
 
     assert provider.identity.provider_id == "opensubtitles"
+
+
+def test_opensubtitles_download_honors_request_limit() -> None:
+    def transport(
+        request: urllib.request.Request,
+        *,
+        timeout: float,
+        maximum_bytes: int,
+    ) -> HttpPayload:
+        content = (
+            b'{"link":"https://dl.opensubtitles.com/download/501",'
+            b'"file_name":"Example.fa.srt"}'
+            if request.full_url.endswith("/download")
+            else b"too large"
+        )
+        return HttpPayload(
+            status=200,
+            final_url=request.full_url,
+            headers={},
+            content=content,
+        )
+
+    provider = OpenSubtitlesProvider(
+        api_key=SecretStr("example-api-key"),
+        policy=ProviderNetworkPolicy(allow_network=True),
+        transport=transport,
+    )
+    candidate = SubtitleCandidate(
+        provider_id="opensubtitles",
+        candidate_id="file:501",
+        language="fa",
+        file_name="Example.fa.srt",
+    )
+
+    with pytest.raises(ExternalToolError, match="exceeds 4 bytes"):
+        provider.download(candidate, limits=AcquisitionRequestLimits(max_download_bytes=4))
