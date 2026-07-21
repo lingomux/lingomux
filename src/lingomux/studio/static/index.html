@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#0b1018">
+    <title>LingoMux Studio</title>
+    <link rel="stylesheet" href="/app.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to workspace</a>
+
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Studio navigation">
+        <a class="brand" href="#home" data-view-link="home" aria-label="LingoMux Studio home">
+          <span class="brand-mark" aria-hidden="true">LM</span>
+          <span class="brand-copy">
+            <strong>LingoMux</strong>
+            <small>Studio</small>
+          </span>
+        </a>
+
+        <nav class="primary-nav" aria-label="Main navigation">
+          <button class="nav-item active" type="button" data-view="home" aria-current="page">
+            <span class="nav-glyph" aria-hidden="true">01</span>
+            <span>Home</span>
+          </button>
+          <button class="nav-item" type="button" data-view="tools">
+            <span class="nav-glyph" aria-hidden="true">02</span>
+            <span>All tools</span>
+          </button>
+          <button class="nav-item" type="button" data-view="jobs">
+            <span class="nav-glyph" aria-hidden="true">03</span>
+            <span>Jobs</span>
+            <span id="nav-job-count" class="nav-count" hidden>0</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-foot">
+          <div class="connection-state">
+            <span id="connection-dot" class="status-dot pending" aria-hidden="true"></span>
+            <span id="connection-label">Starting Studio</span>
+          </div>
+          <button id="direction-toggle" class="quiet-button" type="button">
+            Use RTL layout
+          </button>
+        </div>
+      </aside>
+
+      <div class="main-column">
+        <header class="topbar">
+          <div class="workspace-heading">
+            <span class="eyebrow">Local workspace</span>
+            <strong id="workspace-name">Loading</strong>
+          </div>
+          <div class="topbar-actions">
+            <span id="version-label" class="version-pill">Studio</span>
+            <button id="refresh-button" class="icon-button" type="button" aria-label="Refresh Studio data">
+              Refresh
+            </button>
+          </div>
+        </header>
+
+        <main id="main-content" tabindex="-1">
+          <section id="session-error" class="session-error" role="alert" hidden>
+            <p class="eyebrow">Studio could not start</p>
+            <h1>Open Studio from the local command</h1>
+            <p id="session-error-message">The launch session is missing or no longer valid.</p>
+            <code>lingomux ui</code>
+          </section>
+
+          <section id="home-view" class="view active" data-view-panel="home" aria-labelledby="home-title">
+            <div class="hero-panel">
+              <div class="hero-copy">
+                <p class="eyebrow">Subtitle workspace</p>
+                <h1 id="home-title">Turn local media into finished subtitle tracks</h1>
+                <p class="hero-text">
+                  Inspect, transcribe, translate, synchronize, style, and package subtitles from
+                  one private local session.
+                </p>
+                <div class="hero-actions">
+                  <button class="primary-button" type="button" data-select-command="transcribe-fast">
+                    Create subtitles
+                  </button>
+                  <button class="secondary-button" type="button" data-view="tools">
+                    Open all tools
+                  </button>
+                </div>
+              </div>
+              <div class="hero-status" aria-label="Studio readiness">
+                <span class="signal-lines" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                <strong id="ready-count">Checking tools</strong>
+                <span id="ready-detail">Reading local capabilities</span>
+              </div>
+            </div>
+
+            <section class="section-block" aria-labelledby="quick-title">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Start here</p>
+                  <h2 id="quick-title">Common workflows</h2>
+                </div>
+                <button class="text-button" type="button" data-view="tools">See every command</button>
+              </div>
+              <div class="workflow-grid">
+                <button class="workflow-card accent-blue" type="button" data-select-command="transcribe-fast">
+                  <span class="workflow-index">01</span>
+                  <strong>Create subtitles locally</strong>
+                  <span>Use faster-whisper with an installed model and your selected audio track.</span>
+                  <span class="workflow-link">Configure transcription</span>
+                </button>
+                <button class="workflow-card accent-violet" type="button" data-select-command="search-subtitles">
+                  <span class="workflow-index">02</span>
+                  <strong>Find a matching subtitle</strong>
+                  <span>Search by media identity and compare provider candidates.</span>
+                  <span class="workflow-link">Configure search</span>
+                </button>
+                <button class="workflow-card accent-cyan" type="button" data-select-command="translate">
+                  <span class="workflow-index">03</span>
+                  <strong>Translate timed dialogue</strong>
+                  <span>Keep cue timing while applying language, register, and glossary settings.</span>
+                  <span class="workflow-link">Configure translation</span>
+                </button>
+                <button class="workflow-card accent-amber" type="button" data-select-command="sync-audio">
+                  <span class="workflow-index">04</span>
+                  <strong>Repair subtitle timing</strong>
+                  <span>Measure speech activity and apply an accepted global offset.</span>
+                  <span class="workflow-link">Configure synchronization</span>
+                </button>
+                <button class="workflow-card accent-green" type="button" data-select-command="mux">
+                  <span class="workflow-index">05</span>
+                  <strong>Add a selectable track</strong>
+                  <span>Keep the original media streams and add language metadata.</span>
+                  <span class="workflow-link">Configure track</span>
+                </button>
+                <button class="workflow-card accent-red" type="button" data-select-command="burn">
+                  <span class="workflow-index">06</span>
+                  <strong>Make subtitles permanent</strong>
+                  <span>Set appearance and encode a checked hard-subtitle output.</span>
+                  <span class="workflow-link">Configure appearance</span>
+                </button>
+              </div>
+            </section>
+
+            <section class="home-lower-grid">
+              <div class="section-block capability-section" aria-labelledby="capability-title">
+                <div class="section-heading compact">
+                  <div>
+                    <p class="eyebrow">This computer</p>
+                    <h2 id="capability-title">Tool readiness</h2>
+                  </div>
+                </div>
+                <div id="capability-list" class="capability-list" aria-live="polite"></div>
+              </div>
+
+              <div class="section-block recent-section" aria-labelledby="recent-title">
+                <div class="section-heading compact">
+                  <div>
+                    <p class="eyebrow">Activity</p>
+                    <h2 id="recent-title">Recent jobs</h2>
+                  </div>
+                  <button class="text-button" type="button" data-view="jobs">View jobs</button>
+                </div>
+                <div id="recent-jobs" class="recent-jobs" aria-live="polite"></div>
+              </div>
+            </section>
+          </section>
+
+          <section id="tools-view" class="view" data-view-panel="tools" aria-labelledby="tools-title" hidden>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Command workspace</p>
+                <h1 id="tools-title">All tools</h1>
+                <p>Choose an operation, fill the required fields, then review the exact local command.</p>
+              </div>
+            </div>
+
+            <div class="tools-layout">
+              <aside class="tool-catalog" aria-label="Available commands">
+                <label class="search-field" for="tool-search">
+                  <span class="sr-only">Find a command</span>
+                  <input id="tool-search" type="search" placeholder="Find a command" autocomplete="off">
+                </label>
+                <div id="tool-list" class="tool-list" role="listbox" aria-label="LingoMux commands"></div>
+              </aside>
+
+              <section id="command-workbench" class="command-workbench" aria-live="polite">
+                <div id="command-empty" class="empty-workbench">
+                  <span class="empty-mark" aria-hidden="true">LM</span>
+                  <h2>Select a tool</h2>
+                  <p>Every available local command appears in the list.</p>
+                </div>
+
+                <div id="command-editor" hidden>
+                  <div class="command-heading">
+                    <div>
+                      <p id="command-category" class="eyebrow">Tool</p>
+                      <h2 id="command-title">Command</h2>
+                      <p id="command-summary"></p>
+                    </div>
+                    <label class="shell-select" for="shell-kind">
+                      <span>Command shell</span>
+                      <select id="shell-kind">
+                        <option value="powershell">PowerShell</option>
+                        <option value="cmd">Command Prompt</option>
+                        <option value="posix">POSIX shell</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <form id="command-form">
+                    <div id="basic-fields" class="field-grid"></div>
+                    <details id="advanced-section" class="advanced-section">
+                      <summary>
+                        <span>Advanced settings</span>
+                        <small id="advanced-count"></small>
+                      </summary>
+                      <div id="advanced-fields" class="field-grid"></div>
+                    </details>
+                  </form>
+
+                  <section class="command-preview" aria-labelledby="preview-title">
+                    <div class="preview-heading">
+                      <div>
+                        <p class="eyebrow">Command preview</p>
+                        <h3 id="preview-title">Ready for the local terminal</h3>
+                      </div>
+                      <button id="copy-command" class="text-button" type="button" disabled>Copy command</button>
+                    </div>
+                    <pre><code id="command-preview-text">Complete the required fields to build a command.</code></pre>
+                    <p id="preview-message" class="inline-message" aria-live="polite"></p>
+                  </section>
+
+                  <div class="run-bar">
+                    <div>
+                      <strong>Runs inside this workspace</strong>
+                      <span id="run-workspace">Local files stay under the selected workspace.</span>
+                    </div>
+                    <button id="run-command" class="primary-button" type="button">
+                      Run command
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <section id="jobs-view" class="view" data-view-panel="jobs" aria-labelledby="jobs-title" hidden>
+            <div class="page-heading jobs-heading">
+              <div>
+                <p class="eyebrow">Local processing</p>
+                <h1 id="jobs-title">Jobs</h1>
+                <p>Follow active commands, inspect results, or stop work that is still running.</p>
+              </div>
+              <button id="refresh-jobs" class="secondary-button" type="button">Refresh jobs</button>
+            </div>
+            <div id="job-list" class="job-list" aria-live="polite"></div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <dialog id="path-dialog" class="path-dialog" aria-labelledby="path-dialog-title">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">Workspace picker</p>
+          <h2 id="path-dialog-title">Choose a path</h2>
+        </div>
+        <button id="close-path-dialog" class="icon-button" type="button" aria-label="Close path picker">
+          Close
+        </button>
+      </div>
+      <div class="path-location">
+        <span>Current folder</span>
+        <code id="path-current">.</code>
+      </div>
+      <div id="path-actions" class="path-actions"></div>
+      <div id="path-list" class="path-list" role="list" aria-live="polite"></div>
+      <p id="path-message" class="inline-message" role="status"></p>
+    </dialog>
+
+    <template id="field-template">
+      <div class="form-field">
+        <div class="field-label-row">
+          <label></label>
+          <span class="required-mark" hidden>Required</span>
+        </div>
+        <div class="field-control"></div>
+        <p class="field-help"></p>
+      </div>
+    </template>
+
+    <template id="job-template">
+      <article class="job-card">
+        <div class="job-card-head">
+          <div>
+            <span class="job-status"></span>
+            <h2 class="job-name"></h2>
+          </div>
+          <time class="job-time"></time>
+        </div>
+        <code class="job-command"></code>
+        <p class="job-failure" hidden></p>
+        <details class="job-output" hidden>
+          <summary>Command output</summary>
+          <div class="output-columns">
+            <section class="stdout-panel" hidden>
+              <h3>Output</h3>
+              <pre class="job-stdout"></pre>
+            </section>
+            <section class="stderr-panel" hidden>
+              <h3>Errors</h3>
+              <pre class="job-stderr"></pre>
+            </section>
+          </div>
+        </details>
+        <div class="job-actions"></div>
+      </article>
+    </template>
+
+    <div id="toast-region" class="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

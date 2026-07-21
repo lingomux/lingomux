@@ -1,0 +1,968 @@
+"use strict";
+
+const API = "/api/v1";
+const ACTIVE_JOB_STATES = new Set(["queued", "running", "cancel_requested"]);
+const BASIC_FIELD_NAMES = new Set([
+  "media",
+  "subtitle",
+  "output",
+  "language",
+  "source_language",
+  "target_language",
+  "title",
+  "model",
+  "track",
+  "source_track",
+  "audio_track",
+  "reference",
+  "candidate",
+  "candidate_id",
+  "stream",
+]);
+const LONG_TEXT_FIELDS = new Set(["initial_prompt", "hotwords", "register"]);
+const TERMINAL_JOB_STATES = new Set(["succeeded", "failed", "cancelled"]);
+const CATEGORY_ORDER = [
+  "Workflows",
+  "Speech and OCR",
+  "Translation",
+  "Find subtitles",
+  "Synchronization",
+  "Package media",
+  "Inspect and check",
+  "Review",
+  "Other",
+];
+
+const state = {
+  csrfToken: "",
+  status: null,
+  commands: [],
+  selectedCommand: null,
+  preview: null,
+  previewSequence: 0,
+  previewTimer: null,
+  jobs: [],
+  jobsLoading: false,
+  jobsTimer: null,
+  pathField: null,
+  pathListing: null,
+  lastDirectory: ".",
+};
+
+const elements = {
+  sessionError: document.querySelector("#session-error"),
+  sessionErrorMessage: document.querySelector("#session-error-message"),
+  connectionDot: document.querySelector("#connection-dot"),
+  connectionLabel: document.querySelector("#connection-label"),
+  workspaceName: document.querySelector("#workspace-name"),
+  versionLabel: document.querySelector("#version-label"),
+  readyCount: document.querySelector("#ready-count"),
+  readyDetail: document.querySelector("#ready-detail"),
+  capabilityList: document.querySelector("#capability-list"),
+  recentJobs: document.querySelector("#recent-jobs"),
+  navJobCount: document.querySelector("#nav-job-count"),
+  toolSearch: document.querySelector("#tool-search"),
+  toolList: document.querySelector("#tool-list"),
+  commandEmpty: document.querySelector("#command-empty"),
+  commandEditor: document.querySelector("#command-editor"),
+  commandCategory: document.querySelector("#command-category"),
+  commandTitle: document.querySelector("#command-title"),
+  commandSummary: document.querySelector("#command-summary"),
+  commandForm: document.querySelector("#command-form"),
+  basicFields: document.querySelector("#basic-fields"),
+  advancedFields: document.querySelector("#advanced-fields"),
+  advancedSection: document.querySelector("#advanced-section"),
+  advancedCount: document.querySelector("#advanced-count"),
+  shellKind: document.querySelector("#shell-kind"),
+  previewText: document.querySelector("#command-preview-text"),
+  previewMessage: document.querySelector("#preview-message"),
+  copyCommand: document.querySelector("#copy-command"),
+  runCommand: document.querySelector("#run-command"),
+  runWorkspace: document.querySelector("#run-workspace"),
+  jobList: document.querySelector("#job-list"),
+  pathDialog: document.querySelector("#path-dialog"),
+  pathDialogTitle: document.querySelector("#path-dialog-title"),
+  pathCurrent: document.querySelector("#path-current"),
+  pathActions: document.querySelector("#path-actions"),
+  pathList: document.querySelector("#path-list"),
+  pathMessage: document.querySelector("#path-message"),
+  toastRegion: document.querySelector("#toast-region"),
+  fieldTemplate: document.querySelector("#field-template"),
+  jobTemplate: document.querySelector("#job-template"),
+};
+
+class ApiError extends Error {
+  constructor(message, status, code) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function commandCategory(name) {
+  if (["run", "speech"].includes(name)) return "Workflows";
+  if (["transcribe", "transcribe-fast", "transcribe-whisperx", "ocr"].includes(name)) {
+    return "Speech and OCR";
+  }
+  if (name === "translate") return "Translation";
+  if (["search-subtitles", "fetch-subtitle"].includes(name)) return "Find subtitles";
+  if (["sync", "sync-audio"].includes(name)) return "Synchronization";
+  if (["extract", "style", "mux", "burn"].includes(name)) return "Package media";
+  if (["doctor", "inspect", "lint", "validate", "verify", "verify-manifest", "plan"].includes(name)) {
+    return "Inspect and check";
+  }
+  if (name === "review") return "Review";
+  return "Other";
+}
+
+function humanize(value) {
+  return value
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function normalizedError(error, fallback) {
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+}
+
+async function apiRequest(path, options = {}) {
+  const response = await fetch(path, {
+    cache: "no-store",
+    credentials: "same-origin",
+    ...options,
+  });
+  const contentType = response.headers.get("content-type") || "";
+  let payload = null;
+  if (contentType.includes("application/json")) {
+    payload = await response.json();
+  } else if (response.status !== 204) {
+    payload = await response.text();
+  }
+  if (!response.ok) {
+    const apiError = payload && typeof payload === "object" ? payload.error : null;
+    throw new ApiError(
+      apiError?.message || `Studio request failed with status ${response.status}`,
+      response.status,
+      apiError?.code || "request-failed",
+    );
+  }
+  return payload;
+}
+
+async function postJson(path, payload) {
+  return apiRequest(path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-LingoMux-CSRF": state.csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+async function postAction(path) {
+  return apiRequest(path, {
+    method: "POST",
+    headers: { "X-LingoMux-CSRF": state.csrfToken },
+  });
+}
+
+async function establishSession() {
+  try {
+    const resumed = await apiRequest(`${API}/session`);
+    state.csrfToken = resumed.csrf_token;
+    return;
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error;
+  }
+
+  const url = new URL(window.location.href);
+  const launchToken = url.searchParams.get("token");
+  if (!launchToken) {
+    throw new ApiError("The Studio launch token is missing. Start a new local session.", 401, "token-missing");
+  }
+  const bootstrapped = await apiRequest(
+    `${API}/session?token=${encodeURIComponent(launchToken)}`,
+    { method: "POST" },
+  );
+  state.csrfToken = bootstrapped.csrf_token;
+  url.searchParams.delete("token");
+  window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
+}
+
+async function loadStudioData() {
+  const [status, commands, jobs] = await Promise.all([
+    apiRequest(`${API}/status`),
+    apiRequest(`${API}/commands`),
+    apiRequest(`${API}/jobs`),
+  ]);
+  state.status = status;
+  state.commands = commands;
+  state.jobs = jobs;
+  renderStatus();
+  renderToolList();
+  renderJobs();
+  renderRecentJobs();
+}
+
+function renderStatus() {
+  const status = state.status;
+  if (!status) return;
+  elements.workspaceName.textContent = status.workspace;
+  elements.workspaceName.title = status.workspace;
+  elements.versionLabel.textContent = `v${status.version}`;
+  elements.runWorkspace.textContent = status.workspace;
+  elements.connectionDot.className = "status-dot ready";
+  elements.connectionLabel.textContent = "Local session ready";
+
+  const capabilities = Array.isArray(status.capabilities) ? status.capabilities : [];
+  const available = capabilities.filter((item) => item.available).length;
+  const missingRequired = capabilities.filter((item) => item.required && !item.available);
+  elements.readyCount.textContent = `${available} of ${capabilities.length} tools ready`;
+  elements.readyDetail.textContent = missingRequired.length
+    ? `${missingRequired.length} required tool${missingRequired.length === 1 ? " is" : "s are"} missing`
+    : "Required media tools are available";
+  renderCapabilities(capabilities);
+}
+
+function renderCapabilities(capabilities) {
+  elements.capabilityList.replaceChildren();
+  if (!capabilities.length) {
+    elements.capabilityList.append(createEmptyNote("No capability report is available."));
+    return;
+  }
+  const ordered = [...capabilities].sort((left, right) => {
+    if (left.required !== right.required) return left.required ? -1 : 1;
+    if (left.available !== right.available) return left.available ? -1 : 1;
+    return left.label.localeCompare(right.label);
+  });
+  ordered.forEach((capability) => {
+    const row = document.createElement("div");
+    row.className = "capability-row";
+
+    const dot = document.createElement("span");
+    dot.className = `status-dot ${capability.available ? "ready" : "error"}`;
+    dot.setAttribute("aria-hidden", "true");
+
+    const copy = document.createElement("span");
+    copy.className = "capability-copy";
+    const label = document.createElement("strong");
+    label.textContent = capability.label;
+    const detail = document.createElement("small");
+    detail.textContent = capability.detail || (capability.available ? "Available" : "Not found");
+    copy.append(label, detail);
+
+    const kind = document.createElement("span");
+    kind.className = "capability-kind";
+    kind.textContent = capability.required ? "Required" : capability.kind;
+    row.append(dot, copy, kind);
+    elements.capabilityList.append(row);
+  });
+}
+
+function createEmptyNote(message) {
+  const note = document.createElement("p");
+  note.className = "empty-note";
+  note.textContent = message;
+  return note;
+}
+
+function showView(viewName, updateHash = true) {
+  document.querySelectorAll("[data-view-panel]").forEach((panel) => {
+    const active = panel.dataset.viewPanel === viewName;
+    panel.hidden = !active;
+    panel.classList.toggle("active", active);
+  });
+  document.querySelectorAll(".nav-item[data-view]").forEach((button) => {
+    const active = button.dataset.view === viewName;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+  if (updateHash) window.history.replaceState({}, document.title, `#${viewName}`);
+  document.querySelector("#main-content").focus({ preventScroll: true });
+}
+
+function renderToolList() {
+  const query = elements.toolSearch.value.trim().toLocaleLowerCase();
+  const visible = state.commands
+    .filter((command) => {
+      if (!query) return true;
+      return `${command.name} ${command.summary}`.toLocaleLowerCase().includes(query);
+    })
+    .sort((left, right) => {
+      const categoryDifference = CATEGORY_ORDER.indexOf(commandCategory(left.name))
+        - CATEGORY_ORDER.indexOf(commandCategory(right.name));
+      return categoryDifference || left.name.localeCompare(right.name);
+    });
+
+  elements.toolList.replaceChildren();
+  if (!visible.length) {
+    elements.toolList.append(createEmptyNote("No command matches this search."));
+    return;
+  }
+  visible.forEach((command) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tool-item";
+    button.dataset.command = command.name;
+    button.setAttribute("role", "option");
+    const selected = state.selectedCommand?.name === command.name;
+    button.classList.toggle("selected", selected);
+    button.setAttribute("aria-selected", String(selected));
+    const name = document.createElement("strong");
+    name.textContent = humanize(command.name);
+    const category = document.createElement("span");
+    category.textContent = commandCategory(command.name);
+    button.append(name, category);
+    elements.toolList.append(button);
+  });
+}
+
+function selectCommand(name, focusForm = true) {
+  const command = state.commands.find((item) => item.name === name);
+  if (!command) {
+    showToast(`The ${humanize(name)} command is not available.`, true);
+    return;
+  }
+  state.selectedCommand = command;
+  state.preview = null;
+  state.previewSequence += 1;
+  showView("tools");
+  renderToolList();
+  renderCommandForm(command);
+  if (focusForm) elements.commandTitle.focus({ preventScroll: true });
+}
+
+function isBasicField(field) {
+  return field.required || BASIC_FIELD_NAMES.has(field.name);
+}
+
+function renderCommandForm(command) {
+  elements.commandEmpty.hidden = true;
+  elements.commandEditor.hidden = false;
+  elements.commandCategory.textContent = commandCategory(command.name);
+  elements.commandTitle.textContent = humanize(command.name);
+  elements.commandTitle.tabIndex = -1;
+  elements.commandSummary.textContent = command.summary;
+  elements.basicFields.replaceChildren();
+  elements.advancedFields.replaceChildren();
+  elements.advancedSection.open = false;
+
+  const advanced = [];
+  command.fields.forEach((field) => {
+    const rendered = createCommandField(field);
+    if (isBasicField(field)) elements.basicFields.append(rendered);
+    else {
+      advanced.push(field);
+      elements.advancedFields.append(rendered);
+    }
+  });
+  elements.advancedSection.hidden = advanced.length === 0;
+  elements.advancedCount.textContent = `${advanced.length} optional field${advanced.length === 1 ? "" : "s"}`;
+  elements.previewText.textContent = "Complete the required fields to build a command.";
+  elements.previewMessage.textContent = "";
+  elements.previewMessage.className = "inline-message";
+  elements.copyCommand.disabled = true;
+  elements.runCommand.disabled = false;
+  schedulePreview();
+}
+
+function createCommandField(field) {
+  const fragment = elements.fieldTemplate.content.cloneNode(true);
+  const wrapper = fragment.querySelector(".form-field");
+  const label = fragment.querySelector("label");
+  const required = fragment.querySelector(".required-mark");
+  const controlHost = fragment.querySelector(".field-control");
+  const help = fragment.querySelector(".field-help");
+  const inputId = `field-${field.name}`;
+
+  label.textContent = field.label;
+  label.htmlFor = inputId;
+  required.hidden = !field.required;
+  help.textContent = field.help || fieldHint(field);
+  if (field.multiple || LONG_TEXT_FIELDS.has(field.name)) wrapper.classList.add("full-width");
+
+  if (field.value_kind === "boolean") {
+    wrapper.classList.add("boolean-field");
+    const booleanControl = document.createElement("div");
+    booleanControl.className = "boolean-control";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.id = inputId;
+    input.name = field.name;
+    input.checked = Boolean(field.default);
+    input.dataset.valueKind = field.value_kind;
+    input.setAttribute("role", "switch");
+    const stateLabel = document.createElement("span");
+    const updateLabel = () => {
+      stateLabel.textContent = input.checked ? "Enabled" : "Disabled";
+    };
+    input.addEventListener("change", updateLabel);
+    updateLabel();
+    booleanControl.append(input, stateLabel);
+    controlHost.append(booleanControl);
+    return fragment;
+  }
+
+  let input;
+  if (field.multiple || LONG_TEXT_FIELDS.has(field.name)) {
+    input = document.createElement("textarea");
+    input.rows = field.multiple ? 4 : 3;
+    input.dataset.multiple = String(field.multiple);
+  } else if (field.value_kind === "choice") {
+    input = document.createElement("select");
+    if (!field.required && field.default === null) {
+      const empty = document.createElement("option");
+      empty.value = "";
+      empty.textContent = "Use automatic choice";
+      input.append(empty);
+    }
+    field.choices.forEach((choice) => {
+      const option = document.createElement("option");
+      option.value = choice;
+      option.textContent = choice;
+      input.append(option);
+    });
+  } else {
+    input = document.createElement("input");
+    if (field.value_kind === "integer" || field.value_kind === "float") {
+      input.type = "number";
+      input.step = field.value_kind === "integer" ? "1" : "any";
+      if (field.minimum !== null) input.min = String(field.minimum);
+      if (field.maximum !== null) input.max = String(field.maximum);
+    } else {
+      input.type = "text";
+    }
+  }
+
+  input.id = inputId;
+  input.name = field.name;
+  input.required = field.required;
+  input.dataset.valueKind = field.value_kind;
+  input.dir = "auto";
+  input.autocomplete = "off";
+  if (field.default !== null) {
+    input.value = Array.isArray(field.default) ? field.default.join("\n") : String(field.default);
+  }
+  if (field.value_kind === "path") {
+    input.placeholder = field.path_exists ? "Choose a workspace path" : "Path under the workspace";
+    input.spellcheck = false;
+    const pathControl = document.createElement("div");
+    pathControl.className = "path-control";
+    const browse = document.createElement("button");
+    browse.type = "button";
+    browse.className = "browse-button";
+    browse.dataset.browseField = field.name;
+    browse.textContent = "Browse";
+    pathControl.append(input, browse);
+    controlHost.append(pathControl);
+  } else {
+    controlHost.append(input);
+  }
+  return fragment;
+}
+
+function fieldHint(field) {
+  if (field.value_kind === "path") {
+    return field.path_exists
+      ? "Select an existing path inside the Studio workspace."
+      : "Enter a destination inside the Studio workspace.";
+  }
+  if (field.value_kind === "choice" && field.choices.length) {
+    return `Accepted values: ${field.choices.join(", ")}`;
+  }
+  if (field.minimum !== null || field.maximum !== null) {
+    const lower = field.minimum !== null ? field.minimum : "no minimum";
+    const upper = field.maximum !== null ? field.maximum : "no maximum";
+    return `Accepted range: ${lower} to ${upper}`;
+  }
+  return field.required ? "This value is required." : "Optional setting.";
+}
+
+function collectCommandRequest(reportErrors = false) {
+  if (!state.selectedCommand) return null;
+  const valid = reportErrors
+    ? elements.commandForm.reportValidity()
+    : elements.commandForm.checkValidity();
+  if (!valid) return null;
+  const values = {};
+  state.selectedCommand.fields.forEach((field) => {
+    const input = document.querySelector(`#field-${CSS.escape(field.name)}`);
+    if (!input) return;
+    if (field.value_kind === "boolean") {
+      values[field.name] = input.checked;
+      return;
+    }
+    const raw = input.value;
+    if (!raw.trim()) return;
+    if (field.multiple) {
+      values[field.name] = raw
+        .split(/\r?\n/)
+        .map((item) => item.trim())
+        .filter(Boolean);
+    } else if (field.value_kind === "integer") {
+      values[field.name] = Number.parseInt(raw, 10);
+    } else if (field.value_kind === "float") {
+      values[field.name] = Number(raw);
+    } else {
+      values[field.name] = raw;
+    }
+  });
+  return {
+    command: state.selectedCommand.name,
+    values,
+    shell: elements.shellKind.value,
+  };
+}
+
+function schedulePreview() {
+  window.clearTimeout(state.previewTimer);
+  state.previewTimer = window.setTimeout(refreshPreview, 260);
+}
+
+async function refreshPreview() {
+  const request = collectCommandRequest(false);
+  state.preview = null;
+  elements.copyCommand.disabled = true;
+  if (!request) {
+    elements.previewText.textContent = "Complete the required fields to build a command.";
+    elements.previewMessage.textContent = "";
+    elements.previewMessage.className = "inline-message";
+    return;
+  }
+  const sequence = ++state.previewSequence;
+  elements.previewText.textContent = "Building command preview";
+  elements.previewMessage.textContent = "";
+  try {
+    const preview = await postJson(`${API}/preview`, request);
+    if (sequence !== state.previewSequence) return;
+    state.preview = preview;
+    elements.previewText.textContent = preview.rendered;
+    elements.copyCommand.disabled = false;
+    elements.previewMessage.textContent = `${preview.arguments.length} command part${preview.arguments.length === 1 ? "" : "s"}`;
+    elements.previewMessage.className = "inline-message";
+  } catch (error) {
+    if (sequence !== state.previewSequence) return;
+    elements.previewText.textContent = "Command preview is not ready.";
+    elements.previewMessage.textContent = normalizedError(error, "Could not build the command.");
+    elements.previewMessage.className = "inline-message error";
+  }
+}
+
+async function copyPreview() {
+  if (!state.preview?.rendered) return;
+  try {
+    await navigator.clipboard.writeText(state.preview.rendered);
+    showToast("Command copied to the clipboard.");
+  } catch (error) {
+    showToast(normalizedError(error, "Could not copy the command."), true);
+  }
+}
+
+async function submitSelectedCommand() {
+  const operation = collectCommandRequest(true);
+  if (!operation) {
+    showToast("Complete the required fields before starting the job.", true);
+    return;
+  }
+  elements.runCommand.disabled = true;
+  elements.runCommand.textContent = "Starting job";
+  try {
+    const job = await postJson(`${API}/jobs`, { operation });
+    state.jobs = [job, ...state.jobs.filter((item) => item.job_id !== job.job_id)];
+    renderJobs();
+    renderRecentJobs();
+    showView("jobs");
+    showToast(`${humanize(operation.command)} started.`);
+    scheduleJobPoll(200);
+  } catch (error) {
+    showToast(normalizedError(error, "Could not start the job."), true);
+  } finally {
+    elements.runCommand.disabled = false;
+    elements.runCommand.textContent = "Run command";
+  }
+}
+
+async function refreshJobs(showErrors = false) {
+  if (state.jobsLoading || !state.csrfToken) return;
+  state.jobsLoading = true;
+  try {
+    state.jobs = await apiRequest(`${API}/jobs`);
+    renderJobs();
+    renderRecentJobs();
+  } catch (error) {
+    if (showErrors) showToast(normalizedError(error, "Could not refresh jobs."), true);
+  } finally {
+    state.jobsLoading = false;
+    scheduleJobPoll(state.jobs.some((job) => ACTIVE_JOB_STATES.has(job.status)) ? 1200 : 5000);
+  }
+}
+
+function scheduleJobPoll(delay) {
+  window.clearTimeout(state.jobsTimer);
+  if (document.hidden) return;
+  state.jobsTimer = window.setTimeout(() => refreshJobs(false), delay);
+}
+
+function renderJobs() {
+  elements.jobList.replaceChildren();
+  const activeCount = state.jobs.filter((job) => ACTIVE_JOB_STATES.has(job.status)).length;
+  elements.navJobCount.hidden = activeCount === 0;
+  elements.navJobCount.textContent = String(activeCount);
+  if (!state.jobs.length) {
+    elements.jobList.append(createEmptyNote("No jobs have been started in this Studio session."));
+    return;
+  }
+  state.jobs.forEach((job) => elements.jobList.append(createJobCard(job)));
+}
+
+function createJobCard(job) {
+  const fragment = elements.jobTemplate.content.cloneNode(true);
+  const card = fragment.querySelector(".job-card");
+  card.classList.add(job.status);
+  card.dataset.jobId = job.job_id;
+  fragment.querySelector(".job-status").textContent = job.status.replaceAll("_", " ");
+  fragment.querySelector(".job-name").textContent = humanize(job.preview.command);
+  const time = fragment.querySelector(".job-time");
+  const stamp = job.finished_at || job.started_at || job.created_at;
+  time.dateTime = stamp;
+  time.textContent = formatDate(stamp);
+  fragment.querySelector(".job-command").textContent = job.preview.rendered;
+
+  const failure = fragment.querySelector(".job-failure");
+  if (job.failure) {
+    failure.hidden = false;
+    failure.textContent = job.failure;
+  }
+  const output = fragment.querySelector(".job-output");
+  const stdoutPanel = fragment.querySelector(".stdout-panel");
+  const stderrPanel = fragment.querySelector(".stderr-panel");
+  if (job.stdout) {
+    output.hidden = false;
+    stdoutPanel.hidden = false;
+    fragment.querySelector(".job-stdout").textContent = job.stdout;
+  }
+  if (job.stderr) {
+    output.hidden = false;
+    stderrPanel.hidden = false;
+    fragment.querySelector(".job-stderr").textContent = job.stderr;
+  }
+  if (job.output_truncated) {
+    const warning = document.createElement("p");
+    warning.className = "inline-message";
+    warning.textContent = "Command output was shortened to the Studio log limit.";
+    output.after(warning);
+  }
+
+  const actions = fragment.querySelector(".job-actions");
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "secondary-button";
+  copy.dataset.copyJob = job.job_id;
+  copy.textContent = "Copy command";
+  actions.append(copy);
+  if (ACTIVE_JOB_STATES.has(job.status)) {
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "danger-button";
+    cancel.dataset.cancelJob = job.job_id;
+    cancel.textContent = job.status === "cancel_requested" ? "Stopping" : "Cancel job";
+    cancel.disabled = job.status === "cancel_requested";
+    actions.append(cancel);
+  }
+  return fragment;
+}
+
+function renderRecentJobs() {
+  elements.recentJobs.replaceChildren();
+  if (!state.jobs.length) {
+    elements.recentJobs.append(createEmptyNote("Your latest jobs will appear here."));
+    return;
+  }
+  state.jobs.slice(0, 5).forEach((job) => {
+    const row = document.createElement("div");
+    row.className = "recent-job-row";
+    const copy = document.createElement("span");
+    copy.className = "recent-job-copy";
+    const name = document.createElement("strong");
+    name.textContent = humanize(job.preview.command);
+    const command = document.createElement("small");
+    command.textContent = job.preview.rendered;
+    copy.append(name, command);
+    const status = document.createElement("span");
+    status.className = "mini-status";
+    status.textContent = job.status.replaceAll("_", " ");
+    row.append(copy, status);
+    elements.recentJobs.append(row);
+  });
+}
+
+function formatDate(value) {
+  if (!value) return "Pending";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Unknown time";
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+async function cancelJob(jobId) {
+  const job = state.jobs.find((item) => item.job_id === jobId);
+  if (!job || TERMINAL_JOB_STATES.has(job.status)) return;
+  try {
+    const updated = await postAction(`${API}/jobs/${encodeURIComponent(jobId)}/cancel`);
+    state.jobs = state.jobs.map((item) => (item.job_id === jobId ? updated : item));
+    renderJobs();
+    renderRecentJobs();
+    showToast(`${humanize(job.preview.command)} is stopping.`);
+    scheduleJobPoll(250);
+  } catch (error) {
+    showToast(normalizedError(error, "Could not cancel the job."), true);
+  }
+}
+
+async function copyJobCommand(jobId) {
+  const job = state.jobs.find((item) => item.job_id === jobId);
+  if (!job) return;
+  try {
+    await navigator.clipboard.writeText(job.preview.rendered);
+    showToast("Job command copied to the clipboard.");
+  } catch (error) {
+    showToast(normalizedError(error, "Could not copy the job command."), true);
+  }
+}
+
+function findCommandField(name) {
+  return state.selectedCommand?.fields.find((field) => field.name === name) || null;
+}
+
+async function openPathPicker(fieldName) {
+  const field = findCommandField(fieldName);
+  if (!field) return;
+  state.pathField = field;
+  elements.pathDialogTitle.textContent = `Choose ${field.label}`;
+  elements.pathMessage.textContent = "";
+  if (!elements.pathDialog.open) elements.pathDialog.showModal();
+  await loadPathListing(state.lastDirectory);
+}
+
+async function loadPathListing(relativePath) {
+  elements.pathList.replaceChildren(createEmptyNote("Reading workspace folder"));
+  elements.pathActions.replaceChildren();
+  elements.pathMessage.textContent = "";
+  try {
+    const listing = await apiRequest(`${API}/files?path=${encodeURIComponent(relativePath || ".")}`);
+    state.pathListing = listing;
+    state.lastDirectory = listing.path;
+    renderPathListing(listing);
+  } catch (error) {
+    elements.pathList.replaceChildren();
+    elements.pathMessage.textContent = normalizedError(error, "Could not read this workspace folder.");
+    elements.pathMessage.className = "inline-message error";
+  }
+}
+
+function renderPathListing(listing) {
+  elements.pathCurrent.textContent = listing.path;
+  elements.pathCurrent.title = listing.path;
+  elements.pathActions.replaceChildren();
+  elements.pathList.replaceChildren();
+  elements.pathMessage.className = "inline-message";
+  if (listing.parent !== null) {
+    const parent = document.createElement("button");
+    parent.type = "button";
+    parent.className = "secondary-button";
+    parent.dataset.openDirectory = listing.parent;
+    parent.textContent = "Parent folder";
+    elements.pathActions.append(parent);
+  }
+  if (state.pathField?.directory_okay) {
+    const chooseFolder = document.createElement("button");
+    chooseFolder.type = "button";
+    chooseFolder.className = "primary-button";
+    chooseFolder.dataset.choosePath = listing.path;
+    chooseFolder.textContent = "Use this folder";
+    elements.pathActions.append(chooseFolder);
+  }
+  if (!listing.entries.length) {
+    elements.pathList.append(createEmptyNote("This folder is empty."));
+  }
+  listing.entries.forEach((entry) => {
+    const row = document.createElement("div");
+    row.className = "path-entry";
+    row.setAttribute("role", "listitem");
+    const kind = document.createElement("span");
+    kind.className = "entry-kind";
+    kind.textContent = entry.kind === "directory" ? "DIR" : "FILE";
+    const copy = document.createElement("span");
+    copy.className = "path-entry-copy";
+    const name = document.createElement("strong");
+    name.textContent = entry.name;
+    name.dir = "auto";
+    const detail = document.createElement("small");
+    detail.textContent = entry.kind === "directory" ? "Folder" : formatBytes(entry.size_bytes);
+    copy.append(name, detail);
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "secondary-button";
+    if (entry.kind === "directory") {
+      action.dataset.openDirectory = entry.path;
+      action.textContent = "Open";
+    } else {
+      action.dataset.choosePath = entry.path;
+      action.textContent = "Choose";
+      action.disabled = !state.pathField?.file_okay;
+    }
+    row.append(kind, copy, action);
+    elements.pathList.append(row);
+  });
+  if (listing.truncated) {
+    elements.pathMessage.textContent = "This folder has more entries than Studio can show at once.";
+  } else {
+    elements.pathMessage.textContent = `${listing.entries.length} item${listing.entries.length === 1 ? "" : "s"}`;
+  }
+}
+
+function choosePath(path) {
+  if (!state.pathField) return;
+  const input = document.querySelector(`#field-${CSS.escape(state.pathField.name)}`);
+  if (!input) return;
+  if (state.pathField.multiple) {
+    const existing = input.value.trim();
+    input.value = existing ? `${existing}\n${path}` : path;
+  } else {
+    input.value = path;
+  }
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  elements.pathDialog.close();
+  input.focus();
+}
+
+function formatBytes(value) {
+  if (!Number.isFinite(value)) return "File";
+  if (value < 1024) return `${value} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let size = value;
+  let unit = -1;
+  do {
+    size /= 1024;
+    unit += 1;
+  } while (size >= 1024 && unit < units.length - 1);
+  return `${size.toFixed(size >= 10 ? 0 : 1)} ${units[unit]}`;
+}
+
+function showToast(message, isError = false) {
+  const toast = document.createElement("div");
+  toast.className = `toast${isError ? " error" : ""}`;
+  toast.textContent = message;
+  elements.toastRegion.replaceChildren(toast);
+  window.setTimeout(() => {
+    if (toast.isConnected) toast.remove();
+  }, 4200);
+}
+
+async function refreshAllData() {
+  try {
+    await loadStudioData();
+    showToast("Studio data refreshed.");
+  } catch (error) {
+    showToast(normalizedError(error, "Could not refresh Studio."), true);
+  }
+}
+
+function toggleDirection() {
+  const rtl = document.documentElement.dir !== "rtl";
+  document.documentElement.dir = rtl ? "rtl" : "ltr";
+  document.querySelector("#direction-toggle").textContent = rtl ? "Use LTR layout" : "Use RTL layout";
+}
+
+function bindEvents() {
+  document.addEventListener("click", (event) => {
+    const viewButton = event.target.closest("[data-view]");
+    if (viewButton) {
+      showView(viewButton.dataset.view);
+      return;
+    }
+    const quickCommand = event.target.closest("[data-select-command]");
+    if (quickCommand) {
+      selectCommand(quickCommand.dataset.selectCommand);
+      return;
+    }
+    const tool = event.target.closest(".tool-item[data-command]");
+    if (tool) {
+      selectCommand(tool.dataset.command, false);
+      return;
+    }
+    const browse = event.target.closest("[data-browse-field]");
+    if (browse) {
+      openPathPicker(browse.dataset.browseField);
+      return;
+    }
+    const directory = event.target.closest("[data-open-directory]");
+    if (directory) {
+      loadPathListing(directory.dataset.openDirectory);
+      return;
+    }
+    const path = event.target.closest("[data-choose-path]");
+    if (path) {
+      choosePath(path.dataset.choosePath);
+      return;
+    }
+    const cancel = event.target.closest("[data-cancel-job]");
+    if (cancel) {
+      cancelJob(cancel.dataset.cancelJob);
+      return;
+    }
+    const copy = event.target.closest("[data-copy-job]");
+    if (copy) copyJobCommand(copy.dataset.copyJob);
+  });
+
+  elements.toolSearch.addEventListener("input", renderToolList);
+  elements.commandForm.addEventListener("input", schedulePreview);
+  elements.commandForm.addEventListener("change", schedulePreview);
+  elements.shellKind.addEventListener("change", schedulePreview);
+  elements.copyCommand.addEventListener("click", copyPreview);
+  elements.runCommand.addEventListener("click", submitSelectedCommand);
+  document.querySelector("#refresh-button").addEventListener("click", refreshAllData);
+  document.querySelector("#refresh-jobs").addEventListener("click", () => refreshJobs(true));
+  document.querySelector("#close-path-dialog").addEventListener("click", () => elements.pathDialog.close());
+  document.querySelector("#direction-toggle").addEventListener("click", toggleDirection);
+  elements.pathDialog.addEventListener("click", (event) => {
+    if (event.target === elements.pathDialog) elements.pathDialog.close();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) window.clearTimeout(state.jobsTimer);
+    else scheduleJobPoll(100);
+  });
+  window.addEventListener("hashchange", () => {
+    const requested = window.location.hash.slice(1);
+    if (["home", "tools", "jobs"].includes(requested)) showView(requested, false);
+  });
+}
+
+async function startStudio() {
+  bindEvents();
+  try {
+    await establishSession();
+    await loadStudioData();
+    const requestedView = window.location.hash.slice(1);
+    showView(["home", "tools", "jobs"].includes(requestedView) ? requestedView : "home", false);
+    scheduleJobPoll(state.jobs.some((job) => ACTIVE_JOB_STATES.has(job.status)) ? 500 : 4000);
+  } catch (error) {
+    elements.connectionDot.className = "status-dot error";
+    elements.connectionLabel.textContent = "Session unavailable";
+    elements.sessionError.hidden = false;
+    elements.sessionErrorMessage.textContent = normalizedError(error, "Studio could not start.");
+    document.querySelectorAll("[data-view-panel]").forEach((panel) => {
+      panel.hidden = true;
+    });
+  }
+}
+
+startStudio();

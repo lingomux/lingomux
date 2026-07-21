@@ -1,0 +1,76 @@
+import re
+from importlib.resources import files
+
+
+def studio_assets() -> tuple[str, str, str]:
+    static = files("lingomux.studio").joinpath("static")
+    return (
+        static.joinpath("index.html").read_text(encoding="utf-8"),
+        static.joinpath("app.css").read_text(encoding="utf-8"),
+        static.joinpath("app.js").read_text(encoding="utf-8"),
+    )
+
+
+def test_studio_assets_are_packaged_without_inline_code() -> None:
+    html, css, script = studio_assets()
+
+    assert '<link rel="stylesheet" href="/app.css">' in html
+    assert '<script src="/app.js" defer></script>' in html
+    assert "<style" not in html.casefold()
+    assert not re.search(r"<script(?![^>]+src=)", html, flags=re.IGNORECASE)
+    assert not re.search(r"\son[a-z]+\s*=", html, flags=re.IGNORECASE)
+    assert "https://" not in html + css + script
+    assert "http://" not in html + css + script
+
+
+def test_studio_client_covers_local_api_routes() -> None:
+    html, _, script = studio_assets()
+
+    for route in (
+        "/session",
+        "/status",
+        "/commands",
+        "/files?path=",
+        "/preview",
+        "/jobs",
+        "/cancel",
+    ):
+        assert route in script
+
+    assert 'id="command-form"' in html
+    assert 'id="advanced-section"' in html
+    assert 'id="command-preview-text"' in html
+    assert 'id="path-dialog"' in html
+    assert 'id="job-list"' in html
+    assert "command.fields.forEach" in script
+    assert "X-LingoMux-CSRF" in script
+
+
+def test_studio_client_has_accessible_local_controls() -> None:
+    html, css, script = studio_assets()
+
+    assert 'class="skip-link"' in html
+    assert 'aria-label="Main navigation"' in html
+    assert 'aria-live="polite"' in html
+    assert 'role="alert"' in html
+    assert 'input.dir = "auto"' in script
+    assert ":focus-visible" in css
+    assert "prefers-reduced-motion" in css
+    assert ".innerHTML" not in script
+    assert "eval(" not in script
+
+
+def test_studio_assets_follow_project_text_rules() -> None:
+    content = "\n".join(studio_assets()).casefold()
+
+    assert "\u2014" not in content
+    assert "\u2013" not in content
+    for blocked in (
+        "seam" + "less",
+        "uti" + "lize",
+        "lever" + "age",
+        "ro" + "bust",
+        "dive" + " into",
+        "in" + " conclusion",
+    ):
+        assert blocked not in content
