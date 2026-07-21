@@ -8,6 +8,7 @@ from lingomux.studio import (
     CommandPreview,
     CommandRequest,
     CommandValueKind,
+    ShellKind,
 )
 
 
@@ -59,7 +60,7 @@ def test_command_preview_keeps_argv_separate() -> None:
     preview = CommandPreview(
         command="inspect",
         arguments=("inspect", "film name.mkv"),
-        shell="powershell",
+        shell=ShellKind.POWERSHELL,
         rendered="lingomux inspect 'film name.mkv'",
     )
 
