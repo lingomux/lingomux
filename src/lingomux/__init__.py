@@ -5,6 +5,14 @@ try:
 except PackageNotFoundError:
     __version__ = "0.1.0a1"
 
+from lingomux.automatic import (
+    AutomaticBurnResult,
+    AutomaticBurnTimings,
+    AutomaticSubtitleSelection,
+    burn_automatically,
+    find_local_subtitle,
+    select_embedded_subtitle,
+)
 from lingomux.errors import LingoMuxError
 from lingomux.manifest import read_manifest_schema
 from lingomux.manifest_validation import (
@@ -19,6 +27,9 @@ from lingomux.speech_pipeline import run_speech_subtitle_pipeline
 
 __all__ = [
     "LingoMuxError",
+    "AutomaticBurnResult",
+    "AutomaticBurnTimings",
+    "AutomaticSubtitleSelection",
     "PipelineStage",
     "ProgressCallback",
     "ProgressEvent",
@@ -26,9 +37,12 @@ __all__ = [
     "ManifestVerificationIssue",
     "ManifestVerificationReport",
     "__version__",
+    "burn_automatically",
+    "find_local_subtitle",
     "plan_pipeline",
     "read_manifest_schema",
     "run_embedded_subtitle_pipeline",
     "run_speech_subtitle_pipeline",
+    "select_embedded_subtitle",
     "verify_manifest",
 ]

@@ -1,0 +1,356 @@
+from __future__ import annotations
+
+import re
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+from time import perf_counter
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from lingomux.acquisition import (
+    AcquisitionRequestLimits,
+    SubtitleAcquisitionProvider,
+    acquire_media_subtitle,
+)
+from lingomux.errors import InvalidInputError
+from lingomux.languages import languages_match, normalize_language_tag
+from lingomux.media import (
+    BurnResult,
+    burn_subtitle,
+    extract_subtitle,
+    probe_media,
+    select_automatic_video_encoder,
+)
+from lingomux.media.extract import TEXT_SUBTITLE_CODECS
+from lingomux.media.models import MediaReport, StreamInfo
+from lingomux.paths import prepare_output
+from lingomux.subtitles import AssStyle, SubtitleSubtype, infer_subtitle_subtype
+
+SUPPORTED_SIDECAR_SUFFIXES = frozenset({".ass", ".srt", ".ssa", ".vtt"})
+REJECTED_SIDECAR_WORDS = frozenset({"commentary", "forced", "karaoke", "lyrics", "signs"})
+CHECKED_SIDECAR_WORDS = frozenset({"checked", "clean", "cleaned", "reviewed"})
+LANGUAGE_NAME_ALIASES: dict[str, frozenset[str]] = {
+    "ar": frozenset({"arabic"}),
+    "fa": frozenset({"farsi", "persian"}),
+    "he": frozenset({"hebrew"}),
+    "ur": frozenset({"urdu"}),
+}
+
+SubtitleProviderFactory = Callable[[], SubtitleAcquisitionProvider]
+AutomaticSubtitleSource = Literal["explicit", "local", "embedded", "provider"]
+
+
+class AutomaticSubtitleSelection(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    source: AutomaticSubtitleSource
+    detail: str
+    stream_index: int | None = None
+    provider_id: str | None = None
+    candidate_id: str | None = None
+    media_hash_match: bool | None = None
+    synchronized: bool = False
+
+
+class AutomaticBurnTimings(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    inspection_seconds: float = Field(ge=0)
+    subtitle_seconds: float = Field(ge=0)
+    encoder_probe_seconds: float = Field(ge=0)
+    encoding_seconds: float = Field(ge=0)
+    total_seconds: float = Field(ge=0)
+
+
+class AutomaticBurnResult(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    output: str
+    language: str
+    selection: AutomaticSubtitleSelection
+    burn: BurnResult
+    timings: AutomaticBurnTimings
+
+
+def find_local_subtitle(media: Path, *, language: str) -> Path | None:
+    """Find the best language-tagged subtitle beside a media file."""
+    source = media.resolve()
+    target = normalize_language_tag(language)
+    prefix = f"{source.stem}."
+    try:
+        candidates = [
+            path
+            for path in source.parent.iterdir()
+            if path.is_file()
+            and path.suffix.casefold() in SUPPORTED_SIDECAR_SUFFIXES
+            and path.name.casefold().startswith(prefix.casefold())
+        ]
+    except OSError as error:
+        raise InvalidInputError(f"Cannot inspect subtitle directory: {source.parent}") from error
+
+    ranked: list[tuple[int, str, Path]] = []
+    for path in candidates:
+        score = _sidecar_score(path, media_stem=source.stem, target_language=target)
+        if score is not None:
+            ranked.append((score, path.name.casefold(), path.resolve()))
+    if not ranked:
+        return None
+    ranked.sort(key=lambda item: (-item[0], item[1]))
+    return ranked[0][2]
+
+
+def select_embedded_subtitle(report: MediaReport, *, language: str) -> StreamInfo | None:
+    """Select a full text subtitle track in the requested language."""
+    target = normalize_language_tag(language)
+    candidates = [
+        stream
+        for stream in report.streams_of_type("subtitle")
+        if stream.codec in TEXT_SUBTITLE_CODECS
+        and languages_match(stream.language, target)
+        and infer_subtitle_subtype(stream)
+        in {SubtitleSubtype.FULL_DIALOGUE, SubtitleSubtype.SDH, SubtitleSubtype.UNKNOWN}
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda stream: (_embedded_score(stream), -stream.index))
+
+
+def burn_automatically(
+    media: Path,
+    *,
+    language: str,
+    subtitle: Path | None = None,
+    output: Path | None = None,
+    provider_factory: SubtitleProviderFactory | None = None,
+    search_local: bool = True,
+    search_embedded: bool = True,
+    title: str | None = None,
+    year: int | None = None,
+    season: int | None = None,
+    episode: int | None = None,
+    request_limits: AcquisitionRequestLimits | None = None,
+    sync_audio: bool = False,
+    audio_stream_index: int | None = None,
+    audio_search_us: int = 30_000_000,
+    minimum_sync_score: float = 0.45,
+    minimum_sync_margin: float = 0.05,
+    video_stream_index: int | None = None,
+    style: AssStyle | None = None,
+    fonts_directory: Path | None = None,
+    video_encoder: str = "auto",
+    audio_encoder: str = "auto",
+    audio_bit_rate: str = "192k",
+    preset: str | None = None,
+    crf: int | None = None,
+    pixel_format: str = "yuv420p",
+    threads: int = 0,
+    quick: bool = True,
+    verify_seconds: float = 2.0,
+    timeout_seconds: float = 21_600.0,
+    overwrite: bool = False,
+) -> AutomaticBurnResult:
+    """Find a subtitle and hard-sub it without a translation model."""
+    started = perf_counter()
+    source = media.resolve()
+    target_language = normalize_language_tag(language)
+    safe_language = target_language.replace("-", ".")
+    target = output or source.with_name(f"{source.stem}.{safe_language}.hardsub.mkv")
+    target = prepare_output(target, inputs=(source,), overwrite=overwrite)
+
+    inspection_started = perf_counter()
+    report = probe_media(source)
+    inspection_seconds = perf_counter() - inspection_started
+
+    with tempfile.TemporaryDirectory(prefix="lingomux-auto-burn-") as work_directory_name:
+        work_directory = Path(work_directory_name)
+        subtitle_started = perf_counter()
+        subtitle_path, selection = _select_subtitle_source(
+            source,
+            report,
+            target_language=target_language,
+            explicit_subtitle=subtitle,
+            work_directory=work_directory,
+            provider_factory=provider_factory,
+            search_local=search_local,
+            search_embedded=search_embedded,
+            title=title,
+            year=year,
+            season=season,
+            episode=episode,
+            request_limits=request_limits,
+            sync_audio=sync_audio,
+            audio_stream_index=audio_stream_index,
+            audio_search_us=audio_search_us,
+            minimum_sync_score=minimum_sync_score,
+            minimum_sync_margin=minimum_sync_margin,
+        )
+        subtitle_seconds = perf_counter() - subtitle_started
+
+        encoder_started = perf_counter()
+        selected_encoder = (
+            select_automatic_video_encoder() if video_encoder == "auto" else video_encoder
+        )
+        encoder_probe_seconds = perf_counter() - encoder_started
+
+        encoding_started = perf_counter()
+        burn = burn_subtitle(
+            source,
+            subtitle_path,
+            output=target,
+            language=target_language,
+            media_report=report,
+            video_stream_index=video_stream_index,
+            style=style,
+            fonts_directory=fonts_directory,
+            video_encoder=selected_encoder,
+            audio_encoder=audio_encoder,
+            audio_bit_rate=audio_bit_rate,
+            preset=preset,
+            crf=crf,
+            pixel_format=pixel_format,
+            threads=threads,
+            quick=quick,
+            verify_seconds=verify_seconds,
+            timeout_seconds=timeout_seconds,
+            overwrite=overwrite,
+        )
+        encoding_seconds = perf_counter() - encoding_started
+
+    return AutomaticBurnResult(
+        output=burn.output,
+        language=target_language,
+        selection=selection,
+        burn=burn,
+        timings=AutomaticBurnTimings(
+            inspection_seconds=inspection_seconds,
+            subtitle_seconds=subtitle_seconds,
+            encoder_probe_seconds=encoder_probe_seconds,
+            encoding_seconds=encoding_seconds,
+            total_seconds=perf_counter() - started,
+        ),
+    )
+
+
+def _select_subtitle_source(
+    media: Path,
+    report: MediaReport,
+    *,
+    target_language: str,
+    explicit_subtitle: Path | None,
+    work_directory: Path,
+    provider_factory: SubtitleProviderFactory | None,
+    search_local: bool,
+    search_embedded: bool,
+    title: str | None,
+    year: int | None,
+    season: int | None,
+    episode: int | None,
+    request_limits: AcquisitionRequestLimits | None,
+    sync_audio: bool,
+    audio_stream_index: int | None,
+    audio_search_us: int,
+    minimum_sync_score: float,
+    minimum_sync_margin: float,
+) -> tuple[Path, AutomaticSubtitleSelection]:
+    if explicit_subtitle is not None:
+        selected = explicit_subtitle.resolve()
+        if not selected.is_file():
+            raise InvalidInputError(f"Subtitle file does not exist: {selected}")
+        return selected, AutomaticSubtitleSelection(source="explicit", detail=str(selected))
+
+    if search_local:
+        local = find_local_subtitle(media, language=target_language)
+        if local is not None:
+            return local, AutomaticSubtitleSelection(source="local", detail=str(local))
+
+    if search_embedded:
+        stream = select_embedded_subtitle(report, language=target_language)
+        if stream is not None:
+            extracted = extract_subtitle(
+                media,
+                stream_index=stream.index,
+                output=work_directory / f"embedded.{target_language}.srt",
+                media_report=report,
+            )
+            return extracted, AutomaticSubtitleSelection(
+                source="embedded",
+                detail=f"stream {stream.index} ({stream.codec}, {stream.language})",
+                stream_index=stream.index,
+            )
+
+    if provider_factory is None:
+        raise InvalidInputError(
+            "No matching local or embedded subtitle was found and no provider is configured"
+        )
+    provider = provider_factory()
+    acquired = acquire_media_subtitle(
+        provider,
+        media,
+        language=target_language,
+        output_directory=work_directory,
+        title=title,
+        year=year,
+        season=season,
+        episode=episode,
+        limits=request_limits,
+        allow_tied_best=True,
+        sync_audio=sync_audio,
+        audio_stream_index=audio_stream_index,
+        audio_search_us=audio_search_us,
+        minimum_sync_score=minimum_sync_score,
+        minimum_sync_margin=minimum_sync_margin,
+    )
+    return Path(acquired.output), AutomaticSubtitleSelection(
+        source="provider",
+        detail=f"{acquired.provider_name} candidate {acquired.candidate_id}",
+        provider_id=acquired.provider_id,
+        candidate_id=acquired.candidate_id,
+        media_hash_match=acquired.media_hash_match,
+        synchronized=acquired.synchronized,
+    )
+
+
+def _sidecar_score(path: Path, *, media_stem: str, target_language: str) -> int | None:
+    remainder = path.name[len(media_stem) + 1 : -len(path.suffix)]
+    words = tuple(word for word in re.split(r"[_\W]+", remainder.casefold()) if word)
+    if set(words) & REJECTED_SIDECAR_WORDS:
+        return None
+    aliases = LANGUAGE_NAME_ALIASES.get(target_language.split("-", maxsplit=1)[0], frozenset())
+    language_score = 0
+    for word in words:
+        if word in aliases:
+            language_score = max(language_score, 80)
+        try:
+            normalized = normalize_language_tag(word)
+        except InvalidInputError:
+            continue
+        if normalized == target_language:
+            language_score = max(language_score, 100)
+        elif languages_match(normalized, target_language):
+            language_score = max(language_score, 90)
+    if language_score == 0:
+        return None
+    suffix_score = {".srt": 20, ".vtt": 15, ".ass": 10, ".ssa": 5}[path.suffix.casefold()]
+    checked_score = 10 if set(words) & CHECKED_SIDECAR_WORDS else 0
+    sdh_score = -15 if set(words) & {"cc", "hi", "hoh", "sdh"} else 0
+    return language_score + suffix_score + checked_score + sdh_score
+
+
+def _embedded_score(stream: StreamInfo) -> int:
+    subtype_score = {
+        SubtitleSubtype.FULL_DIALOGUE: 100,
+        SubtitleSubtype.SDH: 50,
+        SubtitleSubtype.UNKNOWN: 20,
+    }.get(infer_subtitle_subtype(stream), 0)
+    codec_score = {
+        "subrip": 20,
+        "text": 20,
+        "webvtt": 15,
+        "ass": 10,
+        "ssa": 10,
+        "mov_text": 5,
+        "eia_608": 1,
+    }.get(stream.codec, 0)
+    return subtype_score + codec_score + (10 if stream.is_default else 0)

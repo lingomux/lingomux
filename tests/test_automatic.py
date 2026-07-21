@@ -1,0 +1,247 @@
+from pathlib import Path
+
+import pytest
+from pytest import MonkeyPatch
+
+import lingomux
+from lingomux.acquisition.workflow import SubtitleAcquisitionReport
+from lingomux.automatic import (
+    burn_automatically,
+    find_local_subtitle,
+    select_embedded_subtitle,
+)
+from lingomux.errors import InvalidInputError
+from lingomux.media import BurnResult, BurnVerification
+from lingomux.media.models import MediaReport, StreamInfo
+from lingomux.subtitles import AssStyle
+
+
+def _media_report(media: Path, *streams: StreamInfo) -> MediaReport:
+    return MediaReport(
+        path=str(media.resolve()),
+        format_name="matroska",
+        duration_seconds=2.0,
+        streams=list(streams),
+    )
+
+
+def _burn_result(output: Path, *, encoder: str = "h264_nvenc") -> BurnResult:
+    return BurnResult(
+        output=str(output.resolve()),
+        language="fa",
+        video_stream_index=0,
+        video_encoder=encoder,
+        audio_encoder="copy",
+        preset="p3" if encoder == "h264_nvenc" else "veryfast",
+        crf=23,
+        pixel_format="yuv420p",
+        quick=True,
+        cue_count=1,
+        warning_count=0,
+        style=AssStyle(),
+        verification=BurnVerification(
+            video_codec="h264",
+            video_stream_count=1,
+            audio_stream_count=1,
+            chapter_count=0,
+            duration_difference_seconds=0,
+            decoded_seconds=1,
+        ),
+    )
+
+
+def _use_media_report(monkeypatch: MonkeyPatch, report: MediaReport) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report
+
+    monkeypatch.setattr("lingomux.automatic.probe_media", fake_probe)
+
+
+def test_find_local_subtitle_prefers_a_checked_target_language_file(tmp_path: Path) -> None:
+    media = tmp_path / "Example.Show.S03E05.mkv"
+    media.write_bytes(b"media")
+    plain = tmp_path / "Example.Show.S03E05.fa.srt"
+    checked = tmp_path / "Example.Show.S03E05.fa.cleaned.srt"
+    sdh = tmp_path / "Example.Show.S03E05.fa.sdh.srt"
+    unrelated = tmp_path / "Example.Show.S03E05.en.srt"
+    for path in (plain, checked, sdh, unrelated):
+        path.write_text("subtitle", encoding="utf-8")
+
+    assert find_local_subtitle(media, language="fa") == checked.resolve()
+
+
+def test_automatic_workflow_is_in_the_library_api() -> None:
+    assert lingomux.burn_automatically is burn_automatically
+
+
+def test_find_local_subtitle_accepts_persian_name(tmp_path: Path) -> None:
+    media = tmp_path / "film.mp4"
+    media.write_bytes(b"media")
+    subtitle = tmp_path / "film.Persian.srt"
+    subtitle.write_text("subtitle", encoding="utf-8")
+
+    assert find_local_subtitle(media, language="fas") == subtitle.resolve()
+
+
+def test_find_local_subtitle_ignores_forced_tracks(tmp_path: Path) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+    (tmp_path / "film.fa.forced.srt").write_text("subtitle", encoding="utf-8")
+
+    assert find_local_subtitle(media, language="fa") is None
+
+
+def test_select_embedded_subtitle_prefers_full_dialogue() -> None:
+    report = MediaReport(
+        path="film.mkv",
+        format_name="matroska",
+        streams=[
+            StreamInfo(
+                index=2,
+                kind="subtitle",
+                codec="subrip",
+                language="fas",
+                title="Forced",
+                disposition={"forced": 1, "default": 1},
+            ),
+            StreamInfo(index=3, kind="subtitle", codec="ass", language="fa", title="Full"),
+            StreamInfo(index=4, kind="subtitle", codec="hdmv_pgs_subtitle", language="fa"),
+        ],
+    )
+
+    selected = select_embedded_subtitle(report, language="fa-IR")
+
+    assert selected is not None
+    assert selected.index == 3
+
+
+def test_automatic_burn_uses_local_subtitle_without_provider(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+    subtitle = tmp_path / "film.fa.srt"
+    subtitle.write_text("subtitle", encoding="utf-8")
+    output = tmp_path / "film.fa.hardsub.mkv"
+    report = _media_report(media, StreamInfo(index=0, kind="video", codec="h264"))
+    burn_calls: list[dict[str, object]] = []
+
+    _use_media_report(monkeypatch, report)
+    monkeypatch.setattr("lingomux.automatic.select_automatic_video_encoder", lambda: "h264_nvenc")
+
+    def fake_burn(_media: Path, selected: Path, **options: object) -> BurnResult:
+        assert selected == subtitle.resolve()
+        assert options["media_report"] is report
+        assert options["video_encoder"] == "h264_nvenc"
+        burn_calls.append(options)
+        return _burn_result(output)
+
+    monkeypatch.setattr("lingomux.automatic.burn_subtitle", fake_burn)
+
+    def reject_provider() -> object:
+        raise AssertionError("provider should not be created")
+
+    result = burn_automatically(
+        media,
+        language="fa",
+        provider_factory=reject_provider,  # type: ignore[arg-type]
+    )
+
+    assert result.output == str(output.resolve())
+    assert result.selection.source == "local"
+    assert result.burn.video_encoder == "h264_nvenc"
+    assert burn_calls
+
+
+def test_automatic_burn_extracts_an_embedded_target(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+    output = tmp_path / "out.mkv"
+    stream = StreamInfo(index=3, kind="subtitle", codec="subrip", language="fa")
+    report = _media_report(media, StreamInfo(index=0, kind="video", codec="h264"), stream)
+
+    _use_media_report(monkeypatch, report)
+    monkeypatch.setattr("lingomux.automatic.select_automatic_video_encoder", lambda: "libx264")
+
+    def fake_extract(_media: Path, **options: object) -> Path:
+        extracted = Path(str(options["output"]))
+        extracted.write_text("subtitle", encoding="utf-8")
+        assert options["media_report"] is report
+        return extracted
+
+    def fake_burn(_media: Path, selected: Path, **options: object) -> BurnResult:
+        assert selected.read_text(encoding="utf-8") == "subtitle"
+        assert options["video_encoder"] == "libx264"
+        return _burn_result(output, encoder="libx264")
+
+    monkeypatch.setattr("lingomux.automatic.extract_subtitle", fake_extract)
+    monkeypatch.setattr("lingomux.automatic.burn_subtitle", fake_burn)
+
+    result = burn_automatically(media, language="fa", output=output)
+
+    assert result.selection.source == "embedded"
+    assert result.selection.stream_index == 3
+
+
+def test_automatic_burn_uses_provider_only_as_fallback(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+    output = tmp_path / "out.mkv"
+    report = _media_report(media, StreamInfo(index=0, kind="video", codec="h264"))
+    provider = object()
+
+    _use_media_report(monkeypatch, report)
+    monkeypatch.setattr("lingomux.automatic.select_automatic_video_encoder", lambda: "libx264")
+
+    def fake_acquire(selected_provider: object, _media: Path, **options: object) -> object:
+        assert selected_provider is provider
+        assert options["allow_tied_best"] is True
+        directory = Path(str(options["output_directory"]))
+        subtitle = directory / "film.fa.srt"
+        subtitle.write_text("subtitle", encoding="utf-8")
+        return SubtitleAcquisitionReport(
+            output=str(subtitle),
+            provider_id="fixture",
+            provider_name="Fixture Subtitles",
+            candidate_id="file:1",
+            source_file_name="film.fa.srt",
+            downloaded_bytes=8,
+            candidate_count=2,
+            media_hash_match=True,
+            synchronized=False,
+        )
+
+    def fake_burn(_media: Path, selected: Path, **options: object) -> BurnResult:
+        assert selected.read_text(encoding="utf-8") == "subtitle"
+        return _burn_result(output, encoder="libx264")
+
+    monkeypatch.setattr("lingomux.automatic.acquire_media_subtitle", fake_acquire)
+    monkeypatch.setattr("lingomux.automatic.burn_subtitle", fake_burn)
+
+    result = burn_automatically(
+        media,
+        language="fa",
+        output=output,
+        provider_factory=lambda: provider,  # type: ignore[return-value]
+    )
+
+    assert result.selection.source == "provider"
+    assert result.selection.provider_id == "fixture"
+    assert result.selection.media_hash_match is True
+
+
+def test_automatic_burn_requires_a_source(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+    report = _media_report(media, StreamInfo(index=0, kind="video", codec="h264"))
+    _use_media_report(monkeypatch, report)
+
+    with pytest.raises(InvalidInputError, match="no provider is configured"):
+        burn_automatically(media, language="fa")
