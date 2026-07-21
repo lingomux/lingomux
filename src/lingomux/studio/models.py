@@ -120,6 +120,9 @@ class StudioArtifact(BaseModel):
     name: str = Field(min_length=1, max_length=1_024)
     size_bytes: int = Field(ge=0)
     suffix: str = Field(default="", max_length=100)
+    device: int = Field(ge=0)
+    file_id: int = Field(ge=0)
+    modified_ns: int = Field(ge=0)
 
 
 class StudioJobSnapshot(BaseModel):

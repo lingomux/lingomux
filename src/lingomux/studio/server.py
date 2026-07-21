@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -250,13 +251,28 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             return
         try:
             path = self.studio_server.studio_state.workspace.resolve(artifact.path)
-            size = path.stat().st_size
             source = path.open("rb")
+            status = os.fstat(source.fileno())
         except (LingoMuxError, OSError):
             self._send_error(
                 HTTPStatus.NOT_FOUND,
                 "artifact-unavailable",
                 "Artifact is no longer available",
+            )
+            return
+        marker = (status.st_dev, status.st_ino, status.st_size, status.st_mtime_ns)
+        expected = (
+            artifact.device,
+            artifact.file_id,
+            artifact.size_bytes,
+            artifact.modified_ns,
+        )
+        if marker != expected:
+            source.close()
+            self._send_error(
+                HTTPStatus.CONFLICT,
+                "artifact-changed",
+                "Artifact changed after the job finished",
             )
             return
         content_type = ARTIFACT_TYPES.get(
@@ -266,7 +282,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         self.send_response(HTTPStatus.OK)
         self._security_headers()
         self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(size))
+        self.send_header("Content-Length", str(status.st_size))
         self.send_header(
             "Content-Disposition",
             f"attachment; filename*=UTF-8''{quote(artifact.name, safe='')}",

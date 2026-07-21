@@ -328,6 +328,18 @@ def test_studio_server_downloads_job_artifact(tmp_path: Path) -> None:
             "attachment; filename*=UTF-8''film.fa.srt"
         )
         assert download.read() == b"subtitle"
+
+        (tmp_path / "film.fa.srt").unlink()
+        (tmp_path / "film.fa.srt").write_bytes(b"replaced")
+        connection.request(
+            "GET",
+            f"/api/v1/jobs/{job_payload['job_id']}/artifacts/0",
+            headers={"Cookie": session_cookie},
+        )
+        changed = connection.getresponse()
+        changed_payload = json.loads(changed.read())
+        assert changed.status == 409
+        assert changed_payload["error"]["code"] == "artifact-changed"
     finally:
         connection.close()
         server.shutdown()

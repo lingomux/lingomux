@@ -332,20 +332,18 @@ def _output_artifacts(
     artifacts: list[StudioArtifact] = []
     for expected in outputs:
         output = expected.path
-        try:
-            if not output.is_file():
-                continue
-            size = output.stat().st_size
-        except OSError:
-            continue
-        if _file_marker(output) == expected.previous_marker:
+        marker = _file_marker(output)
+        if marker is None or marker == expected.previous_marker:
             continue
         artifacts.append(
             StudioArtifact(
                 path=workspace.relative(output),
                 name=output.name,
-                size_bytes=size,
+                size_bytes=marker[2],
                 suffix=output.suffix.casefold(),
+                device=marker[0],
+                file_id=marker[1],
+                modified_ns=marker[3],
             )
         )
     return tuple(artifacts)

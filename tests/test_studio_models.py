@@ -115,6 +115,9 @@ def test_studio_artifact_records_relative_output() -> None:
         name="film.fa.srt",
         size_bytes=128,
         suffix=".srt",
+        device=1,
+        file_id=2,
+        modified_ns=3,
     )
 
     assert artifact.model_dump(mode="json")["size_bytes"] == 128
