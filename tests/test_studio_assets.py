@@ -73,6 +73,8 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert "elements.sessionError.hidden = true" in script
     assert "function activeCommandRisks(operation)" in script
     assert "acknowledged_risks: acknowledgedRisks" in script
+    assert "function matchesFieldSuffix(entry, field)" in script
+    assert 'Accepted file types: ${field.suffixes.join(", ")}.' in script
 
 
 def test_studio_client_has_accessible_local_controls() -> None:

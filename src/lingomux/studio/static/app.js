@@ -577,9 +577,12 @@ function saveCurrentDraft() {
 
 function fieldHint(field) {
   if (field.value_kind === "path") {
-    return field.path_exists
+    const location = field.path_exists
       ? "Select an existing path inside the Studio workspace."
       : "Enter a destination inside the Studio workspace.";
+    return field.suffixes?.length
+      ? `${location} Accepted file types: ${field.suffixes.join(", ")}.`
+      : location;
   }
   if (field.value_kind === "choice" && field.choices.length) {
     return `Accepted values: ${field.choices.join(", ")}`;
@@ -1019,7 +1022,13 @@ function renderPathListing(listing) {
     name.textContent = entry.name;
     name.dir = "auto";
     const detail = document.createElement("small");
-    detail.textContent = entry.kind === "directory" ? "Folder" : formatBytes(entry.size_bytes);
+    const accepted = matchesFieldSuffix(entry, state.pathField);
+    detail.textContent =
+      entry.kind === "directory"
+        ? "Folder"
+        : accepted
+          ? formatBytes(entry.size_bytes)
+          : `Not accepted, use ${state.pathField.suffixes.join(", ")}`;
     copy.append(name, detail);
     const action = document.createElement("button");
     action.type = "button";
@@ -1030,7 +1039,7 @@ function renderPathListing(listing) {
     } else {
       action.dataset.choosePath = entry.path;
       action.textContent = "Choose";
-      action.disabled = !state.pathField?.file_okay;
+      action.disabled = !state.pathField?.file_okay || !accepted;
     }
     row.append(kind, copy, action);
     elements.pathList.append(row);
@@ -1040,6 +1049,11 @@ function renderPathListing(listing) {
   } else {
     elements.pathMessage.textContent = `${listing.entries.length} item${listing.entries.length === 1 ? "" : "s"}`;
   }
+}
+
+function matchesFieldSuffix(entry, field) {
+  if (entry.kind !== "file" || !field?.suffixes?.length) return true;
+  return field.suffixes.includes(String(entry.suffix || "").toLowerCase());
 }
 
 function choosePath(path) {
