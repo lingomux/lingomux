@@ -137,3 +137,20 @@ def test_protects_option_like_positional_paths(filename: str) -> None:
     request = CommandRequest(command="inspect", values={"media": filename})
 
     assert build_command_arguments(catalog(), request) == ("inspect", f"./{filename}")
+
+
+def test_rejects_credentials_in_service_urls() -> None:
+    request = CommandRequest(
+        command="translate",
+        values={
+            "subtitle": "film.srt",
+            "output": "film.fa.srt",
+            "source_language": "en",
+            "target_language": "fa",
+            "model": "test",
+            "base_url": "http://user:placeholder@localhost:11434",
+        },
+    )
+
+    with pytest.raises(InvalidInputError, match="cannot contain a username or password"):
+        build_command_arguments(catalog(), request)

@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Sequence
+from urllib.parse import urlsplit
 
 from pydantic import JsonValue
 
@@ -98,6 +99,8 @@ def _scalar_value(field: CommandField, value: JsonValue) -> str:
         raise InvalidInputError(f"{field.label} contains blocked characters")
     if not value:
         raise InvalidInputError(f"{field.label} cannot be empty")
+    if field.name == "base_url":
+        _reject_url_credentials(field, value)
     return value
 
 
@@ -132,3 +135,9 @@ def _missing(value: JsonValue) -> bool:
 
 def _safe_positional_path(value: str) -> str:
     return f"./{value}" if value.startswith("-") else value
+
+
+def _reject_url_credentials(field: CommandField, value: str) -> None:
+    parsed = urlsplit(value)
+    if parsed.username is not None or parsed.password is not None:
+        raise InvalidInputError(f"{field.label} cannot contain a username or password")
