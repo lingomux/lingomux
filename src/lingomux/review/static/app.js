@@ -1,5 +1,6 @@
 "use strict";
 
+const accessToken = new URLSearchParams(window.location.search).get("token") || "";
 const state = { revision: "", document: null, cards: [], dirty: false, direction: "ltr" };
 const elements = {
   video: document.querySelector("#video"),
@@ -15,6 +16,11 @@ const elements = {
   direction: document.querySelector("#direction"),
   save: document.querySelector("#save"),
 };
+
+function localUrl(path) {
+  const separator = path.includes("?") ? "&" : "?";
+  return `${path}${separator}token=${encodeURIComponent(accessToken)}`;
+}
 
 function formatTime(microseconds) {
   const totalMilliseconds = Math.max(0, Math.round(microseconds / 1000));
@@ -152,7 +158,7 @@ function followPlayback() {
 async function loadDocument() {
   elements.save.disabled = true;
   try {
-    const response = await fetch("/api/document", { headers: { Accept: "application/json" } });
+    const response = await fetch(localUrl("/api/document"), { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error(await response.text());
     renderDocument(await response.json());
   } catch (error) {
@@ -172,7 +178,7 @@ async function saveDocument() {
   elements.save.disabled = true;
   elements.save.textContent = "Saving";
   try {
-    const response = await fetch("/api/document", {
+    const response = await fetch(localUrl("/api/document"), {
       method: "PUT",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ revision: state.revision, document: state.document }),
@@ -198,6 +204,7 @@ elements.direction.addEventListener("click", () => {
   applyDirection();
 });
 elements.video.addEventListener("timeupdate", followPlayback);
+elements.video.src = localUrl("/media");
 window.addEventListener("beforeunload", (event) => {
   if (!state.dirty) return;
   event.preventDefault();
