@@ -74,3 +74,11 @@ def test_audio_sync_writes_shifted_subtitle(
     assert report.alignment.offset_us == 200_000
     assert "00:00:00,300 --> 00:00:00,500" in output.read_text(encoding="utf-8")
     assert report.audio_stream_index == 1
+
+
+def test_alignment_package_exports_audio_sync() -> None:
+    from lingomux import alignment
+
+    assert alignment.synchronize_subtitle_to_audio is synchronize_subtitle_to_audio
+    assert "AudioSyncReport" in alignment.__all__
+    assert "ActivityAlignment" in alignment.__all__
