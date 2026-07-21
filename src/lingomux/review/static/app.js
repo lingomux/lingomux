@@ -1,0 +1,176 @@
+"use strict";
+
+const state = { revision: "", document: null, cards: [], dirty: false, direction: "ltr" };
+const elements = {
+  video: document.querySelector("#video"),
+  list: document.querySelector("#cue-list"),
+  template: document.querySelector("#cue-template"),
+  fileName: document.querySelector("#file-name"),
+  cueCount: document.querySelector("#cue-count"),
+  issueCount: document.querySelector("#issue-count"),
+  activeTime: document.querySelector("#active-time"),
+  activeText: document.querySelector("#active-text"),
+  message: document.querySelector("#message"),
+  search: document.querySelector("#search"),
+  direction: document.querySelector("#direction"),
+  save: document.querySelector("#save"),
+};
+
+function formatTime(microseconds) {
+  const totalMilliseconds = Math.max(0, Math.round(microseconds / 1000));
+  const milliseconds = totalMilliseconds % 1000;
+  const totalSeconds = Math.floor(totalMilliseconds / 1000);
+  const seconds = totalSeconds % 60;
+  const totalMinutes = Math.floor(totalSeconds / 60);
+  const minutes = totalMinutes % 60;
+  const hours = Math.floor(totalMinutes / 60);
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${String(milliseconds).padStart(3, "0")}`;
+}
+
+function parseTime(value) {
+  const match = /^(\d{1,3}):(\d{2}):(\d{2})[.,](\d{3})$/.exec(value.trim());
+  if (!match) return null;
+  const [, hours, minutes, seconds, milliseconds] = match.map(Number);
+  if (minutes > 59 || seconds > 59) return null;
+  return (((hours * 60 + minutes) * 60 + seconds) * 1000 + milliseconds) * 1000;
+}
+
+function cueIssue(cue, prior) {
+  if (!cue.text.trim()) return "Text is empty";
+  if (cue.end_us <= cue.start_us) return "End time must follow start time";
+  if (prior && cue.start_us < prior.end_us) return "Cue overlaps the prior cue";
+  const seconds = (cue.end_us - cue.start_us) / 1_000_000;
+  const charactersPerSecond = cue.text.replace(/\s/g, "").length / seconds;
+  if (charactersPerSecond > 25) return "Reading speed is above 25 characters per second";
+  return "";
+}
+
+function updateMetrics() {
+  const cues = state.document?.cues || [];
+  let issues = 0;
+  state.cards.forEach((card, index) => {
+    const cue = cues[index];
+    const problem = cueIssue(cue, cues[index - 1]);
+    card.classList.toggle("issue", Boolean(problem));
+    card.title = problem;
+    if (problem) issues += 1;
+    card.querySelector(".duration").textContent = `${((cue.end_us - cue.start_us) / 1_000_000).toFixed(2)} s`;
+    card.querySelector(".characters").textContent = `${cue.text.length} chars`;
+  });
+  elements.cueCount.textContent = String(cues.length);
+  elements.issueCount.textContent = String(issues);
+}
+
+function markDirty() {
+  state.dirty = true;
+  elements.save.textContent = "Save changes";
+  setMessage("Unsaved changes", "");
+  updateMetrics();
+}
+
+function updateCue(index, card) {
+  const cue = state.document.cues[index];
+  const start = parseTime(card.querySelector(".cue-start").value);
+  const end = parseTime(card.querySelector(".cue-end").value);
+  cue.start_us = start === null ? -1 : start;
+  cue.end_us = end === null ? -1 : end;
+  cue.text = card.querySelector(".cue-text").value;
+  markDirty();
+}
+
+function playCue(index) {
+  const cue = state.document.cues[index];
+  elements.video.currentTime = cue.start_us / 1_000_000;
+  elements.video.play().catch(() => {});
+  setActiveCue(index);
+}
+
+function setActiveCue(index) {
+  state.cards.forEach((card, position) => card.classList.toggle("active", position === index));
+  const cue = state.document.cues[index];
+  if (!cue) return;
+  elements.activeTime.textContent = formatTime(cue.start_us);
+  elements.activeText.textContent = cue.text;
+}
+
+function renderDocument(payload) {
+  state.revision = payload.revision;
+  state.document = structuredClone(payload.document);
+  state.cards = [];
+  state.dirty = false;
+  elements.fileName.textContent = payload.path.split(/[\\/]/).pop();
+  elements.list.replaceChildren();
+  state.document.cues.forEach((cue, index) => {
+    const fragment = elements.template.content.cloneNode(true);
+    const card = fragment.querySelector(".cue-card");
+    card.dataset.index = String(index);
+    card.querySelector(".cue-index").textContent = String(index + 1);
+    card.querySelector(".cue-start").value = formatTime(cue.start_us);
+    card.querySelector(".cue-end").value = formatTime(cue.end_us);
+    card.querySelector(".cue-text").value = cue.text;
+    card.querySelector(".cue-index").addEventListener("click", () => playCue(index));
+    card.querySelectorAll("input, textarea").forEach((field) => {
+      field.addEventListener("input", () => updateCue(index, card));
+    });
+    card.addEventListener("focusin", () => setActiveCue(index));
+    state.cards.push(card);
+    elements.list.appendChild(fragment);
+  });
+  applyDirection();
+  updateMetrics();
+  setMessage("Ready", "success");
+}
+
+function filterCues() {
+  const query = elements.search.value.trim().toLocaleLowerCase();
+  state.cards.forEach((card, index) => {
+    const text = state.document.cues[index].text.toLocaleLowerCase();
+    card.classList.toggle("filtered", Boolean(query) && !text.includes(query));
+  });
+}
+
+function applyDirection() {
+  state.cards.forEach((card) => {
+    card.querySelector(".cue-text").dir = state.direction;
+  });
+  elements.activeText.dir = state.direction;
+  elements.direction.textContent = state.direction === "rtl" ? "LTR" : "RTL";
+}
+
+function setMessage(text, kind) {
+  elements.message.textContent = text;
+  elements.message.className = `message ${kind}`.trim();
+}
+
+function followPlayback() {
+  if (!state.document) return;
+  const now = elements.video.currentTime * 1_000_000;
+  const index = state.document.cues.findIndex((cue) => cue.start_us <= now && now < cue.end_us);
+  if (index >= 0) setActiveCue(index);
+}
+
+async function loadDocument() {
+  elements.save.disabled = true;
+  try {
+    const response = await fetch("/api/document", { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(await response.text());
+    renderDocument(await response.json());
+  } catch (error) {
+    setMessage(error.message || "Could not load subtitle", "error");
+  } finally {
+    elements.save.disabled = false;
+  }
+}
+
+elements.search.addEventListener("input", filterCues);
+elements.direction.addEventListener("click", () => {
+  state.direction = state.direction === "rtl" ? "ltr" : "rtl";
+  applyDirection();
+});
+elements.video.addEventListener("timeupdate", followPlayback);
+window.addEventListener("beforeunload", (event) => {
+  if (!state.dirty) return;
+  event.preventDefault();
+});
+
+loadDocument();
