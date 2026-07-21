@@ -14,6 +14,7 @@ from lingomux.ocr.preprocess import (
 from lingomux.ocr.render import (
     build_bitmap_packet_probe_command,
     build_bitmap_render_command,
+    render_bitmap_cues,
 )
 from lingomux.ocr.selection import bitmap_subtitle_streams, select_bitmap_subtitle_stream
 from lingomux.ocr.tesseract import (
@@ -42,6 +43,7 @@ __all__ = [
     "preprocess_ocr_image",
     "recognize_subtitle_image",
     "read_png_dimensions",
+    "render_bitmap_cues",
     "select_bitmap_subtitle_stream",
     "tesseract_language_code",
 ]
