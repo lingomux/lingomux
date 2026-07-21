@@ -17,7 +17,14 @@ The first checks local executables. The second shows absolute stream indexes, co
 | `Ollama request timed out` | The model did not answer within `--timeout` | Test the model in Ollama, reduce batch size, or raise `--timeout` |
 | `Subtitle contains no cues` | The SRT is empty or extraction produced no text | Inspect the source track and choose another text stream |
 | `Source stream ... is ... not a subtitle` | `--source-track` points to audio or video | Use the absolute subtitle index from `inspect` |
-| `requires OCR` | The selected track is bitmap-based | Choose a text track; OCR is not implemented yet |
+| `requires OCR` | The selected track is bitmap-based | Run `ocr` with Tesseract or choose a text track |
+| `faster-whisper was not found` | The package is installed in another Python environment or is absent | Pass `--python-executable` for that environment or install the optional package |
+| `WhisperX was not found` | The selected Python environment does not contain WhisperX | Use a separate supported Python environment and pass `--python-executable` |
+| `Tesseract was not found` | The OCR executable is absent from `PATH` | Install Tesseract or pass `--tesseract` |
+| `Tesseract language data is not installed` | The requested trained data is missing | Install the named language data, such as `fas`, then rerun `ocr` |
+| `OPENSUBTITLES_API_KEY` is required | No provider credential is in the environment | Create your own API key and set the documented environment variable |
+| `Best subtitle match is tied` | Two candidates have the same top score | Inspect `search-subtitles`, then pass `--candidate-id` to `fetch-subtitle` |
+| `Audio alignment score is too weak` | Speech activity does not support one clear offset | Do not lower the threshold blindly; inspect the edition or use a timed reference |
 | `Convert stream ... (mov_text)` | An MP4 subtitle cannot be stream-copied into the current Matroska path | Extract the track for review and wait for the conversion adapter |
 | `already exists` | An output path exists and overwrite was not requested | Review the file, then choose a new path or add `--overwrite` |
 | `cannot replace an input file` | An output equals media, subtitle, or glossary input | Choose a different output path |
