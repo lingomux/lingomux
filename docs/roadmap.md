@@ -44,13 +44,13 @@ Exit gate: a fluent Persian reviewer accepts the benchmark criteria and model ch
 
 ## Local speech recognition
 
-Status: installed Whisper command and one-command pipeline available, deeper adapters planned
+Status: installed Whisper and faster-whisper paths available, alignment testing remains
 
 - installed OpenAI Whisper CLI adapter with JSON segment parsing
 - audio track selection, explicit override, and temporary mono PCM extraction
 - source-language detection with an explicit language override
-- optional faster-whisper adapter with VAD and confidence data
-- WhisperX alignment as an optional adapter
+- faster-whisper adapter with VAD, word timing, and confidence data
+- WhisperX alignment adapter with explicit partial coverage
 - resumable job state and model provenance in the manifest
 - structured word timing, confidence, speaker, and VAD records
 
@@ -75,9 +75,9 @@ Exit gate: each supported sidecar and container pair has a real FFmpeg round-tri
 
 ## Synchronization
 
-Status: planned
+Status: coarse audio offset available, word anchors and piecewise timing planned
 
-- speech-activity correlation
+- speech-activity correlation with score and ambiguity rejection
 - source-text anchors against ASR words
 - piecewise timing for supported edit differences
 - rejection rules for low coverage and edition mismatch
@@ -86,25 +86,25 @@ Exit gate: median and tail boundary errors are reported, and every accepted sync
 
 ## Provider acquisition and OCR
 
-Status: provider foundations available, live adapters and OCR later
+Status: first live adapter and initial local bitmap OCR path available
 
 - typed media identity and provider contracts
 - explained candidate ranking by media identity and release metadata
 - ZIP download quarantine, archive limits, and transactional extraction
-- opt-in subtitle API adapters with explicit network consent
-- image subtitle extraction and OCR review
+- OpenSubtitles search and bounded download with explicit network consent
+- FFmpeg bitmap rendering and timed Tesseract OCR
 - provenance, attribution, and removal records
 
 Exit gate: every adapter has current terms documentation, request limits, and hostile-input tests.
 
 ## Review application
 
-Status: later
+Status: initial loopback editor available, comparison and approval work planned
 
-- video and waveform preview
+- video preview with HTTP range seeking
 - source and target cue columns
 - glossary conflicts and confidence warnings
-- keyboard-first timing and text edits
-- RTL rendering tests in the supported player stack
+- timing and text edits with revision-checked SRT saves
+- browser RTL input and responsive layout checks
 
 The review interface will call the same application services as the CLI. It will not construct media commands itself.
