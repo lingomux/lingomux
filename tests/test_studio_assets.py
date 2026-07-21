@@ -57,6 +57,8 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert 'setAttribute("role", "option")' not in script
     assert "Number.parseInt" not in script
     assert 'field.value_kind === "integer" || field.value_kind === "float"' in script
+    assert "if (!state.csrfToken) await establishSession()" in script
+    assert "elements.sessionError.hidden = true" in script
     assert "function activeCommandRisks(operation)" in script
     assert "acknowledged_risks: acknowledgedRisks" in script
 

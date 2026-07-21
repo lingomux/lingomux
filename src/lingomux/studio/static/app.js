@@ -992,7 +992,11 @@ function showToast(message, isError = false) {
 
 async function refreshAllData() {
   try {
+    if (!state.csrfToken) await establishSession();
     await loadStudioData();
+    elements.sessionError.hidden = true;
+    const requestedView = window.location.hash.slice(1);
+    showView(["home", "tools", "jobs"].includes(requestedView) ? requestedView : "home", false);
     showToast("Studio data refreshed.");
   } catch (error) {
     showToast(normalizedError(error, "Could not refresh Studio."), true);
