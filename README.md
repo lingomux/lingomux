@@ -6,12 +6,13 @@
 
 LingoMux adds a missing subtitle language to a video as a selectable track, then checks that the finished media still contains the original streams.
 
+![LingoMux subtitle workflow](docs/assets/lingomux-workflow.png)
+
 I started this project because the job still requires several disconnected tools. You inspect the container, find or create source text, fix timing, translate dialogue, check subtitle rules, call FFmpeg, and reopen the result. LingoMux turns that work into one inspectable pipeline while keeping every stage available as its own command.
 
 > [!IMPORTANT]
-> LingoMux is pre-alpha software. Embedded text and one-command audio processing through an
-> installed OpenAI Whisper CLI work. Audio-based synchronization, live subtitle provider search,
-> and image subtitle OCR are planned.
+> LingoMux is pre-alpha software. Keep source media and subtitle backups. Speech recognition,
+> provider matching, bitmap OCR, and timing checks still need human review before publication.
 
 ## What works today
 
@@ -23,7 +24,10 @@ I started this project because the job still requires several disconnected tools
 | Choose a language and track subtype | `plan` | Available |
 | Extract embedded text | `extract` | Available |
 | Create SRT from local audio | `transcribe` | Available through installed Whisper |
+| Create word-timed SRT with faster-whisper | `transcribe-fast` | Available through an installed Python package |
+| Create aligned SRT with WhisperX | `transcribe-whisperx` | Available through an installed Python package |
 | Fit timing to an SRT reference | `sync` | Available |
+| Fit coarse timing to speech activity | `sync-audio` | Available |
 | Translate with nearby cue context | `translate` | Available through Ollama |
 | Check subtitle quality | `lint` | Available, including Persian rules |
 | Set font and layout preferences | `style` | Available through ASS |
@@ -33,8 +37,10 @@ I started this project because the job still requires several disconnected tools
 | Verify a job manifest and artifacts | `verify-manifest` | Available |
 | Run the embedded text path | `run` | Available |
 | Run audio through translation in one command | `speech` | Available through installed Whisper |
-| Search subtitle providers | | Planned |
-| OCR image subtitles | | Later |
+| Search OpenSubtitles releases | `search-subtitles` | Available with an API key and network consent |
+| Download a ranked provider match | `fetch-subtitle` | Available with an API key and network consent |
+| Convert a bitmap track with Tesseract | `ocr` | Available with Tesseract language data |
+| Review SRT beside local video | `review` | Available on a token-guarded loopback server |
 
 The current release target is local media with at least one embedded text subtitle in a known source language. Persian is the first target profile, but the timed document and provider contracts use BCP 47 language tags.
 
