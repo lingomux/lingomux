@@ -3,6 +3,8 @@
 I use Studio when I want the CLI's checks without remembering every option. It runs the same
 commands as the terminal and keeps file access inside one selected directory.
 
+![Studio transcription workflow](assets/studio-overview.svg)
+
 ## Start with a workspace
 
 ```powershell

@@ -101,6 +101,8 @@ whisper    optional not found
 Studio exposes the CLI through a local browser interface. Choose the directory that contains the
 media and subtitle files you want to work with:
 
+![LingoMux Studio showing a local transcription workflow](docs/assets/studio-overview.svg)
+
 ```powershell
 lingomux ui --workspace "C:\Videos"
 ```
