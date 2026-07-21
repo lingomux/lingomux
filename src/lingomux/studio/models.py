@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
@@ -106,3 +107,17 @@ class StudioJobSnapshot(BaseModel):
     stderr: str = Field(default="", max_length=1_000_000)
     output_truncated: bool = False
     failure: str | None = Field(default=None, max_length=2_000)
+
+
+class StudioSession(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    csrf_token: str = Field(min_length=32, max_length=200)
+
+
+class StudioStatus(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    version: str = Field(min_length=1, max_length=100)
+    workspace: Path
+    capabilities: tuple[JsonValue, ...] = ()

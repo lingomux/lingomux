@@ -17,6 +17,8 @@ from lingomux.studio.models import (
     ShellKind,
     StudioJobRequest,
     StudioJobSnapshot,
+    StudioSession,
+    StudioStatus,
 )
 from lingomux.studio.preview import preview_command
 from lingomux.studio.shells import render_shell_command
@@ -41,6 +43,8 @@ __all__ = [
     "StudioJobRequest",
     "StudioJobManager",
     "StudioJobSnapshot",
+    "StudioSession",
+    "StudioStatus",
     "StudioCapability",
     "build_command_catalog",
     "build_command_arguments",

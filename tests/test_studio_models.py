@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -14,6 +15,8 @@ from lingomux.studio import (
     ShellKind,
     StudioJobRequest,
     StudioJobSnapshot,
+    StudioSession,
+    StudioStatus,
 )
 
 
@@ -89,3 +92,15 @@ def test_job_snapshot_serializes_state() -> None:
 
     assert request.operation.command == "inspect"
     assert snapshot.model_dump(mode="json")["status"] == "queued"
+
+
+def test_studio_status_contains_no_secret_values() -> None:
+    session = StudioSession(csrf_token="a" * 32)
+    status = StudioStatus(
+        version="0.1.0a1",
+        workspace=Path("C:/Films"),
+        capabilities=({"capability_id": "ffmpeg", "available": True},),
+    )
+
+    assert session.model_dump(mode="json") == {"csrf_token": "a" * 32}
+    assert status.model_dump(mode="json")["workspace"] == str(Path("C:/Films"))
