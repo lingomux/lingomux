@@ -10,12 +10,14 @@ from lingomux.studio import (
     CommandFieldKind,
     CommandPreview,
     CommandRequest,
+    CommandRisk,
     CommandValueKind,
     JobStatus,
     ShellKind,
     StudioArtifact,
     StudioJobRequest,
     StudioJobSnapshot,
+    StudioRiskKind,
     StudioSession,
     StudioStatus,
 )
@@ -116,3 +118,26 @@ def test_studio_artifact_records_relative_output() -> None:
     )
 
     assert artifact.model_dump(mode="json")["size_bytes"] == 128
+
+
+def test_command_risk_records_conditional_consent() -> None:
+    risk = CommandRisk(
+        kind=StudioRiskKind.MODEL_DOWNLOAD,
+        title="Model download",
+        detail="The selected speech model may be downloaded before transcription starts.",
+        trigger_field="allow_model_download",
+    )
+    definition = CommandDefinition(
+        name="transcribe-fast",
+        summary="Create subtitles from speech.",
+        risks=(risk,),
+    )
+    request = StudioJobRequest(
+        operation=CommandRequest(command="transcribe-fast"),
+        acknowledged_risks=(StudioRiskKind.MODEL_DOWNLOAD,),
+    )
+
+    assert definition.model_dump(mode="json")["risks"][0]["trigger_field"] == (
+        "allow_model_download"
+    )
+    assert request.acknowledged_risks == (StudioRiskKind.MODEL_DOWNLOAD,)

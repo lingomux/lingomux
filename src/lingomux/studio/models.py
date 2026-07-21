@@ -27,6 +27,24 @@ class ShellKind(StrEnum):
     POWERSHELL = "powershell"
 
 
+class StudioRiskKind(StrEnum):
+    BROWSER_LAUNCH = "browser_launch"
+    IN_PLACE_EDIT = "in_place_edit"
+    MODEL_DOWNLOAD = "model_download"
+    NETWORK_ACCESS = "network_access"
+    OVERWRITE = "overwrite"
+
+
+class CommandRisk(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: StudioRiskKind
+    title: str = Field(min_length=1, max_length=100)
+    detail: str = Field(min_length=1, max_length=500)
+    trigger_field: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]*$")
+    trigger_value: JsonValue = True
+
+
 class CommandField(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -59,6 +77,7 @@ class CommandDefinition(BaseModel):
     name: str = Field(pattern=r"^[a-z][a-z0-9-]*$")
     summary: str = Field(min_length=1, max_length=500)
     fields: tuple[CommandField, ...] = ()
+    risks: tuple[CommandRisk, ...] = ()
 
 
 class CommandRequest(BaseModel):
@@ -91,6 +110,7 @@ class StudioJobRequest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     operation: CommandRequest
+    acknowledged_risks: tuple[StudioRiskKind, ...] = ()
 
 
 class StudioArtifact(BaseModel):
