@@ -73,6 +73,21 @@ repository floor.
 If a check cannot run in the local environment, state which command was skipped and why. Do
 not describe an unrun check as passing.
 
+## Diagnose an Actions run that never starts
+
+A repository failure normally contains a checked-out revision, named steps, and a command log. An
+account-level rejection is different: every job ends within a few seconds, the step list is empty,
+and there is no job log.
+
+Open the check annotation before changing workflow files. If it says that recent account payments
+failed or the Actions spending limit must be increased, an organization owner must open GitHub
+**Billing**, correct the payment method, then check **Budgets and alerts** for an Actions budget that
+stops usage. Rerun the workflow after GitHub accepts hosted jobs again.
+
+Do not remove test jobs, disable required checks, or reduce the test command to make a zero-step run
+look green. Workflow changes cannot repair a hosted-runner billing rejection. Local results should
+still be recorded while the account setting is being corrected.
+
 ## Keep changes reviewable
 
 One contribution should address one behavior or one backlog item. Tests belong in the same
