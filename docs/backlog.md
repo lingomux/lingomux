@@ -80,8 +80,8 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ACQ-002 | P1 | Complete | Define a subtitle acquisition provider protocol | `ACQ-001` | Search and download contracts expose provider IDs, candidate metadata, limits, attribution, and a terms URL |
 | ACQ-003 | P1 | Complete | Rank acquisition candidates | `ACQ-001`, `ACQ-002`, `LANG-001` | Each score is explained and penalizes duration, frame-rate, episode, edition, subtype, and release mismatches |
 | ACQ-004 | P0 | In progress | Quarantine downloaded files and archives | `ACQ-002` | Size, nesting, extension, path traversal, decompression ratio, encoding, and cue-count limits reject hostile input |
-| ACQ-005 | P1 | Design | Handle credentials and network consent | `ACQ-002` | Secrets come only from documented settings, logs redact them, and every search or download requires explicit consent |
-| ACQ-006 | P2 | Blocked | Add the first official subtitle API adapter | `ACQ-002`, `ACQ-004`, `ACQ-005` | The adapter uses a documented API, has mocked contract tests, records rate limits and terms, and supports attribution |
+| ACQ-005 | P1 | Complete | Handle credentials and network consent | `ACQ-002` | Secrets come only from documented settings, logs redact them, and every search or download requires explicit consent |
+| ACQ-006 | P2 | In progress | Add the first official subtitle API adapter | `ACQ-002`, `ACQ-004`, `ACQ-005` | The adapter uses a documented API, has mocked contract tests, records rate limits and terms, and supports attribution |
 | ACQ-007 | P1 | Blocked | Record acquisition and removal provenance | `ACQ-002`, `MAN-003` | Manifests store provider, candidate ID, release evidence, attribution, retrieval time, terms reference, and removal reason |
 | ACQ-008 | P2 | Blocked, GFI | Add synthetic acquisition fixtures | `ACQ-002` | Fixtures cover ranking, archives, encodings, rate limits, and rejected metadata without copyrighted dialogue |
 
@@ -89,33 +89,33 @@ request limits, attribution rules, and tests that do not contact the live servic
 
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
-| ASR-001 | P1 | Design | Define word timing and confidence records | `CORE-004` | Every word distinguishes aligned, interpolated, and unknown timing and can record confidence and speaker identity |
-| ASR-002 | P1 | In progress | Select an audio source track | None | Planning scores language, channels, commentary, descriptive audio, title, and default flag; ambiguous choices require an override |
-| ASR-003 | P1 | In progress | Add a deterministic audio downmix plan | `ASR-002` | Generated FFmpeg arguments record track, channel mapping, sample rate, and normalization decisions |
-| ASR-004 | P1 | Blocked | Add a faster-whisper adapter | `ASR-001`, `ASR-003` | Local transcription produces source cues and word records, reports model revision, and passes a licensed or generated audio test |
+| ASR-001 | P1 | Complete | Define word timing and confidence records | `CORE-004` | Every word distinguishes aligned, interpolated, and unknown timing and can record confidence and speaker identity |
+| ASR-002 | P1 | Complete | Select an audio source track | None | Planning scores language, channels, commentary, descriptive audio, title, and default flag; ambiguous choices require an override |
+| ASR-003 | P1 | Complete | Add a deterministic audio downmix plan | `ASR-002` | Generated FFmpeg arguments record track, channel mapping, sample rate, and normalization decisions |
+| ASR-004 | P1 | Complete | Add a faster-whisper adapter | `ASR-001`, `ASR-003` | Local transcription produces source cues and word records, reports model revision, and passes a licensed or generated audio test |
 | ASR-005 | P1 | Blocked | Add VAD and confidence policy | `ASR-004` | Silence, music-only spans, low-confidence words, and repeated hallucinated text are reported using configurable thresholds |
 | ASR-006 | P1 | In progress | Add language detection with an explicit override | `ASR-004` | Detection confidence is retained, low confidence blocks continuation, and an override is recorded |
 | ASR-007 | P1 | Design | Add model cache, checksum, and license records | `MAN-003` | Downloads resume safely, revisions are pinned, checksums are verified, and missing license metadata blocks an automated run |
-| ASR-008 | P2 | Blocked | Add optional WhisperX alignment | `ASR-001`, `ASR-004` | Missing language models and partial alignment produce explicit coverage instead of invented word times |
-| ASR-009 | P2 | Blocked | Build an ASR benchmark runner | `ASR-004` | Reports include WER, word-boundary error, memory, runtime, and difficult-audio categories on licensed fixtures |
+| ASR-008 | P2 | In progress | Add optional WhisperX alignment | `ASR-001`, `ASR-004` | Missing language models and partial alignment produce explicit coverage instead of invented word times |
+| ASR-009 | P2 | In progress | Build an ASR benchmark runner | `ASR-004` | Reports include WER, word-boundary error, memory, runtime, and difficult-audio categories on licensed fixtures |
 | ASR-010 | P1 | Complete | Add an installed OpenAI Whisper CLI adapter | None | A cached model produces checked SRT from a selected audio stream, missing tools or models fail clearly, and model downloads require an explicit flag |
 
 ## Bitmap subtitle OCR
 
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
-| OCR-001 | P1 | Design | Extract bitmap subtitle events and palettes | `CORE-004` | PGS and VobSub events can be extracted with original timing and stable IDs |
-| OCR-002 | P1 | Blocked | Define an OCR provider contract | `OCR-001` | Input contains images and language hints; output contains text, regions, confidence, and model identity |
-| OCR-003 | P2 | Blocked | Add bitmap preprocessing | `OCR-001` | Crop, scale, palette, threshold, and multi-line region choices are reproducible and covered by generated image tests |
-| OCR-004 | P2 | Blocked | Add an initial local OCR adapter | `OCR-002`, `OCR-003` | The adapter produces timed text with region confidence and cannot silently succeed with empty cues |
-| OCR-005 | P2 | Blocked | Reconstruct OCR cue text and line order | `OCR-004` | Reading order, multiple lines, repeated frames, and display intervals survive reconstruction |
-| OCR-006 | P2 | Blocked | Add an OCR review queue | `OCR-004`, `REVIEW-003` | Low-confidence text, uncertain line order, and unknown glyphs are listed with the source image |
+| OCR-001 | P1 | In progress | Extract bitmap subtitle events and palettes | `CORE-004` | PGS and VobSub events can be extracted with original timing and stable IDs |
+| OCR-002 | P1 | In progress | Define an OCR provider contract | `OCR-001` | Input contains images and language hints; output contains text, regions, confidence, and model identity |
+| OCR-003 | P2 | In progress | Add bitmap preprocessing | `OCR-001` | Crop, scale, palette, threshold, and multi-line region choices are reproducible and covered by generated image tests |
+| OCR-004 | P2 | In progress | Add an initial local OCR adapter | `OCR-002`, `OCR-003` | The adapter produces timed text with region confidence and cannot silently succeed with empty cues |
+| OCR-005 | P2 | In progress | Reconstruct OCR cue text and line order | `OCR-004` | Reading order, multiple lines, repeated frames, and display intervals survive reconstruction |
+| OCR-006 | P2 | In progress | Add an OCR review queue | `OCR-004`, `REVIEW-003` | Low-confidence text, uncertain line order, and unknown glyphs are listed with the source image |
 
 ## Synchronization
 
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
-| SYNC-001 | P1 | Blocked | Correlate subtitle speech activity with audio | `ASR-003` | Offset and rate estimates include confidence, search range, sampled audio identity, and rejection thresholds |
+| SYNC-001 | P1 | In progress | Correlate subtitle speech activity with audio | `ASR-003` | Offset and rate estimates include confidence, search range, sampled audio identity, and rejection thresholds |
 | SYNC-002 | P1 | Blocked | Match source text against ASR words | `ASR-001`, `ASR-004` | Anchors retain scores, time evidence, and unmatched regions; translated target words are never aligned directly to foreign audio |
 | SYNC-003 | P1 | Blocked | Add piecewise timing transforms | `SYNC-002` | Supported local edits produce monotonic segments; discontinuities and extreme warps are rejected |
 | SYNC-004 | P1 | Blocked | Detect edition mismatches | `SYNC-001`, `SYNC-002` | Missing scenes, reordered regions, weak coverage, and inconsistent offsets stop automatic synchronization |
@@ -161,13 +161,13 @@ request limits, attribution rules, and tests that do not contact the live servic
 
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
-| REVIEW-001 | P1 | Blocked | Extract application services from CLI wiring | `CORE-004` | Review clients call typed services and never construct media commands |
-| REVIEW-002 | P2 | Blocked | Add video, waveform, and cue timeline preview | `REVIEW-001` | Seeking and displayed cue timing stay within a documented tolerance |
-| REVIEW-003 | P2 | Blocked | Add source and target cue columns | `REVIEW-001` | Users can compare, filter, and edit cues while stable IDs and lineage remain intact |
-| REVIEW-004 | P2 | Blocked | Add keyboard timing and text edits | `REVIEW-002`, `REVIEW-003` | Split, merge, nudge, text edit, undo, and redo have deterministic save behavior |
-| REVIEW-005 | P2 | Blocked | Show glossary, confidence, and lint warnings | `REVIEW-003` | Each warning links to its source stage, cue, evidence, and resolution state |
+| REVIEW-001 | P1 | In progress | Extract application services from CLI wiring | `CORE-004` | Review clients call typed services and never construct media commands |
+| REVIEW-002 | P2 | In progress | Add video, waveform, and cue timeline preview | `REVIEW-001` | Seeking and displayed cue timing stay within a documented tolerance |
+| REVIEW-003 | P2 | In progress | Add source and target cue columns | `REVIEW-001` | Users can compare, filter, and edit cues while stable IDs and lineage remain intact |
+| REVIEW-004 | P2 | In progress | Add keyboard timing and text edits | `REVIEW-002`, `REVIEW-003` | Split, merge, nudge, text edit, undo, and redo have deterministic save behavior |
+| REVIEW-005 | P2 | In progress | Show glossary, confidence, and lint warnings | `REVIEW-003` | Each warning links to its source stage, cue, evidence, and resolution state |
 | REVIEW-006 | P2 | Blocked | Persist approvals and manual locks | `TRANS-011`, `REVIEW-003` | Approved cues and decisions survive reruns and appear in the manifest |
-| REVIEW-007 | P2 | Blocked | Add RTL browser rendering tests | `REVIEW-003` | Automated snapshots cover direction, mixed scripts, punctuation, numbers, wrapping, and markup escaping |
+| REVIEW-007 | P2 | In progress | Add RTL browser rendering tests | `REVIEW-003` | Automated snapshots cover direction, mixed scripts, punctuation, numbers, wrapping, and markup escaping |
 
 ## Manifest, privacy, and reproducibility
 
