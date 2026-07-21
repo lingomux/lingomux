@@ -1,0 +1,104 @@
+# Local Studio guide
+
+I use Studio when I want the CLI's checks without remembering every option. It runs the same
+commands as the terminal and keeps file access inside one selected directory.
+
+## Start with a workspace
+
+```powershell
+lingomux ui --workspace "C:\Videos"
+```
+
+On macOS or Linux:
+
+```console
+lingomux ui --workspace ./videos
+```
+
+The terminal prints the loopback URL, resolved workspace, and stop instruction. Keep that terminal
+open while Studio is running. Press Ctrl+C to stop the server and its active jobs.
+
+Use `--port 9000` when a fixed local port is useful. Use `--no-open` on a remote terminal or when
+you want to copy the URL into a browser yourself. Studio rejects non-loopback addresses.
+
+## Read the home screen
+
+The readiness count separates installed tools from missing optional tools. FFmpeg and ffprobe are
+required for media operations. Other cards report the installed Whisper CLI, faster-whisper,
+WhisperX, Tesseract, Ollama, mkvmerge, and the presence of an OpenSubtitles key.
+
+Refresh runs the checks again. This is useful after installing a tool or setting a credential in
+the terminal that started Studio. A changed environment variable still requires a Studio restart
+because a running process cannot inherit later terminal changes.
+
+Guided workflow cards show network and model-download notices before the form opens. A missing
+local tool is shown on the card, and the Run button stays disabled for commands that require it.
+
+## Build a command
+
+Open **All tools**, select a command, then fill the required fields. Path controls accept only files
+and directories under the workspace. **Browse** opens a server-backed directory picker, so the
+browser never receives unrestricted filesystem access.
+
+Basic fields contain required paths and the choices used most often. Advanced settings contain
+model, timeout, formatting, verification, and output controls. Studio obtains defaults, numeric
+bounds, choices, help text, and boolean pairs from the Typer command definitions.
+
+The preview can target:
+
+- PowerShell, including a call operator for quoted executable paths
+- Command Prompt, including percent and delayed-expansion escaping
+- POSIX shells, using shell-safe quoting
+
+Copying a preview does not start a job. Running a job passes an argument vector directly to a child
+process with `shell=False`.
+
+## Confirm actions that need attention
+
+Studio asks for confirmation only when the selected values activate one of these actions:
+
+| Action | Trigger |
+| --- | --- |
+| Network access | `allow_network` is enabled |
+| Model download | `allow_model_download` is enabled |
+| Replace a destination | `overwrite` is enabled |
+| Edit a subtitle in place | The review command can save the selected SRT |
+| Open another local page | The review command has browser opening enabled |
+
+The server checks the acknowledgement again when it receives the job request. Skipping the browser
+dialog and calling the endpoint directly does not bypass the check.
+
+Provider keys are not entered into Studio. Set `OPENSUBTITLES_API_KEY` in the environment before
+starting the app. The capability response exposes only whether the variable exists.
+
+## Follow jobs and collect outputs
+
+The Jobs view shows queued, running, stopping, completed, failed, and cancelled states. Standard
+output and error text update while a command is running. Logs are bounded and terminal control
+characters are removed before they reach the browser.
+
+Cancel stops the full process group, including FFmpeg or transcription children. Closing Studio
+also requests cancellation for running and queued jobs.
+
+Created or changed outputs appear under **Created files**. Downloads require the current Studio
+session. Before serving a file, the server checks that its filesystem identity, size, and modified
+time still match the completed job. A deleted or replaced path is rejected.
+
+The `run` workflow records its default MKV, SRT, and manifest outputs. The `speech` workflow also
+records its default source transcript and translated SRT.
+
+## Persian and RTL use
+
+Choose **Use RTL layout** to move navigation and form flow to the right. Text inputs use automatic
+direction, while command previews and logs retain terminal-friendly direction. Language fields
+accept BCP 47 tags such as `fa`, `fa-IR`, `en`, and `zh-Hans`.
+
+RTL layout does not approve translation quality. Review names, idioms, reading speed, line breaks,
+punctuation, digits, and timing while watching the media.
+
+## Current boundary
+
+Studio covers every current CLI command, but some terminal reports are still plain text. Media
+inspection does not yet populate track selectors automatically. Provider search does not yet offer
+a visual candidate approval table. Subtitle style controls do not yet render a live sample. These
+items remain in the contribution backlog rather than being represented as finished behavior.
