@@ -34,6 +34,24 @@ The first checks local executables. The second shows absolute stream indexes, co
 | `A source subtitle is already default` | Adding another default would leave two defaults | Omit `--default`; changing an original track is not supported |
 | `Pipeline verification failed` | Stream inventory, metadata, round-trip text, hash, or decode checks failed | Keep the source and staged sidecar, then run the stage commands to isolate the failing check |
 
+## Diagnose Studio
+
+| Message or symptom | Likely cause | Next action |
+| --- | --- | --- |
+| `The Studio launch token is missing` | The one-time URL was removed or opened after its first use in another browser profile | Stop Studio and run `lingomux ui` again |
+| `Session unavailable` | The server stopped, the cookie expired with the process, or the local port changed | Check the original terminal and start a new Studio session |
+| Run is disabled | A required executable, Python package, or credential is missing | Read the command readiness message, install the named item, then press Refresh |
+| A newly installed tool still appears missing | Studio was started from a terminal with an older `PATH` | Stop Studio, open a new terminal, and start it again |
+| `Path is outside the studio workspace` | A typed path resolves above the selected directory or through an external link | Move the file under the workspace or restart Studio with a different workspace |
+| `Artifact changed after the job finished` | The output was replaced or modified after Studio recorded it | Inspect the current file directly and rerun the command if a fresh tracked output is needed |
+| A job remains in `stopping` briefly | The child process is using its cancellation grace period | Wait for `cancelled`; Studio forces the process group to stop after the grace period |
+| The browser did not open | Browser opening was disabled or the operating system did not handle the request | Copy the loopback URL printed by `lingomux ui --no-open` |
+| The selected port is unavailable | Another local process owns that port | Omit `--port` to choose a free port or select another port |
+
+Studio logs are bounded. If a tool emits more text than the local limit, the job card marks the
+output as shortened. Reproduce the exact previewed command in a terminal when the omitted part is
+needed for diagnosis.
+
 ## Check Ollama before translation
 
 List installed models:
