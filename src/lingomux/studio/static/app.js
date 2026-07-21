@@ -80,6 +80,7 @@ const elements = {
   shellKind: document.querySelector("#shell-kind"),
   previewText: document.querySelector("#command-preview-text"),
   previewMessage: document.querySelector("#preview-message"),
+  commandReadiness: document.querySelector("#command-readiness"),
   copyCommand: document.querySelector("#copy-command"),
   runCommand: document.querySelector("#run-command"),
   runWorkspace: document.querySelector("#run-workspace"),
@@ -289,6 +290,7 @@ function renderStatus() {
     ? `${missingRequired.length} required tool${missingRequired.length === 1 ? " is" : "s are"} missing`
     : "Required media tools are available";
   renderCapabilities(capabilities);
+  if (state.selectedCommand) renderCommandReadiness();
 }
 
 function renderCapabilities(capabilities) {
@@ -430,7 +432,31 @@ function renderCommandForm(command) {
   elements.previewMessage.className = "inline-message";
   elements.copyCommand.disabled = true;
   elements.runCommand.disabled = false;
+  renderCommandReadiness();
   schedulePreview();
+}
+
+function renderCommandReadiness() {
+  const command = state.selectedCommand;
+  const capabilities = new Map(
+    (state.status?.capabilities || []).map((item) => [item.capability_id, item]),
+  );
+  const missing = (command?.capabilities || []).filter(
+    (name) => !capabilities.get(name)?.available,
+  );
+  elements.commandReadiness.hidden = missing.length === 0;
+  elements.commandReadiness.replaceChildren();
+  if (!missing.length) {
+    elements.runCommand.disabled = false;
+    return true;
+  }
+  const title = document.createElement("strong");
+  title.textContent = "Install or configure required tools before running";
+  const detail = document.createElement("span");
+  detail.textContent = `Missing: ${missing.map(humanize).join(", ")}`;
+  elements.commandReadiness.append(title, detail);
+  elements.runCommand.disabled = true;
+  return false;
 }
 
 function createCommandField(field) {
@@ -624,6 +650,10 @@ async function copyPreview() {
 }
 
 async function submitSelectedCommand() {
+  if (!renderCommandReadiness()) {
+    showToast("This command needs a missing local tool or credential.", true);
+    return;
+  }
   const operation = collectCommandRequest(true);
   if (!operation) {
     showToast("Complete the required fields before starting the job.", true);
@@ -699,8 +729,8 @@ async function startOperation(operation, acknowledgedRisks) {
   } catch (error) {
     showToast(normalizedError(error, "Could not start the job."), true);
   } finally {
-    elements.runCommand.disabled = false;
     elements.runCommand.textContent = "Run command";
+    renderCommandReadiness();
   }
 }
 

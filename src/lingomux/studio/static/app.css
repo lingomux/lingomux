@@ -1153,6 +1153,25 @@ main {
   background: var(--surface-raised);
 }
 
+.command-readiness {
+  display: grid;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 13px 15px;
+  border: 1px solid color-mix(in srgb, var(--red) 42%, var(--line));
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--red) 7%, var(--surface));
+}
+
+.command-readiness[hidden] {
+  display: none;
+}
+
+.command-readiness span {
+  color: var(--text-soft);
+  font-size: 0.84rem;
+}
+
 .run-bar > div {
   display: grid;
 }

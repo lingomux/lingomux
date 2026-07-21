@@ -42,6 +42,7 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert 'id="workflow-grid"' in html
     assert 'id="advanced-section"' in html
     assert 'id="command-preview-text"' in html
+    assert 'id="command-readiness"' in html
     assert 'id="path-dialog"' in html
     assert 'id="risk-dialog"' in html
     assert 'id="job-list"' in html
@@ -50,6 +51,7 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert "function renderRecipes()" in script
     assert 'workflowBadge("Network confirmation")' in script
     assert 'workflowBadge("Optional model download")' in script
+    assert "function renderCommandReadiness()" in script
     assert "X-LingoMux-CSRF" in script
     assert "function clearLaunchToken(url)" in script
     assert script.index("clearLaunchToken(url);") < script.index("const launchToken")
