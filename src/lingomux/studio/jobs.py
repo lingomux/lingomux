@@ -51,9 +51,12 @@ class StudioJobManager:
         *,
         command_prefix: tuple[str, ...] | None = None,
         maximum_workers: int = 2,
+        maximum_history: int = 100,
     ) -> None:
         if maximum_workers < 1 or maximum_workers > 16:
             raise ValueError("Studio worker count must be between 1 and 16")
+        if maximum_history < 1 or maximum_history > 10_000:
+            raise ValueError("Studio history limit must be between 1 and 10000")
         self._catalog = catalog
         self._workspace = workspace
         self._command_prefix = command_prefix or (sys.executable, "-m", "lingomux")
@@ -64,6 +67,7 @@ class StudioJobManager:
         self._lock = RLock()
         self._jobs: dict[str, _JobRecord] = {}
         self._next_sequence = 0
+        self._maximum_history = maximum_history
         self._closed = False
 
     def submit(self, request: StudioJobRequest) -> StudioJobSnapshot:
@@ -78,6 +82,9 @@ class StudioJobManager:
         validated = StudioJobRequest(operation=operation)
         preview = preview_command(self._catalog, operation)
         with self._lock:
+            self._prune_history()
+            if len(self._jobs) >= self._maximum_history:
+                raise InvalidInputError("Studio job history is full while jobs are active")
             self._next_sequence += 1
             record = _JobRecord(
                 job_id=token_hex(16),
@@ -219,6 +226,16 @@ class StudioJobManager:
             output_truncated=record.output_truncated,
             failure=record.failure,
         )
+
+    def _prune_history(self) -> None:
+        terminal = {JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED}
+        completed = sorted(
+            (record for record in self._jobs.values() if record.status in terminal),
+            key=lambda item: item.sequence,
+        )
+        while len(self._jobs) >= self._maximum_history and completed:
+            removed = completed.pop(0)
+            del self._jobs[removed.job_id]
 
 
 def _consume_stream(

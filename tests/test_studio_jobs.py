@@ -149,6 +149,26 @@ def test_job_manager_cancels_queued_process(tmp_path: Path) -> None:
     assert waited.status is JobStatus.CANCELLED
 
 
+def test_job_manager_prunes_old_completed_jobs(tmp_path: Path) -> None:
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(sys.executable, "-c", "pass"),
+        maximum_history=1,
+    )
+    try:
+        first = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+        manager.wait(first.job_id, timeout=10)
+        second = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+        manager.wait(second.job_id, timeout=10)
+        with pytest.raises(InvalidInputError, match="not found"):
+            manager.get(first.job_id)
+    finally:
+        manager.close()
+
+    assert manager.get(second.job_id).status is JobStatus.SUCCEEDED
+
+
 def _wait_for_status(
     manager: StudioJobManager,
     job_id: str,
