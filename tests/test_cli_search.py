@@ -144,3 +144,123 @@ def test_fetch_subtitle_writes_selected_download(
     assert invoked.exit_code == 0
     assert output.read_bytes().endswith(b"Salam\n")
     assert "file:501" in invoked.stdout
+
+
+def test_search_title_prints_ranked_candidates(monkeypatch: MonkeyPatch) -> None:
+    request = SubtitleSearchRequest(
+        media=MediaIdentity(title="Example Show", year=2026, season=2, episode=3),
+        language="fa",
+    )
+    identity = AcquisitionProviderIdentity(
+        provider_id="fixture",
+        display_name="Fixture Subtitles",
+        terms_url="https://example.com/terms",
+        attribution=ProviderAttribution(text="Fixture data"),
+        capabilities=AcquisitionProviderCapabilities(provider_id="fixture"),
+    )
+    result = SubtitleSearchResult(
+        provider=identity,
+        candidates=[
+            SubtitleCandidate(
+                provider_id="fixture",
+                candidate_id="file:502",
+                language="fa",
+                file_name="Example.Show.S02E03.fa.srt",
+            )
+        ],
+    )
+    report = SubtitleProviderSearchReport(
+        request=request,
+        result=result,
+        ranking=rank_subtitle_candidates(request, [result]),
+    )
+
+    monkeypatch.setattr("lingomux.cli.opensubtitles_from_environment", lambda **kwargs: object())
+    monkeypatch.setattr("lingomux.cli.search_named_subtitles", lambda *args, **kwargs: report)
+
+    invoked = runner.invoke(
+        app,
+        [
+            "search-title",
+            "Example Show",
+            "--language",
+            "fa",
+            "--season",
+            "2",
+            "--episode",
+            "3",
+            "--allow-network",
+        ],
+    )
+
+    assert invoked.exit_code == 0
+    assert "Example Show" in invoked.stdout
+    assert "Example.Show.S02E03.fa.srt" in invoked.stdout
+
+
+def test_fetch_title_writes_selected_download(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    output = tmp_path / "Example.Show.S02E03.fa.srt"
+    request = SubtitleSearchRequest(
+        media=MediaIdentity(title="Example Show", season=2, episode=3),
+        language="fa",
+    )
+    identity = AcquisitionProviderIdentity(
+        provider_id="fixture",
+        display_name="Fixture Subtitles",
+        terms_url="https://example.com/terms",
+        attribution=ProviderAttribution(text="Fixture data"),
+        capabilities=AcquisitionProviderCapabilities(provider_id="fixture"),
+    )
+    candidate = SubtitleCandidate(
+        provider_id="fixture",
+        candidate_id="file:502",
+        language="fa",
+        file_name=output.name,
+    )
+    result = SubtitleSearchResult(provider=identity, candidates=[candidate])
+    report = SubtitleProviderSearchReport(
+        request=request,
+        result=result,
+        ranking=rank_subtitle_candidates(request, [result]),
+    )
+
+    class Provider:
+        def download(self, selected: SubtitleCandidate, **kwargs: object) -> SubtitleDownloadResult:
+            assert selected == candidate
+            return SubtitleDownloadResult(
+                provider_id="fixture",
+                candidate_id=selected.candidate_id,
+                file_name=output.name,
+                media_type="application/x-subrip",
+                content=b"1\n00:00:00,000 --> 00:00:01,000\nSalam\n",
+                attribution=identity.attribution,
+                terms_url=identity.terms_url,
+            )
+
+    provider = Provider()
+    monkeypatch.setattr("lingomux.cli.opensubtitles_from_environment", lambda **kwargs: provider)
+    monkeypatch.setattr("lingomux.cli.search_named_subtitles", lambda *args, **kwargs: report)
+
+    invoked = runner.invoke(
+        app,
+        [
+            "fetch-title",
+            "Example Show",
+            "--output",
+            str(output),
+            "--language",
+            "fa",
+            "--season",
+            "2",
+            "--episode",
+            "3",
+            "--allow-network",
+        ],
+    )
+
+    assert invoked.exit_code == 0
+    assert output.read_bytes().endswith(b"Salam\n")
+    assert "file:502" in invoked.stdout
