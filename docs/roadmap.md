@@ -90,10 +90,16 @@ Status: first live adapter and initial local bitmap OCR path available
 
 - typed media identity and provider contracts
 - explained candidate ranking by media identity and release metadata
+- OpenSubtitles movie-hash search with exact file size and name fallback
+- name-only film and episode search
 - ZIP download quarantine, archive limits, and transactional extraction
-- OpenSubtitles search and bounded download with explicit network consent
+- OpenSubtitles search and validated download with explicit network consent
+- one-line download with optional audio synchronization
 - FFmpeg bitmap rendering and timed Tesseract OCR
 - provenance, attribution, and removal records
+- provider registry, response cache, and quota ledger
+- batch directory and series acquisition
+- candidate comparison and approval in Studio
 
 Exit gate: every adapter has current terms documentation, request limits, and hostile-input tests.
 

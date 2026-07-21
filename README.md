@@ -37,8 +37,10 @@ I started this project because the job still requires several disconnected tools
 | Verify a job manifest and artifacts | `verify-manifest` | Available |
 | Run the embedded text path | `run` | Available |
 | Run audio through translation in one command | `speech` | Available through installed Whisper |
-| Search OpenSubtitles releases | `search-subtitles` | Available with an API key and network consent |
-| Download a ranked provider match | `fetch-subtitle` | Available with an API key and network consent |
+| Search OpenSubtitles by local file | `search-subtitles` | Available with an API key and network consent |
+| Search OpenSubtitles by film or episode name | `search-title` | Available with an API key and network consent |
+| Download a ranked match by file or name | `fetch-subtitle`, `fetch-title` | Available with an API key and network consent |
+| Find, validate, and optionally sync a subtitle | `acquire` | Available with an API key and network consent |
 | Convert a bitmap track with Tesseract | `ocr` | Available with Tesseract language data |
 | Review SRT beside local video | `review` | Available on a token-guarded loopback server |
 | Run guided workflows in a local app | `ui` | Available for every CLI command |
@@ -145,6 +147,24 @@ if not track_report.passed:
 
 Public packages include a `py.typed` marker, so type checkers can inspect their annotations.
 `LingoMuxError` is the stable base exception for application error handling.
+
+Acquisition is also available as a typed service:
+
+```python
+from pathlib import Path
+
+from lingomux.acquisition import (
+    ProviderNetworkPolicy,
+    acquire_media_subtitle,
+    opensubtitles_from_environment,
+)
+
+provider = opensubtitles_from_environment(
+    policy=ProviderNetworkPolicy(allow_network=True),
+)
+report = acquire_media_subtitle(provider, Path("film.mkv"), language="fa")
+print(report.output)
+```
 
 ## One-command example
 
@@ -503,7 +523,15 @@ $env:OPENSUBTITLES_API_KEY="YOUR_API_KEY"
 lingomux search-subtitles film.mkv -l fa --allow-network
 ```
 
-The search result is scored from language, title, year, episode, subtype, frame rate, and release
+Local-file search uses the OpenSubtitles movie hash and exact byte size first. If that search is
+empty, it falls back to title, year, season, and episode metadata. Search without a file is also
+available:
+
+```powershell
+lingomux search-title "Example Show" -l fa --year 2026 --season 2 --episode 3 --allow-network
+```
+
+The result is scored from language, media identity, subtitle type, frame rate, and release
 evidence. A tied top score is not chosen silently. Download a unique best match, or name a
 candidate from the search output:
 
@@ -512,9 +540,19 @@ lingomux fetch-subtitle film.mkv -l fa -o film.fa.srt --allow-network
 lingomux fetch-subtitle film.mkv -l fa -o film.fa.srt --candidate-id file:501 --allow-network
 ```
 
+The checked one-line path derives `film.fa.srt`, validates the download, and can apply coarse
+speech-activity synchronization before publication:
+
+```powershell
+lingomux acquire film.mkv -l fa --allow-network
+lingomux acquire film.mkv -l fa --sync-audio --allow-network
+```
+
 Requests use a fixed HTTPS host list, response limits, a timeout, and explicit network consent.
-Downloaded names and output extensions are checked before atomic publication. Provider subtitle
-text still needs timing, release, and rights review.
+Downloaded names, timed text, archives, and output extensions are checked before atomic
+publication. Provider subtitle text still needs timing, release, and rights review. See
+[Subtitle acquisition research](docs/acquisition-research.md) for the matching policy, tool survey,
+and planned provider work.
 
 For PGS, DVB, VobSub, or XSUB tracks, install Tesseract plus the language data you need. Persian
 uses the `fas` trained data:
@@ -627,7 +665,11 @@ docs/
   roadmap.md
 ```
 
-See [Architecture](docs/architecture.md) for trust boundaries, [Examples](docs/examples.md) for automation-oriented output, [Troubleshooting](docs/troubleshooting.md) for exact failure recovery, and [Research](docs/research.md) for the evidence behind the translation and timing choices. A generated six-second workflow is in [examples/demo](examples/demo/README.md).
+See [Architecture](docs/architecture.md) for trust boundaries, [Examples](docs/examples.md) for
+automation-oriented output, [Troubleshooting](docs/troubleshooting.md) for exact failure recovery,
+and [Research](docs/research.md) for the evidence behind the translation and timing choices. The
+[acquisition survey](docs/acquisition-research.md) covers provider search, download safety, and
+sync choices. A generated six-second workflow is in [examples/demo](examples/demo/README.md).
 
 ## Development
 
@@ -656,8 +698,8 @@ The integration suite generates a short MKV with video, audio, English SRT, and 
 - Automatic quality checks cannot approve a translation for publication.
 - Persian output still needs review by a fluent speaker watching the video.
 
-The [roadmap](docs/roadmap.md) covers deeper speech adapters, audio-based sync, live provider
-adapters, OCR, subtitle fitting, and a review application.
+The [roadmap](docs/roadmap.md) covers deeper speech adapters, stronger synchronization, more
+provider adapters, OCR, subtitle fitting, and review work.
 
 ## Contributing and security
 

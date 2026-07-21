@@ -430,10 +430,30 @@ $env:OPENSUBTITLES_API_KEY="YOUR_API_KEY"
 lingomux search-subtitles "Example.Film.2026.mkv" -l fa --allow-network --json
 ```
 
+The file path is fingerprinted before filename metadata is used. For a film or episode that is
+not on disk, search by name:
+
+```powershell
+lingomux search-title "Example Show" -l fa --year 2026 --season 2 --episode 3 --allow-network
+```
+
 Use the returned `candidate_id` when the first rank is tied:
 
 ```powershell
 lingomux fetch-subtitle "Example.Film.2026.mkv" -l fa -o "Example.Film.2026.fa.srt" --candidate-id file:501 --allow-network
+```
+
+The short acquisition path derives the sidecar name, checks the downloaded file, and refuses a
+tied top score:
+
+```powershell
+lingomux acquire "Example.Film.2026.mkv" -l fa --allow-network
+```
+
+To apply coarse speech-activity alignment before publishing the sidecar:
+
+```powershell
+lingomux acquire "Example.Film.2026.mkv" -l fa --sync-audio --allow-network
 ```
 
 `fetch-subtitle` does not treat a provider score as proof that the subtitle matches the cut. Check

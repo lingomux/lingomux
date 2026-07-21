@@ -43,6 +43,8 @@ Product work with a defined boundary:
 - model revision, checksum, and license records: `MAN-003`
 - archive encoding and cue validation: `ACQ-004`
 - network consent and credential boundaries: `ACQ-005`
+- provider registry and cache policy: `ACQ-011`
+- batch series acquisition: `ACQ-012`
 - Windows integration coverage: `ORG-008`
 
 Specialist work:
@@ -76,7 +78,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
-| ACQ-001 | P1 | Complete | Define media identity fields | None | A typed record covers title, year, season, episode, duration, hashes, release group, frame rate, and edition evidence |
+| ACQ-001 | P1 | Complete | Define media identity fields | None | A typed record covers title, year, season, episode, duration, file size, hashes, release group, frame rate, and edition evidence |
 | ACQ-002 | P1 | Complete | Define a subtitle acquisition provider protocol | `ACQ-001` | Search and download contracts expose provider IDs, candidate metadata, limits, attribution, and a terms URL |
 | ACQ-003 | P1 | Complete | Rank acquisition candidates | `ACQ-001`, `ACQ-002`, `LANG-001` | Each score is explained and penalizes duration, frame-rate, episode, edition, subtype, and release mismatches |
 | ACQ-004 | P0 | In progress | Quarantine downloaded files and archives | `ACQ-002` | Size, nesting, extension, path traversal, decompression ratio, encoding, and cue-count limits reject hostile input |
@@ -84,6 +86,12 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ACQ-006 | P2 | In progress | Add the first official subtitle API adapter | `ACQ-002`, `ACQ-004`, `ACQ-005` | The adapter uses a documented API, has mocked contract tests, records rate limits and terms, and supports attribution |
 | ACQ-007 | P1 | Blocked | Record acquisition and removal provenance | `ACQ-002`, `MAN-003` | Manifests store provider, candidate ID, release evidence, attribution, retrieval time, terms reference, and removal reason |
 | ACQ-008 | P2 | Blocked, GFI | Add synthetic acquisition fixtures | `ACQ-002` | Fixtures cover ranking, archives, encodings, rate limits, and rejected metadata without copyrighted dialogue |
+| ACQ-009 | P1 | Complete | Search by local fingerprint or title | `ACQ-001`, `ACQ-006` | A local file searches by movie hash and byte size before name fallback; a name-only request supports film, season, and episode fields |
+| ACQ-010 | P1 | Complete | Add a checked one-line acquisition job | `ACQ-003`, `ACQ-004` | One command selects an untied result, validates the download, can apply audio sync, and publishes only the accepted output |
+| ACQ-011 | P1 | Ready | Add a provider registry and cache policy | `ACQ-002`, `ACQ-006` | Provider capabilities, cache keys, expiry, retry limits, quotas, terms, and attribution are visible before a job starts |
+| ACQ-012 | P1 | Ready | Add batch directory and series acquisition | `ACQ-009`, `ACQ-011`, `CORE-005` | A resumable batch pairs episodes, respects provider quotas, skips accepted outputs, and reports ambiguous names without downloading |
+| ACQ-013 | P1 | Design | Add candidate approval to Studio | `ACQ-003`, `REVIEW-001` | Users can compare score reasons, release evidence, provider terms, and download choice before network retrieval |
+| ACQ-014 | P1 | Ready | Publish a selected archive member safely | `ACQ-004` | A user-selected archive member is decoded, parsed, checked for cue limits, and published without exposing other entries |
 
 ## Speech recognition
 
@@ -248,7 +256,7 @@ The shortest path from the current release to the next product paths is:
 1. Finish the shared stage contract in `CORE-004`, then add `MAN-002` and `MAN-003`.
 2. Define word evidence in `ASR-001`, finish the audio plan, and add the first word-level ASR adapter.
 3. Add `SYNC-001` and `SYNC-002` after word timing and confidence records are stable.
-4. Finish archive text and cue validation plus `ACQ-005` before connecting a live provider.
+4. Finish archive member validation and acquisition provenance before enabling batch provider work.
 5. Build bitmap extraction and the OCR contract before selecting an OCR engine.
 6. Create the Persian benchmark before cue fitting or automatic metric gates.
 7. Extract application services before starting the review client.
