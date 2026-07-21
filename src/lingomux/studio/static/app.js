@@ -45,6 +45,7 @@ const state = {
   jobs: [],
   jobsLoading: false,
   jobsTimer: null,
+  commandDrafts: new Map(),
   pathField: null,
   pathListing: null,
   lastDirectory: ".",
@@ -392,6 +393,7 @@ function selectCommand(name, focusForm = true) {
     showToast(`The ${humanize(name)} command is not available.`, true);
     return;
   }
+  saveCurrentDraft();
   state.selectedCommand = command;
   state.preview = null;
   state.previewSequence += 1;
@@ -482,7 +484,7 @@ function createCommandField(field) {
     input.type = "checkbox";
     input.id = inputId;
     input.name = field.name;
-    input.checked = Boolean(field.default);
+    input.checked = Boolean(draftFieldValue(field));
     input.dataset.valueKind = field.value_kind;
     input.setAttribute("role", "switch");
     const stateLabel = document.createElement("span");
@@ -533,8 +535,9 @@ function createCommandField(field) {
   input.dataset.valueKind = field.value_kind;
   input.dir = "auto";
   input.autocomplete = "off";
-  if (field.default !== null) {
-    input.value = Array.isArray(field.default) ? field.default.join("\n") : String(field.default);
+  const initialValue = draftFieldValue(field);
+  if (initialValue !== null && initialValue !== undefined) {
+    input.value = Array.isArray(initialValue) ? initialValue.join("\n") : String(initialValue);
   }
   if (field.value_kind === "path") {
     input.placeholder = field.path_exists ? "Choose a workspace path" : "Path under the workspace";
@@ -552,6 +555,23 @@ function createCommandField(field) {
     controlHost.append(input);
   }
   return fragment;
+}
+
+function draftFieldValue(field) {
+  const draft = state.commandDrafts.get(state.selectedCommand?.name);
+  return draft && Object.hasOwn(draft, field.name) ? draft[field.name] : field.default;
+}
+
+function saveCurrentDraft() {
+  const command = state.selectedCommand;
+  if (!command || elements.commandEditor.hidden) return;
+  const draft = {};
+  command.fields.forEach((field) => {
+    const input = document.querySelector(`#field-${CSS.escape(field.name)}`);
+    if (!input) return;
+    draft[field.name] = field.value_kind === "boolean" ? input.checked : input.value;
+  });
+  state.commandDrafts.set(command.name, draft);
 }
 
 function fieldHint(field) {
