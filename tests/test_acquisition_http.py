@@ -40,6 +40,40 @@ def test_provider_http_client_reads_bounded_json() -> None:
     }
 
 
+def test_provider_http_client_returns_bounded_bytes() -> None:
+    payload = HttpPayload(
+        status=200,
+        final_url="https://api.example.com/subtitle.srt",
+        headers={"content-type": "application/x-subrip"},
+        content=b"1\n00:00:00,000 --> 00:00:01,000\nHello\n",
+    )
+    def transport(
+        request: urllib.request.Request,
+        *,
+        timeout: float,
+        maximum_bytes: int,
+    ) -> HttpPayload:
+        assert request.full_url.endswith("subtitle.srt")
+        assert timeout > 0
+        assert maximum_bytes >= len(payload.content)
+        return payload
+
+    client = ProviderHttpClient(
+        provider_name="Example",
+        policy=ProviderNetworkPolicy(allow_network=True),
+        allowed_hosts=frozenset({"api.example.com"}),
+        transport=transport,
+    )
+
+    result = client.request_bytes(
+        "GET",
+        "https://api.example.com/subtitle.srt",
+        headers={},
+    )
+
+    assert result == payload
+
+
 def test_provider_http_client_rejects_redirect_host() -> None:
     def transport(
         request: urllib.request.Request,

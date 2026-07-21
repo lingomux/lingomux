@@ -54,11 +54,34 @@ class ProviderHttpClient:
         headers: Mapping[str, str],
         body: Mapping[str, object] | None = None,
     ) -> object:
-        self.policy.require_access(self.provider_name)
-        self._validate_url(url)
         data = None
         if body is not None:
             data = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        response = self._request(method, url, headers=headers, data=data)
+        try:
+            return json.loads(response.content.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise ExternalToolError(f"{self.provider_name} returned invalid JSON") from error
+
+    def request_bytes(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str],
+    ) -> HttpPayload:
+        return self._request(method, url, headers=headers, data=None)
+
+    def _request(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str],
+        data: bytes | None,
+    ) -> HttpPayload:
+        self.policy.require_access(self.provider_name)
+        self._validate_url(url)
         request = urllib.request.Request(
             url,
             data=data,
@@ -86,10 +109,7 @@ class ProviderHttpClient:
             raise ExternalToolError(
                 f"{self.provider_name} response exceeds {self.policy.maximum_response_bytes} bytes"
             )
-        try:
-            return json.loads(response.content.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise ExternalToolError(f"{self.provider_name} returned invalid JSON") from error
+        return response
 
     def _validate_url(self, url: str) -> None:
         try:
