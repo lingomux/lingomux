@@ -86,6 +86,7 @@ const elements = {
   runCommand: document.querySelector("#run-command"),
   runWorkspace: document.querySelector("#run-workspace"),
   jobList: document.querySelector("#job-list"),
+  jobStatusFilter: document.querySelector("#job-status-filter"),
   pathDialog: document.querySelector("#path-dialog"),
   pathDialogTitle: document.querySelector("#path-dialog-title"),
   pathCurrent: document.querySelector("#path-current"),
@@ -784,7 +785,17 @@ function renderJobs() {
     elements.jobList.append(createEmptyNote("No jobs have been started in this Studio session."));
     return;
   }
-  state.jobs.forEach((job) => elements.jobList.append(createJobCard(job)));
+  const filter = elements.jobStatusFilter.value;
+  const visible = state.jobs.filter((job) => {
+    if (filter === "all") return true;
+    if (filter === "active") return ACTIVE_JOB_STATES.has(job.status);
+    return job.status === filter;
+  });
+  if (!visible.length) {
+    elements.jobList.append(createEmptyNote("No jobs match this filter."));
+    return;
+  }
+  visible.forEach((job) => elements.jobList.append(createJobCard(job)));
 }
 
 function createJobCard(job) {
@@ -1131,6 +1142,7 @@ function bindEvents() {
   elements.runCommand.addEventListener("click", submitSelectedCommand);
   document.querySelector("#refresh-button").addEventListener("click", refreshAllData);
   document.querySelector("#refresh-jobs").addEventListener("click", () => refreshJobs(true));
+  elements.jobStatusFilter.addEventListener("change", renderJobs);
   document.querySelector("#close-path-dialog").addEventListener("click", () => elements.pathDialog.close());
   document.querySelector("#close-risk-dialog").addEventListener("click", closeRiskDialog);
   document.querySelector("#cancel-risk-command").addEventListener("click", closeRiskDialog);

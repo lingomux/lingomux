@@ -46,6 +46,7 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert 'id="path-dialog"' in html
     assert 'id="risk-dialog"' in html
     assert 'id="job-list"' in html
+    assert 'id="job-status-filter"' in html
     assert 'class="job-artifacts"' in html
     assert "command.fields.forEach" in script
     assert "function renderRecipes()" in script
@@ -56,6 +57,7 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert "commandDrafts: new Map()" in script
     assert "function restoreDirection()" in script
     assert 'localStorage.setItem("lingomux-direction"' in script
+    assert 'filter === "active"' in script
     assert "X-LingoMux-CSRF" in script
     assert "function clearLaunchToken(url)" in script
     assert script.index("clearLaunchToken(url);") < script.index("const launchToken")

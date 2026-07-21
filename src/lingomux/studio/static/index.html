@@ -220,7 +220,19 @@
                 <h1 id="jobs-title">Jobs</h1>
                 <p>Follow active commands, inspect results, or stop work that is still running.</p>
               </div>
-              <button id="refresh-jobs" class="secondary-button" type="button">Refresh jobs</button>
+              <div class="job-heading-actions">
+                <label class="job-filter" for="job-status-filter">
+                  <span>Show</span>
+                  <select id="job-status-filter">
+                    <option value="all">All jobs</option>
+                    <option value="active">Active jobs</option>
+                    <option value="succeeded">Succeeded</option>
+                    <option value="failed">Failed</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </label>
+                <button id="refresh-jobs" class="secondary-button" type="button">Refresh jobs</button>
+              </div>
             </div>
             <div id="job-list" class="job-list" aria-live="polite"></div>
           </section>
