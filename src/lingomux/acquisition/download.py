@@ -2,11 +2,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from lingomux.acquisition.archive import inspect_subtitle_archive
 from lingomux.acquisition.provider import SubtitleDownloadResult
 from lingomux.errors import InvalidInputError
 from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
+from lingomux.subtitles import read_subtitle
 
 SUPPORTED_DOWNLOAD_SUFFIXES = frozenset({".ass", ".srt", ".ssa", ".sub", ".vtt", ".zip"})
+PARSEABLE_DOWNLOAD_SUFFIXES = frozenset({".ass", ".srt", ".ssa", ".vtt"})
 
 
 def write_subtitle_download(
@@ -28,9 +31,22 @@ def write_subtitle_download(
     staged = temporary_sibling(target)
     try:
         staged.write_bytes(result.content)
+        _validate_staged_download(staged)
         promote_outputs(((staged, target),), overwrite=overwrite)
     except OSError as error:
         raise InvalidInputError(f"Cannot write downloaded subtitle: {target}") from error
     finally:
         staged.unlink(missing_ok=True)
     return target
+
+
+def _validate_staged_download(path: Path) -> None:
+    suffix = path.suffix.casefold()
+    if suffix == ".zip":
+        inspect_subtitle_archive(path)
+        return
+    if suffix not in PARSEABLE_DOWNLOAD_SUFFIXES:
+        return
+    document = read_subtitle(path)
+    if not document.cues:
+        raise InvalidInputError("Downloaded subtitle contains no cues")
