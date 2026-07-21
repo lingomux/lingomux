@@ -62,7 +62,7 @@ def test_archive_member_selection_requires_a_choice_for_multiple_entries(tmp_pat
     )
     inspection = inspect_subtitle_archive(path)
 
-    with pytest.raises(InvalidInputError, match="pass --archive-member"):
+    with pytest.raises(InvalidInputError, match="episode.en.srt, release/episode.fa.srt"):
         select_subtitle_archive_entry(inspection)
 
     selected = select_subtitle_archive_entry(
@@ -70,6 +70,20 @@ def test_archive_member_selection_requires_a_choice_for_multiple_entries(tmp_pat
         member_path=r"RELEASE\EPISODE.FA.SRT",
     )
     assert selected.path == "release/episode.fa.srt"
+
+
+def test_archive_member_selection_bounds_its_choice_list(tmp_path: Path) -> None:
+    path = write_zip(
+        tmp_path / "subtitles.zip",
+        {f"episode.{index}.srt": "Subtitle" for index in range(6)},
+    )
+    inspection = inspect_subtitle_archive(path)
+
+    with pytest.raises(InvalidInputError) as captured:
+        select_subtitle_archive_entry(inspection)
+
+    assert "episode.4.srt, ..." in str(captured.value)
+    assert "episode.5.srt" not in str(captured.value)
 
 
 def test_archive_member_selection_rejects_unknown_and_blank_paths(tmp_path: Path) -> None:

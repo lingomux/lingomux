@@ -206,8 +206,11 @@ def select_subtitle_archive_entry(
     if member_path is None:
         if len(inspection.entries) == 1:
             return inspection.entries[0]
+        shown = ", ".join(entry.path for entry in inspection.entries[:5])
+        if len(inspection.entries) > 5:
+            shown = f"{shown}, ..."
         raise InvalidInputError(
-            "Subtitle archive contains multiple files; pass --archive-member with one path"
+            f"Subtitle archive contains multiple files; pass --archive-member with one of: {shown}"
         )
 
     requested = member_path.strip().replace("\\", "/")
