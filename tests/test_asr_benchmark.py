@@ -1,5 +1,3 @@
-import pytest
-
 from lingomux.transcription.benchmark import measure_word_boundaries, measure_word_error
 from lingomux.transcription.evidence import WordTiming, WordTimingStatus
 
@@ -15,7 +13,7 @@ def test_word_error_report_counts_edit_types() -> None:
     assert report.substitutions == 3
     assert report.insertions == 1
     assert report.deletions == 0
-    assert report.word_error_rate == pytest.approx(0.5)
+    assert report.word_error_rate == 0.5
 
 
 def test_word_error_normalizes_case_and_punctuation() -> None:

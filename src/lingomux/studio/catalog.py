@@ -2,17 +2,9 @@ from __future__ import annotations
 
 from enum import Enum
 from pathlib import Path
-from typing import cast
+from typing import Protocol, cast
 
 from pydantic import JsonValue
-from typer._click.core import Parameter
-from typer._click.types import (
-    FloatParamType,
-    FloatRange,
-    IntParamType,
-    IntRange,
-    ParamType,
-)
 from typer._types import TyperChoice
 from typer.core import TyperGroup, TyperOption
 from typer.models import TyperPath
@@ -49,6 +41,16 @@ COMMAND_CAPABILITIES: dict[str, tuple[str, ...]] = {
     "validate": ("ffmpeg", "ffprobe"),
     "verify": ("ffmpeg", "ffprobe"),
 }
+
+
+class CatalogParameter(Protocol):
+    name: str | None
+    type: object
+    required: bool
+    default: object
+    metavar: str | None
+    multiple: bool
+
 
 SUBTITLE_SUFFIXES = (".ass", ".srt", ".ssa", ".vtt")
 VIDEO_SUFFIXES = (".m4v", ".mkv", ".mov", ".mp4")
@@ -98,7 +100,9 @@ def build_command_catalog(
         if name in excluded or command.hidden:
             continue
         summary = (command.help or command.short_help or name).strip().split("\n\n", 1)[0]
-        fields = tuple(_command_field(name, parameter) for parameter in command.params)
+        fields = tuple(
+            _command_field(name, cast(CatalogParameter, parameter)) for parameter in command.params
+        )
         definitions.append(
             CommandDefinition(
                 name=name,
@@ -111,13 +115,13 @@ def build_command_catalog(
     return tuple(definitions)
 
 
-def _command_field(command_name: str, parameter: Parameter) -> CommandField:
-    field_kind = (
-        CommandFieldKind.OPTION if isinstance(parameter, TyperOption) else CommandFieldKind.ARGUMENT
-    )
-    option = _preferred_option(parameter.opts) if isinstance(parameter, TyperOption) else None
-    negative_options = parameter.secondary_opts if isinstance(parameter, TyperOption) else ()
-    parameter_type: ParamType = parameter.type
+def _command_field(command_name: str, parameter: CatalogParameter) -> CommandField:
+    is_option = isinstance(parameter, TyperOption)
+    field_kind = CommandFieldKind.OPTION if is_option else CommandFieldKind.ARGUMENT
+    options = parameter.opts if is_option else []
+    negative_options = parameter.secondary_opts if is_option else []
+    option = _preferred_option(options)
+    parameter_type = parameter.type
     minimum = _numeric_bound(parameter_type, "min")
     maximum = _numeric_bound(parameter_type, "max")
     path_type = parameter_type if isinstance(parameter_type, TyperPath) else None
@@ -145,7 +149,7 @@ def _command_field(command_name: str, parameter: Parameter) -> CommandField:
         maximum=maximum,
         metavar=parameter.metavar,
         option=option,
-        aliases=tuple(item for item in parameter.opts if item != option),
+        aliases=tuple(item for item in options if item != option),
         negative_option=_preferred_option(negative_options),
         multiple=parameter.multiple,
         file_okay=path_type.file_okay if path_type is not None else True,
@@ -155,17 +159,17 @@ def _command_field(command_name: str, parameter: Parameter) -> CommandField:
     )
 
 
-def _value_kind(parameter: Parameter) -> CommandValueKind:
+def _value_kind(parameter: CatalogParameter) -> CommandValueKind:
     if isinstance(parameter, TyperOption) and parameter.is_bool_flag:
         return CommandValueKind.BOOLEAN
-    parameter_type: ParamType = parameter.type
+    parameter_type = parameter.type
     if isinstance(parameter_type, TyperPath):
         return CommandValueKind.PATH
     if isinstance(parameter_type, TyperChoice):
         return CommandValueKind.CHOICE
-    if isinstance(parameter_type, IntParamType):
+    if type(parameter_type).__name__ in {"IntParamType", "IntRange"}:
         return CommandValueKind.INTEGER
-    if isinstance(parameter_type, FloatParamType):
+    if type(parameter_type).__name__ in {"FloatParamType", "FloatRange"}:
         return CommandValueKind.FLOAT
     return CommandValueKind.TEXT
 
@@ -202,10 +206,11 @@ def _display_value(value: object) -> str:
     return str(value)
 
 
-def _numeric_bound(parameter_type: ParamType, name: str) -> int | float | None:
-    if not isinstance(parameter_type, IntRange | FloatRange):
+def _numeric_bound(parameter_type: object, name: str) -> int | float | None:
+    if type(parameter_type).__name__ not in {"IntRange", "FloatRange"}:
         return None
-    return parameter_type.min if name == "min" else parameter_type.max
+    value = getattr(parameter_type, name, None)
+    return value if isinstance(value, int | float) else None
 
 
 def _command_risks(

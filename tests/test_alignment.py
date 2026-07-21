@@ -1,3 +1,5 @@
+import math
+
 import pytest
 
 from lingomux.alignment import align_to_reference
@@ -56,7 +58,7 @@ def test_align_timing_scale() -> None:
     )
 
     assert report.mode == "affine"
-    assert report.scale == pytest.approx(1.04)
+    assert math.isclose(report.scale, 1.04)
     assert report.p95_residual_us == 0
 
 

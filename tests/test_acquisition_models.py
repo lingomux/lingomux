@@ -1,3 +1,5 @@
+import math
+
 import pytest
 from pydantic import ValidationError
 
@@ -34,7 +36,7 @@ def test_media_identity_records_episode_and_release_evidence() -> None:
     assert identity.release_group == "ExampleGroup"
     assert identity.edition == "International cut"
     assert identity.frame_rate is not None
-    assert identity.frame_rate.frames_per_second == pytest.approx(23.976, abs=0.001)
+    assert math.isclose(identity.frame_rate.frames_per_second, 23.976, abs_tol=0.001)
     assert identity.evidence[0].source == "filename"
 
 

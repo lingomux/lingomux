@@ -1,3 +1,5 @@
+import math
+
 import pytest
 
 from lingomux.errors import ExternalToolError
@@ -17,7 +19,8 @@ def test_parse_tesseract_tsv_keeps_line_breaks() -> None:
 
     assert result.text == "Hello world\nAgain"
     assert result.word_count == 3
-    assert result.confidence == pytest.approx(0.9)
+    assert result.confidence is not None
+    assert math.isclose(result.confidence, 0.9)
 
 
 def test_parse_tesseract_tsv_rejects_missing_columns() -> None:
