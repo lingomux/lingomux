@@ -93,8 +93,8 @@ def test_parse_python_launcher_output_handles_windows_paths() -> None:
     )
 
     assert parse_python_launcher_output(output) == (
-        Path("C:/Python314/python.exe"),
-        Path("C:/Program Files/Python312/python.exe"),
+        Path(r"C:\Python314\python.exe"),
+        Path(r"C:\Program Files\Python312\python.exe"),
     )
 
 
