@@ -26,6 +26,7 @@ RECIPES = (
         command="run",
         category="complete-workflow",
         capabilities=("ffmpeg", "ffprobe", "ollama"),
+        network_access=True,
         featured=True,
     ),
     StudioRecipe(
@@ -37,6 +38,7 @@ RECIPES = (
         command="speech",
         category="complete-workflow",
         capabilities=("ffmpeg", "ffprobe", "whisper", "ollama"),
+        network_access=True,
         featured=True,
     ),
     StudioRecipe(
@@ -85,6 +87,7 @@ RECIPES = (
         command="translate",
         category="translation",
         capabilities=("ollama",),
+        network_access=True,
     ),
     StudioRecipe(
         recipe_id="audio-sync",

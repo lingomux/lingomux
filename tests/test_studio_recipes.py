@@ -4,7 +4,7 @@ from typer.core import TyperGroup
 from typer.main import get_command
 
 from lingomux.cli import app
-from lingomux.studio import build_command_catalog
+from lingomux.studio import StudioRiskKind, build_command_catalog
 from lingomux.studio.recipes import RECIPES, build_recipe_catalog
 
 
@@ -35,3 +35,15 @@ def test_recipe_catalog_omits_unavailable_commands() -> None:
     recipes = build_recipe_catalog(limited)
 
     assert [recipe.recipe_id for recipe in recipes] == ["inspect-media"]
+
+
+def test_recipe_network_flags_match_command_risks() -> None:
+    commands = build_command_catalog(cast(TyperGroup, get_command(app)))
+    network_commands = {
+        command.name
+        for command in commands
+        if any(risk.kind is StudioRiskKind.NETWORK_ACCESS for risk in command.risks)
+    }
+
+    for recipe in RECIPES:
+        assert recipe.network_access is (recipe.command in network_commands)
