@@ -1,3 +1,9 @@
+from lingomux.ocr.document import (
+    clean_ocr_text,
+    merge_duplicate_ocr_cues,
+    ocr_report_to_document,
+)
+from lingomux.ocr.languages import tesseract_language_code
 from lingomux.ocr.models import (
     BitmapCueImage,
     BitmapOcrReport,
@@ -40,6 +46,7 @@ __all__ = [
     "build_bitmap_packet_probe_command",
     "build_bitmap_render_command",
     "inspect_tesseract",
+    "merge_duplicate_ocr_cues",
     "parse_tesseract_tsv",
     "ocr_report_to_document",
     "parse_bitmap_packet_timing",
@@ -51,5 +58,3 @@ __all__ = [
     "select_bitmap_subtitle_stream",
     "tesseract_language_code",
 ]
-from lingomux.ocr.document import clean_ocr_text, ocr_report_to_document
-from lingomux.ocr.languages import tesseract_language_code
