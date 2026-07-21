@@ -7,6 +7,7 @@ from typing import Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 from lingomux.errors import ExternalToolError, InvalidInputError
+from lingomux.ocr.tsv import TesseractOcrResult, parse_tesseract_tsv
 from lingomux.process import CommandResult, find_executable, run_command
 
 
@@ -66,3 +67,33 @@ def inspect_tesseract(
         version=version,
         languages=languages,
     )
+
+
+def recognize_subtitle_image(
+    image: Path,
+    *,
+    installation: TesseractInstallation,
+    language: str,
+    page_segmentation_mode: int = 6,
+    timeout_seconds: float = 60,
+    runner: CommandRunner = run_command,
+) -> TesseractOcrResult:
+    if not image.is_file():
+        raise InvalidInputError(f"Subtitle image does not exist: {image}")
+    if not 3 <= page_segmentation_mode <= 13:
+        raise InvalidInputError("Tesseract page segmentation mode must be from 3 to 13")
+    installation.require_language(language)
+    result = runner(
+        (
+            installation.executable,
+            image,
+            "stdout",
+            "-l",
+            language,
+            "--psm",
+            str(page_segmentation_mode),
+            "tsv",
+        ),
+        timeout=timeout_seconds,
+    )
+    return parse_tesseract_tsv(result.stdout)
