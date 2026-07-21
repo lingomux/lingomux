@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from secrets import token_hex
 from threading import RLock, Thread
+from time import sleep
 
 from lingomux.errors import InvalidInputError, sanitize_external_text
 from lingomux.studio.models import (
@@ -101,6 +102,26 @@ class StudioJobManager:
             records = sorted(self._jobs.values(), key=lambda item: item.sequence, reverse=True)
             return tuple(self._snapshot(record) for record in records)
 
+    def cancel(self, job_id: str) -> StudioJobSnapshot:
+        process: subprocess.Popen[bytes] | None = None
+        with self._lock:
+            record = self._jobs.get(job_id)
+            if record is None:
+                raise InvalidInputError("Studio job was not found")
+            if record.status in {JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED}:
+                return self._snapshot(record)
+            if record.status is JobStatus.QUEUED and record.future is not None:
+                if record.future.cancel():
+                    record.status = JobStatus.CANCELLED
+                    record.finished_at = datetime.now(UTC)
+                    return self._snapshot(record)
+            record.status = JobStatus.CANCEL_REQUESTED
+            process = record.process
+            snapshot = self._snapshot(record)
+        if process is not None:
+            _request_process_stop(process)
+        return snapshot
+
     def wait(self, job_id: str, *, timeout: float | None = None) -> StudioJobSnapshot:
         with self._lock:
             record = self._jobs.get(job_id)
@@ -140,6 +161,9 @@ class StudioJobManager:
             return
         with self._lock:
             record.process = process
+            cancel_requested = _cancel_requested(record)
+        if cancel_requested:
+            _request_process_stop(process)
         stdout = bytearray()
         stderr = bytearray()
         stdout_truncated = [False]
@@ -168,7 +192,10 @@ class StudioJobManager:
             record.stderr = stderr_text
             record.output_truncated = stdout_truncated[0] or stderr_truncated[0]
             record.finished_at = datetime.now(UTC)
-            if exit_code == 0:
+            if _cancel_requested(record):
+                record.status = JobStatus.CANCELLED
+                record.failure = None
+            elif exit_code == 0:
                 record.status = JobStatus.SUCCEEDED
             else:
                 record.status = JobStatus.FAILED
@@ -210,6 +237,10 @@ def _consume_stream(
             truncated[0] = True
 
 
+def _cancel_requested(record: _JobRecord) -> bool:
+    return record.status is JobStatus.CANCEL_REQUESTED
+
+
 def _clean_log(content: bytearray) -> str:
     decoded = bytes(content).decode("utf-8", errors="replace")
     return "\n".join(sanitize_external_text(line, limit=10_000) for line in decoded.splitlines())
@@ -234,3 +265,23 @@ def _creation_flags() -> int:
     if os.name != "nt":
         return 0
     return subprocess.CREATE_NO_WINDOW
+
+
+def _request_process_stop(process: subprocess.Popen[bytes]) -> None:
+    try:
+        process.terminate()
+    except OSError:
+        return
+    Thread(target=_kill_after_grace, args=(process,), daemon=True).start()
+
+
+def _kill_after_grace(process: subprocess.Popen[bytes], grace_seconds: float = 2.0) -> None:
+    deadline_checks = max(1, round(grace_seconds / 0.05))
+    for _ in range(deadline_checks):
+        if process.poll() is not None:
+            return
+        sleep(0.05)
+    try:
+        process.kill()
+    except OSError:
+        return

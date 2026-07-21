@@ -1,4 +1,5 @@
 import sys
+import time
 from pathlib import Path
 from typing import cast
 
@@ -105,3 +106,57 @@ def test_job_manager_rejects_missing_jobs(tmp_path: Path) -> None:
             manager.get("0" * 32)
     finally:
         manager.close()
+
+
+def test_job_manager_cancels_running_process(tmp_path: Path) -> None:
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(sys.executable, "-c", "import time; time.sleep(30)"),
+    )
+    try:
+        submitted = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+        _wait_for_status(manager, submitted.job_id, JobStatus.RUNNING)
+        requested = manager.cancel(submitted.job_id)
+        finished = manager.wait(submitted.job_id, timeout=10)
+    finally:
+        manager.close()
+
+    assert requested.status is JobStatus.CANCEL_REQUESTED
+    assert finished.status is JobStatus.CANCELLED
+    assert finished.finished_at is not None
+
+
+def test_job_manager_cancels_queued_process(tmp_path: Path) -> None:
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(sys.executable, "-c", "import time; time.sleep(30)"),
+        maximum_workers=1,
+    )
+    try:
+        running = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+        _wait_for_status(manager, running.job_id, JobStatus.RUNNING)
+        queued = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+        cancelled = manager.cancel(queued.job_id)
+        manager.cancel(running.job_id)
+        manager.wait(running.job_id, timeout=10)
+    finally:
+        manager.close()
+
+    assert cancelled.status is JobStatus.CANCELLED
+
+
+def _wait_for_status(
+    manager: StudioJobManager,
+    job_id: str,
+    status: JobStatus,
+    *,
+    timeout: float = 5.0,
+) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if manager.get(job_id).status is status:
+            return
+        time.sleep(0.01)
+    pytest.fail(f"Job did not reach {status}")
