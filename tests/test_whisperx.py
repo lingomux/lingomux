@@ -3,7 +3,11 @@ from pathlib import Path
 import pytest
 
 from lingomux.errors import TranscriptionError
-from lingomux.transcription.whisperx import parse_whisperx_payload, read_whisperx_json
+from lingomux.transcription.whisperx import (
+    parse_whisperx_payload,
+    read_whisperx_cli_json,
+    read_whisperx_json,
+)
 
 
 def test_parse_whisperx_preserves_alignment_evidence() -> None:
@@ -92,3 +96,24 @@ def test_read_whisperx_json_enforces_size_limit(
 
     with pytest.raises(TranscriptionError, match="100 MB"):
         read_whisperx_json(output)
+
+
+def test_read_whisperx_cli_json_adds_invocation_metadata(tmp_path: Path) -> None:
+    output = tmp_path / "audio.json"
+    output.write_text(
+        '{"language":"en","segments":[{"start":0,"end":1,"text":"Hello"}]}',
+        encoding="utf-8",
+    )
+
+    result = read_whisperx_cli_json(
+        output,
+        model="large-v3",
+        model_revision="revision-1",
+        alignment_model="WAV2VEC2_ASR_BASE_960H",
+        device="cuda",
+        compute_type="float16",
+    )
+
+    assert result.evidence.model == "large-v3"
+    assert result.evidence.model_revision == "revision-1"
+    assert result.alignment_model == "WAV2VEC2_ASR_BASE_960H"

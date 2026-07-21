@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -82,6 +83,39 @@ def read_whisperx_json(path: Path) -> WhisperXResult:
         payload: object = json.loads(raw_content.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise TranscriptionError(f"Cannot read WhisperX JSON: {path}") from error
+    return parse_whisperx_payload(payload)
+
+
+def read_whisperx_cli_json(
+    path: Path,
+    *,
+    model: str,
+    model_revision: str | None,
+    alignment_model: str | None,
+    device: str,
+    compute_type: str,
+    language: str | None = None,
+) -> WhisperXResult:
+    try:
+        with path.open("rb") as source:
+            raw_content = source.read(MAXIMUM_WHISPERX_JSON_BYTES + 1)
+        if len(raw_content) > MAXIMUM_WHISPERX_JSON_BYTES:
+            raise TranscriptionError("WhisperX JSON exceeds the 100 MB input limit")
+        decoded: object = json.loads(raw_content.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise TranscriptionError(f"Cannot read WhisperX JSON: {path}") from error
+    if not isinstance(decoded, dict):
+        raise TranscriptionError("WhisperX CLI returned a non-object JSON document")
+    payload = cast(dict[str, object], decoded).copy()
+    payload.update(
+        model=model,
+        model_revision=model_revision,
+        alignment_model=alignment_model,
+        device=device,
+        compute_type=compute_type,
+    )
+    if language is not None:
+        payload["language"] = language
     return parse_whisperx_payload(payload)
 
 
