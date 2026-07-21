@@ -27,6 +27,7 @@ from lingomux.studio.models import (
 )
 
 COMMAND_CAPABILITIES: dict[str, tuple[str, ...]] = {
+    "acquire": ("ffmpeg", "ffprobe", "opensubtitles-key"),
     "burn": ("ffmpeg", "ffprobe"),
     "extract": ("ffmpeg", "ffprobe"),
     "fetch-subtitle": ("opensubtitles-key",),
@@ -51,6 +52,7 @@ COMMAND_CAPABILITIES: dict[str, tuple[str, ...]] = {
 SUBTITLE_SUFFIXES = (".ass", ".srt", ".ssa", ".vtt")
 VIDEO_SUFFIXES = (".m4v", ".mkv", ".mov", ".mp4")
 FIELD_SUFFIXES: dict[tuple[str, str], tuple[str, ...]] = {
+    ("acquire", "output"): (".ass", ".srt", ".ssa", ".sub", ".vtt", ".zip"),
     ("burn", "output"): VIDEO_SUFFIXES,
     ("burn", "subtitle"): SUBTITLE_SUFFIXES,
     ("extract", "output"): (".srt",),

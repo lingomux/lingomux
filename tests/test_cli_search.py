@@ -15,6 +15,7 @@ from lingomux.acquisition.provider import (
 )
 from lingomux.acquisition.ranking import rank_subtitle_candidates
 from lingomux.acquisition.search import SubtitleProviderSearchReport
+from lingomux.acquisition.workflow import SubtitleAcquisitionReport
 from lingomux.cli import app
 
 runner = CliRunner()
@@ -264,3 +265,39 @@ def test_fetch_title_writes_selected_download(
     assert invoked.exit_code == 0
     assert output.read_bytes().endswith(b"Salam\n")
     assert "file:502" in invoked.stdout
+
+
+def test_acquire_uses_default_output_and_short_options(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(b"fixture")
+    output = tmp_path / "Example.Film.2026.fa.srt"
+    report = SubtitleAcquisitionReport(
+        output=str(output),
+        provider_id="fixture",
+        provider_name="Fixture Subtitles",
+        candidate_id="file:501",
+        source_file_name="Example.fa.srt",
+        downloaded_bytes=45,
+        candidate_count=1,
+        media_hash_match=True,
+        synchronized=False,
+    )
+
+    monkeypatch.setattr("lingomux.cli.opensubtitles_from_environment", lambda **kwargs: object())
+
+    def fake_acquire(*args: object, **kwargs: object) -> SubtitleAcquisitionReport:
+        assert kwargs["language"] == "fa"
+        assert kwargs["output"] is None
+        assert kwargs["sync_audio"] is False
+        return report
+
+    monkeypatch.setattr("lingomux.cli.acquire_media_subtitle", fake_acquire)
+
+    invoked = runner.invoke(app, ["acquire", str(media), "-l", "fa", "--allow-network"])
+
+    assert invoked.exit_code == 0
+    assert str(output) in invoked.stdout
+    assert "hash match  yes" in invoked.stdout

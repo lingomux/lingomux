@@ -11,7 +11,11 @@ from typer.core import TyperGroup
 from typer.main import get_command
 
 from lingomux import __version__
-from lingomux.acquisition import AcquisitionRequestLimits, ProviderNetworkPolicy
+from lingomux.acquisition import (
+    AcquisitionRequestLimits,
+    ProviderNetworkPolicy,
+    acquire_media_subtitle,
+)
 from lingomux.acquisition.download import write_subtitle_download
 from lingomux.acquisition.opensubtitles import opensubtitles_from_environment
 from lingomux.acquisition.search import search_media_subtitles, search_named_subtitles
@@ -359,6 +363,110 @@ def fetch_title(
     typer.echo(f"provider    {report.result.provider.display_name}")
     typer.echo(f"candidate   {candidate.candidate_id}")
     typer.echo(f"bytes       {downloaded.size_bytes}")
+
+
+@app.command("acquire")
+def acquire_subtitle(
+    media: InputFile,
+    language: Annotated[str, typer.Option("--language", "-l", help="Wanted BCP 47 language.")],
+    output: Annotated[
+        Path | None,
+        typer.Option(
+            "--output",
+            "-o",
+            file_okay=True,
+            dir_okay=False,
+            resolve_path=True,
+            help="Subtitle output. Defaults beside the media file.",
+        ),
+    ] = None,
+    title: Annotated[str | None, typer.Option(help="Film or series title override.")] = None,
+    year: Annotated[int | None, typer.Option(min=1878, max=9999)] = None,
+    season: Annotated[int | None, typer.Option(min=0)] = None,
+    episode: Annotated[int | None, typer.Option(min=0)] = None,
+    subtype: Annotated[SubtitleSubtype, typer.Option(help="Wanted subtitle type.")] = (
+        SubtitleSubtype.FULL_DIALOGUE
+    ),
+    candidate_id: Annotated[
+        str | None,
+        typer.Option(help="Provider candidate ID. Required when the best score is tied."),
+    ] = None,
+    max_candidates: Annotated[int, typer.Option(min=1, max=1_000)] = 50,
+    max_bytes: Annotated[int, typer.Option(min=1, max=100_000_000)] = 20_000_000,
+    timeout: Annotated[float, typer.Option(min=1, max=300)] = 30.0,
+    allow_network: Annotated[
+        bool,
+        typer.Option(help="Permit OpenSubtitles network requests."),
+    ] = False,
+    sync_audio: Annotated[
+        bool,
+        typer.Option(help="Align the downloaded SRT to media speech activity."),
+    ] = False,
+    audio_track: Annotated[
+        int | None,
+        typer.Option("--audio-track", min=0, help="Absolute audio stream index."),
+    ] = None,
+    sync_search_seconds: Annotated[
+        float,
+        typer.Option(min=0, help="Maximum absolute audio-sync offset to search."),
+    ] = 30.0,
+    minimum_sync_score: Annotated[
+        float,
+        typer.Option(min=0, max=1, help="Minimum speech activity match score."),
+    ] = 0.45,
+    minimum_sync_margin: Annotated[
+        float,
+        typer.Option(min=0, max=1, help="Minimum margin over another sync offset."),
+    ] = 0.05,
+    overwrite: Annotated[bool, typer.Option(help="Replace an existing output file.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Find, download, validate, and optionally sync a subtitle."""
+    try:
+        policy = ProviderNetworkPolicy(
+            allow_network=allow_network,
+            timeout_seconds=timeout,
+            maximum_response_bytes=max_bytes,
+        )
+        limits = AcquisitionRequestLimits(
+            max_candidates=max_candidates,
+            max_download_bytes=max_bytes,
+        )
+        provider = opensubtitles_from_environment(policy=policy)
+        report = acquire_media_subtitle(
+            provider,
+            media,
+            language=language,
+            output=output,
+            title=title,
+            year=year,
+            season=season,
+            episode=episode,
+            subtype=subtype,
+            candidate_id=candidate_id,
+            limits=limits,
+            sync_audio=sync_audio,
+            audio_stream_index=audio_track,
+            audio_search_us=round(sync_search_seconds * 1_000_000),
+            minimum_sync_score=minimum_sync_score,
+            minimum_sync_margin=minimum_sync_margin,
+            overwrite=overwrite,
+        )
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(report.model_dump_json(indent=2))
+        return
+    typer.echo(f"wrote       {report.output}")
+    typer.echo(f"provider    {report.provider_name}")
+    typer.echo(f"candidate   {report.candidate_id}")
+    typer.echo(f"bytes       {report.downloaded_bytes}")
+    typer.echo(f"hash match  {'yes' if report.media_hash_match else 'no'}")
+    if report.sync_report is not None:
+        typer.echo(f"sync offset {report.sync_report.alignment.offset_us / 1_000:.0f} ms")
+        typer.echo(f"sync score  {report.sync_report.alignment.score:.3f}")
 
 
 @app.command("review")
