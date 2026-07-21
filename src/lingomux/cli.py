@@ -28,6 +28,7 @@ from lingomux.media import (
     validate_subtitle_track,
     verify_muxed_media,
 )
+from lingomux.ocr import OcrPreprocessSettings, transcribe_bitmap_subtitles
 from lingomux.paths import prepare_output
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
@@ -1057,6 +1058,80 @@ def transcribe_media(
     typer.echo(f"cues        {report.cue_count} ({report.warning_count} warnings)")
     for reason in report.selection_reasons:
         typer.echo(f"selection   {reason}")
+
+
+@app.command("ocr")
+def transcribe_bitmap_track(
+    media: InputFile,
+    output: OutputFile,
+    language: Annotated[
+        str,
+        typer.Option("--language", "-l", help="BCP 47 language of the bitmap subtitles."),
+    ],
+    stream: Annotated[
+        int | None,
+        typer.Option("--stream", min=0, help="Absolute bitmap subtitle stream index."),
+    ] = None,
+    ocr_language: Annotated[
+        str | None,
+        typer.Option(help="Installed Tesseract language code, such as fas or eng."),
+    ] = None,
+    tesseract: Annotated[
+        Path | None,
+        typer.Option(
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            resolve_path=True,
+            help="Tesseract executable path.",
+        ),
+    ] = None,
+    minimum_confidence: Annotated[
+        float,
+        typer.Option(min=0, max=1, help="Reject OCR text below this confidence."),
+    ] = 0.35,
+    page_segmentation_mode: Annotated[
+        int,
+        typer.Option("--psm", min=3, max=13, help="Tesseract page segmentation mode."),
+    ] = 6,
+    preprocess: Annotated[
+        bool,
+        typer.Option(help="Scale, increase contrast, and sharpen cue images."),
+    ] = True,
+    scale: Annotated[int, typer.Option(min=1, max=4, help="OCR image scale factor.")] = 2,
+    contrast: Annotated[
+        float,
+        typer.Option(min=0.5, max=3, help="OCR image contrast multiplier."),
+    ] = 1.4,
+    overwrite: Annotated[bool, typer.Option(help="Replace an existing SRT file.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Convert a bitmap subtitle track to an editable SRT."""
+    try:
+        report = transcribe_bitmap_subtitles(
+            media,
+            output=output,
+            language=language,
+            stream_index=stream,
+            ocr_language=ocr_language,
+            tesseract=tesseract,
+            minimum_confidence=minimum_confidence,
+            page_segmentation_mode=page_segmentation_mode,
+            preprocess=preprocess,
+            preprocess_settings=OcrPreprocessSettings(scale=scale, contrast=contrast),
+            overwrite=overwrite,
+        )
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    if as_json:
+        typer.echo(report.model_dump_json(indent=2, exclude={"result"}))
+        return
+    typer.echo(f"wrote       {report.output}")
+    typer.echo(f"stream      {report.stream_index} ({report.codec})")
+    typer.echo(f"language    {report.language} ({report.ocr_language})")
+    typer.echo(f"engine      {report.tesseract_version}")
+    typer.echo(f"cues        {report.cue_count} ({report.rejected_count} rejected)")
 
 
 @app.command("transcribe-fast")
