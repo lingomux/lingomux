@@ -117,6 +117,35 @@ Provider output is untrusted text. It cannot set a destination path or edit timi
 
 Input media and subtitle paths cannot be output paths. Existing outputs require an explicit flag. Temporary output uses a random sibling name, which keeps the final move on the same filesystem.
 
-## Planned boundaries
+### Local Studio
 
-Forced alignment, subtitle search, OCR, and a review interface will remain adapters around the same timed document. The Whisper stage still needs manifest integration and measured transcription fixtures before it joins `run`. Each model provider must report its version and license in job manifests.
+Studio is a loopback adapter over the CLI rather than a second media-processing implementation. The
+catalog reads Typer commands into typed field definitions. Preview requests validate paths and
+values, then render copyable shell text. Job execution keeps the argument vector separate and uses
+`shell=False`.
+
+The HTTP server binds only to `127.0.0.1` and checks the Host header. A one-time launch token creates
+an HttpOnly, SameSite Strict session cookie. State-changing requests require an allowed Origin and a
+session-specific CSRF token. Static responses use a restrictive content security policy and do not
+load remote scripts, styles, fonts, or images.
+
+Workspace paths are resolved on the server. Directory listings skip links that resolve outside the
+root and stop after the published entry limit. Child Python starts in isolated mode so a workspace
+cannot shadow the installed `lingomux` package. Each job runs in a process group. Cancellation and
+server shutdown stop descendants as well as the immediate Python process.
+
+Command definitions name required local tools and actions that need confirmation. The browser shows
+these facts, and the job manager independently rejects an active risk without an acknowledgement.
+Credentials remain in the process environment and are represented only by an availability flag.
+
+Output records include the filesystem identity observed when the command finished. The download
+handler opens the path, checks the open file against that identity, then streams it. This prevents a
+job link from silently serving an unrelated replacement at the same path.
+
+## Remaining boundaries
+
+Provider candidate approval, piecewise synchronization, subtitle fitting, OCR review queues, and
+structured Studio result cards remain separate work. Whisper, faster-whisper, WhisperX, provider
+search, OCR, audio synchronization, and browser review already exist as adapters. Measured fixtures
+and human-reviewed translation benchmarks are still required before those paths can be treated as
+release-quality evidence. Each model provider must report its version and license in job manifests.
