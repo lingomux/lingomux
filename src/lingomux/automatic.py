@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import re
+import shutil
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -25,7 +27,7 @@ from lingomux.media import (
 )
 from lingomux.media.extract import TEXT_SUBTITLE_CODECS
 from lingomux.media.models import MediaReport, StreamInfo
-from lingomux.paths import prepare_output
+from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
 from lingomux.subtitles import (
     AssStyle,
     SubtitleMediaFit,
@@ -77,6 +79,7 @@ class AutomaticBurnResult(BaseModel):
     language: str
     selection: AutomaticSubtitleSelection
     subtitle_fit: SubtitleMediaFit
+    saved_subtitle: str | None = None
     burn: BurnResult
     timings: AutomaticBurnTimings
 
@@ -140,6 +143,7 @@ def burn_automatically(
     season: int | None = None,
     episode: int | None = None,
     request_limits: AcquisitionRequestLimits | None = None,
+    save_provider_subtitle: bool = True,
     sync_audio: bool = False,
     audio_stream_index: int | None = None,
     audio_search_us: int = 30_000_000,
@@ -195,6 +199,14 @@ def burn_automatically(
             minimum_sync_score=minimum_sync_score,
             minimum_sync_margin=minimum_sync_margin,
         )
+        saved_subtitle: Path | None = None
+        if selection.source == "provider" and save_provider_subtitle:
+            saved_subtitle = _save_provider_subtitle(
+                source,
+                subtitle_path,
+                language=target_language,
+            )
+            subtitle_path = saved_subtitle
         subtitle_seconds = perf_counter() - subtitle_started
 
         encoder_started = perf_counter()
@@ -232,6 +244,7 @@ def burn_automatically(
         language=target_language,
         selection=selection,
         subtitle_fit=subtitle_fit,
+        saved_subtitle=str(saved_subtitle) if saved_subtitle is not None else None,
         burn=burn,
         timings=AutomaticBurnTimings(
             inspection_seconds=inspection_seconds,
@@ -441,3 +454,35 @@ def _embedded_score(stream: StreamInfo) -> int:
         "eia_608": 1,
     }.get(stream.codec, 0)
     return subtype_score + codec_score + (10 if stream.is_default else 0)
+
+
+def _save_provider_subtitle(media: Path, subtitle: Path, *, language: str) -> Path:
+    source = subtitle.resolve()
+    digest = _sha256(source)
+    safe_language = language.replace("-", ".")
+    target = media.with_name(
+        f"{media.stem}.{safe_language}.lingomux.{digest[:12]}{source.suffix.casefold()}"
+    ).resolve()
+    if target.is_file():
+        if _sha256(target) != digest:
+            raise InvalidInputError(f"Cached subtitle content does not match its name: {target}")
+        return target
+
+    target = prepare_output(target, inputs=(media, source))
+    staged = temporary_sibling(target)
+    try:
+        shutil.copyfile(source, staged)
+        promote_outputs(((staged, target),))
+    except OSError as error:
+        raise InvalidInputError(f"Cannot save provider subtitle: {target}") from error
+    finally:
+        staged.unlink(missing_ok=True)
+    return target
+
+
+def _sha256(path: Path) -> str:
+    try:
+        with path.open("rb") as source:
+            return hashlib.file_digest(source, "sha256").hexdigest()
+    except OSError as error:
+        raise InvalidInputError(f"Cannot read subtitle: {path}") from error

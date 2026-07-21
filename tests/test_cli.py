@@ -1446,6 +1446,7 @@ def test_auto_burn_runs_with_only_media_and_language(
                 allowed_overflow_seconds=30.0,
                 lint_warning_count=0,
             ),
+            saved_subtitle=str(tmp_path / "film.fa.lingomux.123456789abc.srt"),
             burn=burn,
             timings=AutomaticBurnTimings(
                 inspection_seconds=0.1,
@@ -1481,6 +1482,7 @@ def test_auto_burn_runs_with_only_media_and_language(
     assert received["output"] is None
     assert received["video_encoder"] == "auto"
     assert received["quick"] is True
+    assert received["save_provider_subtitle"] is True
     style = cast(AssStyle, received["style"])
     assert style.font_name == "Vazirmatn"
     assert style.font_size == 56
@@ -1488,6 +1490,7 @@ def test_auto_burn_runs_with_only_media_and_language(
     human = runner.invoke(app, ["auto-burn", str(media), "-l", "fa", "--allow-network"])
     assert human.exit_code == 0
     assert "subtitle   provider: Fixture candidate file:1" in human.stdout
+    assert "saved      " in human.stdout
     assert "timeline   2999.00 of 3000.00 seconds" in human.stdout
     assert "total      12.70 seconds" in human.stdout
 

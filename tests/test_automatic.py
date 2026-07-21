@@ -282,6 +282,69 @@ def test_automatic_burn_uses_provider_only_as_fallback(
     assert result.selection.source == "provider"
     assert result.selection.provider_id == "fixture"
     assert result.selection.media_hash_match is True
+    assert result.saved_subtitle is not None
+    saved = Path(result.saved_subtitle)
+    assert saved.name.startswith("film.fa.lingomux.")
+    assert saved.read_text(encoding="utf-8") == VALID_PERSIAN_SRT
+
+    def reject_provider() -> object:
+        raise AssertionError("cached subtitle should avoid the provider")
+
+    repeated = burn_automatically(
+        media,
+        language="fa",
+        output=tmp_path / "second.mkv",
+        provider_factory=reject_provider,  # type: ignore[arg-type]
+    )
+
+    assert repeated.selection.source == "local"
+    assert repeated.selection.detail == str(saved.resolve())
+
+
+def test_automatic_burn_can_leave_provider_subtitle_temporary(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+    output = tmp_path / "out.mkv"
+    report = _media_report(media, StreamInfo(index=0, kind="video", codec="h264"))
+
+    _use_media_report(monkeypatch, report)
+    monkeypatch.setattr("lingomux.automatic.select_automatic_video_encoder", lambda: "libx264")
+
+    def fake_acquire(_provider: object, _media: Path, **options: object) -> object:
+        subtitle = Path(str(options["output_directory"])) / "film.fa.srt"
+        subtitle.write_text(VALID_PERSIAN_SRT, encoding="utf-8")
+        return SubtitleAcquisitionReport(
+            output=str(subtitle),
+            provider_id="fixture",
+            provider_name="Fixture Subtitles",
+            candidate_id="file:1",
+            source_file_name="film.fa.srt",
+            downloaded_bytes=8,
+            candidate_count=1,
+            media_hash_match=False,
+            synchronized=False,
+        )
+
+    monkeypatch.setattr("lingomux.automatic.acquire_media_subtitle", fake_acquire)
+
+    def fake_burn(_media: Path, _subtitle: Path, **_options: object) -> BurnResult:
+        return _burn_result(output, encoder="libx264")
+
+    monkeypatch.setattr("lingomux.automatic.burn_subtitle", fake_burn)
+
+    result = burn_automatically(
+        media,
+        language="fa",
+        output=output,
+        provider_factory=lambda: object(),  # type: ignore[return-value]
+        save_provider_subtitle=False,
+    )
+
+    assert result.saved_subtitle is None
+    assert not tuple(tmp_path.glob("film.fa.lingomux.*.srt"))
 
 
 def test_automatic_burn_requires_a_source(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:

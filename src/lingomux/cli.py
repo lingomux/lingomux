@@ -951,6 +951,13 @@ def auto_burn_subtitle(
         bool,
         typer.Option(help="Permit OpenSubtitles requests when no local source matches."),
     ] = False,
+    save_subtitle: Annotated[
+        bool,
+        typer.Option(
+            "--save-subtitle/--temporary-subtitle",
+            help="Keep an accepted provider subtitle beside the media for later runs.",
+        ),
+    ] = True,
     sync_audio: Annotated[
         bool,
         typer.Option(help="Align a downloaded SRT to media speech activity."),
@@ -1129,6 +1136,7 @@ def auto_burn_subtitle(
                 max_candidates=max_candidates,
                 max_download_bytes=max_bytes,
             ),
+            save_provider_subtitle=save_subtitle,
             sync_audio=sync_audio,
             audio_stream_index=audio_track,
             audio_search_us=round(sync_search_seconds * 1_000_000),
@@ -1158,6 +1166,8 @@ def auto_burn_subtitle(
         return
     typer.echo(f"wrote      {result.output}")
     typer.echo(f"subtitle   {result.selection.source}: {result.selection.detail}")
+    if result.saved_subtitle is not None:
+        typer.echo(f"saved      {result.saved_subtitle}")
     typer.echo(f"video      {result.burn.video_encoder}, {result.burn.preset}")
     typer.echo(f"cues       {result.burn.cue_count}, language {result.language}")
     if result.subtitle_fit.media_duration_seconds is not None:
