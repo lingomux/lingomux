@@ -41,6 +41,7 @@ I started this project because the job still requires several disconnected tools
 | Download a ranked provider match | `fetch-subtitle` | Available with an API key and network consent |
 | Convert a bitmap track with Tesseract | `ocr` | Available with Tesseract language data |
 | Review SRT beside local video | `review` | Available on a token-guarded loopback server |
+| Run guided workflows in a local app | `ui` | Available for every CLI command |
 
 The current release target is local media with at least one embedded text subtitle in a known source language. Persian is the first target profile, but the timed document and provider contracts use BCP 47 language tags.
 
@@ -94,6 +95,31 @@ ffprobe    required ffprobe version ...
 mkvmerge   optional not found
 whisper    optional not found
 ```
+
+## Open the local Studio
+
+Studio exposes the CLI through a local browser interface. Choose the directory that contains the
+media and subtitle files you want to work with:
+
+```powershell
+lingomux ui --workspace "C:\Videos"
+```
+
+The app reports installed tools, presents common workflows, and builds each form from the current
+CLI command schema. It shows copyable PowerShell, Command Prompt, and POSIX commands before a job
+starts. Completed outputs appear as downloads on the job card.
+
+Studio runs on `127.0.0.1`. A one-time launch token creates an HttpOnly session cookie, write
+requests require a separate CSRF token, and paths cannot leave the selected workspace. Network
+access, model downloads, overwrites, browser launches, and in-place edits require a confirmation
+when they are active. Use `--no-open` to print the local URL without opening a browser:
+
+```console
+lingomux ui --workspace ./media --no-open
+```
+
+The terminal remains the source of truth. Every Studio form includes the exact command so a short
+workflow can move back to CMD or PowerShell without translating settings by hand.
 
 ## Use it as a Python library
 
