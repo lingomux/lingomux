@@ -1241,6 +1241,47 @@ main {
   border-block-start: 1px solid var(--line);
 }
 
+.job-artifacts {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.job-artifacts h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.artifact-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.artifact-link {
+  display: grid;
+  gap: 3px;
+  min-width: min(240px, 100%);
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--surface-raised);
+  text-decoration: none;
+}
+
+.artifact-link:hover {
+  border-color: var(--blue);
+}
+
+.artifact-link span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
 .job-output summary {
   padding: 13px 0;
   color: var(--text-soft);

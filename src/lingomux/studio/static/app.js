@@ -698,6 +698,26 @@ function createJobCard(job) {
     output.after(warning);
   }
 
+  const artifacts = Array.isArray(job.artifacts) ? job.artifacts : [];
+  const artifactSection = fragment.querySelector(".job-artifacts");
+  if (artifacts.length) {
+    artifactSection.hidden = false;
+    const artifactList = fragment.querySelector(".artifact-list");
+    artifacts.forEach((artifact, index) => {
+      const link = document.createElement("a");
+      link.className = "artifact-link";
+      link.href = `${API}/jobs/${encodeURIComponent(job.job_id)}/artifacts/${index}`;
+      link.download = artifact.name;
+      const name = document.createElement("strong");
+      name.textContent = artifact.name;
+      name.dir = "auto";
+      const detail = document.createElement("span");
+      detail.textContent = `${formatBytes(artifact.size_bytes)} · Download`;
+      link.append(name, detail);
+      artifactList.append(link);
+    });
+  }
+
   const actions = fragment.querySelector(".job-actions");
   const copy = document.createElement("button");
   copy.type = "button";
