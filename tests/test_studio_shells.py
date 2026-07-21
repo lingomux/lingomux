@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -14,7 +15,17 @@ def test_renders_powershell_paths_and_quotes() -> None:
         shell=ShellKind.POWERSHELL,
     )
 
-    assert rendered == "lingomux inspect 'C:\\Films\\Director''s Cut.mkv'"
+    assert rendered == "& lingomux inspect 'C:\\Films\\Director''s Cut.mkv'"
+
+
+def test_powershell_calls_quoted_executable_paths() -> None:
+    rendered = render_shell_command(
+        ("doctor",),
+        shell=ShellKind.POWERSHELL,
+        executable=r"C:\Program Files\LingoMux\lingomux.exe",
+    )
+
+    assert rendered == "& 'C:\\Program Files\\LingoMux\\lingomux.exe' doctor"
 
 
 def test_renders_posix_arguments() -> None:
@@ -89,3 +100,26 @@ def test_powershell_rendering_round_trips_metacharacters() -> None:
     )
 
     assert result.stdout.strip() == value
+
+
+@pytest.mark.skipif(os.name != "nt", reason="requires Windows PowerShell")
+def test_powershell_runs_executable_path_with_spaces(tmp_path: Path) -> None:
+    script_dir = tmp_path / "Program Files" / "LingoMux"
+    script_dir.mkdir(parents=True)
+    script = script_dir / "lingomux.cmd"
+    script.write_text("@echo off\r\necho %~1\r\n", encoding="utf-8")
+    rendered = render_shell_command(
+        ("doctor",),
+        shell=ShellKind.POWERSHELL,
+        executable=str(script),
+    )
+
+    result = subprocess.run(
+        ("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", rendered),
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+    assert result.stdout.strip() == "doctor"

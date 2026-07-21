@@ -19,4 +19,4 @@ def test_preview_keeps_execution_arguments_and_copy_text() -> None:
     preview = preview_command(catalog, request)
 
     assert preview.arguments == ("inspect", "film name.mkv")
-    assert preview.rendered == "lingomux inspect 'film name.mkv'"
+    assert preview.rendered == "& lingomux inspect 'film name.mkv'"

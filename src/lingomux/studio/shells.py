@@ -25,7 +25,7 @@ def render_shell_command(
         return shlex.join(values)
     if shell is ShellKind.CMD:
         return " ".join(_quote_cmd(value) for value in values)
-    return " ".join(_quote_powershell(value) for value in values)
+    return "& " + " ".join(_quote_powershell(value) for value in values)
 
 
 def _quote_powershell(value: str) -> str:
