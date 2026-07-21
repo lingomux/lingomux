@@ -173,6 +173,34 @@ def test_automatic_burn_uses_local_subtitle_without_provider(
     assert burn_calls
 
 
+def test_automatic_burn_skips_an_unusable_local_candidate(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+    rejected = tmp_path / "film.fa.checked.srt"
+    rejected.write_text("not an srt", encoding="utf-8")
+    selected = tmp_path / "film.fa.srt"
+    selected.write_text(VALID_PERSIAN_SRT, encoding="utf-8")
+    output = tmp_path / "film.fa.hardsub.mkv"
+    report = _media_report(media, StreamInfo(index=0, kind="video", codec="h264"))
+
+    _use_media_report(monkeypatch, report)
+    monkeypatch.setattr("lingomux.automatic.select_automatic_video_encoder", lambda: "libx264")
+
+    def fake_burn(_media: Path, subtitle: Path, **_options: object) -> BurnResult:
+        assert subtitle == selected.resolve()
+        return _burn_result(output, encoder="libx264")
+
+    monkeypatch.setattr("lingomux.automatic.burn_subtitle", fake_burn)
+
+    result = burn_automatically(media, language="fa")
+
+    assert result.selection.source == "local"
+    assert result.selection.detail == str(selected.resolve())
+
+
 def test_automatic_burn_extracts_an_embedded_target(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
@@ -263,4 +291,18 @@ def test_automatic_burn_requires_a_source(tmp_path: Path, monkeypatch: MonkeyPat
     _use_media_report(monkeypatch, report)
 
     with pytest.raises(InvalidInputError, match="no provider is configured"):
+        burn_automatically(media, language="fa")
+
+
+def test_automatic_burn_reports_a_rejected_local_source(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+    (tmp_path / "film.fa.srt").write_text("not an srt", encoding="utf-8")
+    report = _media_report(media, StreamInfo(index=0, kind="video", codec="h264"))
+    _use_media_report(monkeypatch, report)
+
+    with pytest.raises(InvalidInputError, match=r"rejected film\.fa\.srt"):
         burn_automatically(media, language="fa")

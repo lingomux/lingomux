@@ -83,6 +83,11 @@ class AutomaticBurnResult(BaseModel):
 
 def find_local_subtitle(media: Path, *, language: str) -> Path | None:
     """Find the best language-tagged subtitle beside a media file."""
+    ranked = _rank_local_subtitles(media, language=language)
+    return ranked[0] if ranked else None
+
+
+def _rank_local_subtitles(media: Path, *, language: str) -> list[Path]:
     source = media.resolve()
     target = normalize_language_tag(language)
     try:
@@ -100,9 +105,9 @@ def find_local_subtitle(media: Path, *, language: str) -> Path | None:
         if score is not None:
             ranked.append((score, path.name.casefold(), path.resolve()))
     if not ranked:
-        return None
+        return []
     ranked.sort(key=lambda item: (-item[0], item[1]))
-    return ranked[0][2]
+    return [item[2] for item in ranked]
 
 
 def select_embedded_subtitle(report: MediaReport, *, language: str) -> StreamInfo | None:
@@ -170,7 +175,7 @@ def burn_automatically(
     with tempfile.TemporaryDirectory(prefix="lingomux-auto-burn-") as work_directory_name:
         work_directory = Path(work_directory_name)
         subtitle_started = perf_counter()
-        subtitle_path, selection = _select_subtitle_source(
+        subtitle_path, selection, subtitle_fit = _select_subtitle_source(
             source,
             report,
             target_language=target_language,
@@ -189,11 +194,6 @@ def burn_automatically(
             audio_search_us=audio_search_us,
             minimum_sync_score=minimum_sync_score,
             minimum_sync_margin=minimum_sync_margin,
-        )
-        subtitle_fit = assess_subtitle_fit(
-            subtitle_path,
-            language=target_language,
-            media_duration_seconds=report.duration_seconds,
         )
         subtitle_seconds = perf_counter() - subtitle_started
 
@@ -263,17 +263,39 @@ def _select_subtitle_source(
     audio_search_us: int,
     minimum_sync_score: float,
     minimum_sync_margin: float,
-) -> tuple[Path, AutomaticSubtitleSelection]:
+) -> tuple[Path, AutomaticSubtitleSelection, SubtitleMediaFit]:
     if explicit_subtitle is not None:
         selected = explicit_subtitle.resolve()
         if not selected.is_file():
             raise InvalidInputError(f"Subtitle file does not exist: {selected}")
-        return selected, AutomaticSubtitleSelection(source="explicit", detail=str(selected))
+        fit = assess_subtitle_fit(
+            selected,
+            language=target_language,
+            media_duration_seconds=report.duration_seconds,
+        )
+        return (
+            selected,
+            AutomaticSubtitleSelection(source="explicit", detail=str(selected)),
+            fit,
+        )
 
+    rejected_sources: list[str] = []
     if search_local:
-        local = find_local_subtitle(media, language=target_language)
-        if local is not None:
-            return local, AutomaticSubtitleSelection(source="local", detail=str(local))
+        for local in _rank_local_subtitles(media, language=target_language):
+            try:
+                fit = assess_subtitle_fit(
+                    local,
+                    language=target_language,
+                    media_duration_seconds=report.duration_seconds,
+                )
+            except InvalidInputError as error:
+                rejected_sources.append(f"{local.name}: {error}")
+                continue
+            return (
+                local,
+                AutomaticSubtitleSelection(source="local", detail=str(local)),
+                fit,
+            )
 
     if search_embedded:
         stream = select_embedded_subtitle(report, language=target_language)
@@ -284,15 +306,30 @@ def _select_subtitle_source(
                 output=work_directory / f"embedded.{target_language}.srt",
                 media_report=report,
             )
-            return extracted, AutomaticSubtitleSelection(
-                source="embedded",
-                detail=f"stream {stream.index} ({stream.codec}, {stream.language})",
-                stream_index=stream.index,
-            )
+            try:
+                fit = assess_subtitle_fit(
+                    extracted,
+                    language=target_language,
+                    media_duration_seconds=report.duration_seconds,
+                )
+            except InvalidInputError as error:
+                rejected_sources.append(f"embedded stream {stream.index}: {error}")
+            else:
+                return (
+                    extracted,
+                    AutomaticSubtitleSelection(
+                        source="embedded",
+                        detail=f"stream {stream.index} ({stream.codec}, {stream.language})",
+                        stream_index=stream.index,
+                    ),
+                    fit,
+                )
 
     if provider_factory is None:
+        rejection = f"; rejected {rejected_sources[0]}" if rejected_sources else ""
         raise InvalidInputError(
-            "No matching local or embedded subtitle was found and no provider is configured"
+            "No usable local or embedded subtitle was found and no provider is configured"
+            f"{rejection}"
         )
     provider = provider_factory()
     acquired = acquire_media_subtitle(
@@ -312,13 +349,23 @@ def _select_subtitle_source(
         minimum_sync_score=minimum_sync_score,
         minimum_sync_margin=minimum_sync_margin,
     )
-    return Path(acquired.output), AutomaticSubtitleSelection(
-        source="provider",
-        detail=f"{acquired.provider_name} candidate {acquired.candidate_id}",
-        provider_id=acquired.provider_id,
-        candidate_id=acquired.candidate_id,
-        media_hash_match=acquired.media_hash_match,
-        synchronized=acquired.synchronized,
+    acquired_path = Path(acquired.output)
+    fit = assess_subtitle_fit(
+        acquired_path,
+        language=target_language,
+        media_duration_seconds=report.duration_seconds,
+    )
+    return (
+        acquired_path,
+        AutomaticSubtitleSelection(
+            source="provider",
+            detail=f"{acquired.provider_name} candidate {acquired.candidate_id}",
+            provider_id=acquired.provider_id,
+            candidate_id=acquired.candidate_id,
+            media_hash_match=acquired.media_hash_match,
+            synchronized=acquired.synchronized,
+        ),
+        fit,
     )
 
 
