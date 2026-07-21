@@ -25,6 +25,7 @@ from lingomux.studio.models import (
 )
 from lingomux.studio.preview import preview_command
 from lingomux.studio.recipes import StudioRecipe, build_recipe_catalog
+from lingomux.studio.risks import active_command_risks
 from lingomux.studio.server import StudioHttpServer, create_studio_server, studio_server_url
 from lingomux.studio.shells import render_shell_command
 from lingomux.studio.workspace import (
@@ -69,4 +70,5 @@ __all__ = [
     "create_studio_server",
     "studio_server_url",
     "build_recipe_catalog",
+    "active_command_risks",
 ]
