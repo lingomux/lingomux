@@ -21,6 +21,7 @@ from lingomux.studio.models import (
     StudioStatus,
 )
 from lingomux.studio.preview import preview_command
+from lingomux.studio.server import StudioHttpServer, create_studio_server, studio_server_url
 from lingomux.studio.shells import render_shell_command
 from lingomux.studio.workspace import (
     StudioWorkspace,
@@ -45,6 +46,7 @@ __all__ = [
     "StudioJobSnapshot",
     "StudioSession",
     "StudioStatus",
+    "StudioHttpServer",
     "StudioCapability",
     "build_command_catalog",
     "build_command_arguments",
@@ -56,4 +58,6 @@ __all__ = [
     "WorkspaceListing",
     "validate_workspace_request",
     "collect_studio_capabilities",
+    "create_studio_server",
+    "studio_server_url",
 ]

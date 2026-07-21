@@ -1,0 +1,232 @@
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
+from pathlib import Path
+from typing import cast
+from urllib.parse import parse_qs, quote, urlsplit
+
+from lingomux import __version__
+from lingomux.errors import InvalidInputError, LingoMuxError, sanitize_external_text
+from lingomux.studio.auth import StudioSessionStore, StudioSessionTokens, session_cookie
+from lingomux.studio.capabilities import StudioCapability, collect_studio_capabilities
+from lingomux.studio.jobs import StudioJobManager
+from lingomux.studio.models import CommandDefinition, StudioSession, StudioStatus
+from lingomux.studio.workspace import StudioWorkspace
+
+STATIC_TYPES = {
+    "app.css": "text/css; charset=utf-8",
+    "app.js": "text/javascript; charset=utf-8",
+    "index.html": "text/html; charset=utf-8",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class StudioServerState:
+    workspace: StudioWorkspace
+    catalog: tuple[CommandDefinition, ...]
+    capabilities: tuple[StudioCapability, ...]
+    sessions: StudioSessionStore
+    jobs: StudioJobManager
+
+
+class StudioHttpServer(ThreadingHTTPServer):
+    studio_state: StudioServerState
+
+    def server_close(self) -> None:
+        self.studio_state.jobs.close(wait=False)
+        super().server_close()
+
+
+def create_studio_server(
+    workspace: Path,
+    catalog: tuple[CommandDefinition, ...],
+    *,
+    host: str = "127.0.0.1",
+    port: int = 0,
+    launch_token: str | None = None,
+    capabilities: tuple[StudioCapability, ...] | None = None,
+) -> StudioHttpServer:
+    if host != "127.0.0.1":
+        raise InvalidInputError("Studio server must bind to 127.0.0.1")
+    selected_workspace = StudioWorkspace(workspace)
+    sessions = StudioSessionStore(launch_token)
+    jobs = StudioJobManager(catalog, selected_workspace)
+    try:
+        server = StudioHttpServer((host, port), StudioRequestHandler)
+    except OSError:
+        jobs.close(wait=False)
+        raise
+    server.studio_state = StudioServerState(
+        workspace=selected_workspace,
+        catalog=catalog,
+        capabilities=capabilities if capabilities is not None else collect_studio_capabilities(),
+        sessions=sessions,
+        jobs=jobs,
+    )
+    return server
+
+
+def studio_server_url(server: StudioHttpServer) -> str:
+    host, port = cast(tuple[str, int], server.server_address)
+    token = quote(server.studio_state.sessions.launch_token, safe="")
+    return f"http://{host}:{port}/?token={token}"
+
+
+class StudioRequestHandler(BaseHTTPRequestHandler):
+    @property
+    def studio_server(self) -> StudioHttpServer:
+        return cast(StudioHttpServer, self.server)
+
+    def do_GET(self) -> None:
+        if not self._valid_host():
+            return
+        route = urlsplit(self.path).path
+        if route == "/":
+            self._send_static("index.html")
+            return
+        if route in {"/app.css", "/app.js"}:
+            self._send_static(route.removeprefix("/"))
+            return
+        session = self._authorized_session()
+        if session is None:
+            return
+        if route == "/api/v1/status":
+            self._send_status()
+        elif route == "/api/v1/commands":
+            self._send_json(
+                HTTPStatus.OK,
+                [item.model_dump(mode="json") for item in self.studio_server.studio_state.catalog],
+            )
+        elif route == "/api/v1/files":
+            query = parse_qs(urlsplit(self.path).query)
+            selected = query.get("path", ["."])[0]
+            self._send_listing(selected)
+        else:
+            self._send_error(HTTPStatus.NOT_FOUND, "route-not-found", "Route was not found")
+
+    def do_POST(self) -> None:
+        if not self._valid_host() or not self._valid_origin():
+            return
+        route = urlsplit(self.path).path
+        if route == "/api/v1/session":
+            self._bootstrap_session()
+            return
+        self._send_error(HTTPStatus.NOT_FOUND, "route-not-found", "Route was not found")
+
+    def _bootstrap_session(self) -> None:
+        query = parse_qs(urlsplit(self.path).query)
+        supplied = query.get("token", [""])[0]
+        try:
+            session = self.studio_server.studio_state.sessions.bootstrap(supplied)
+        except InvalidInputError as error:
+            self._send_error(HTTPStatus.FORBIDDEN, "invalid-launch-token", str(error))
+            return
+        payload = StudioSession(csrf_token=session.csrf_token)
+        self._send_json(
+            HTTPStatus.OK,
+            payload.model_dump(mode="json"),
+            headers={"Set-Cookie": session_cookie(session.session_token)},
+        )
+
+    def _send_status(self) -> None:
+        state = self.studio_server.studio_state
+        status = StudioStatus(
+            version=__version__,
+            workspace=state.workspace.root,
+            capabilities=tuple(item.model_dump(mode="json") for item in state.capabilities),
+        )
+        self._send_json(HTTPStatus.OK, status.model_dump(mode="json"))
+
+    def _send_listing(self, selected: str) -> None:
+        try:
+            listing = self.studio_server.studio_state.workspace.listing(selected)
+        except LingoMuxError as error:
+            self._send_error(HTTPStatus.BAD_REQUEST, "invalid-workspace-path", str(error))
+            return
+        self._send_json(HTTPStatus.OK, listing.model_dump(mode="json"))
+
+    def _authorized_session(self) -> StudioSessionTokens | None:
+        session = self.studio_server.studio_state.sessions.session_from_cookie(
+            self.headers.get("Cookie")
+        )
+        if session is None:
+            self._send_error(
+                HTTPStatus.UNAUTHORIZED,
+                "session-required",
+                "Studio session is required",
+            )
+        return session
+
+    def _valid_host(self) -> bool:
+        supplied = self.headers.get("Host", "")
+        host, port = cast(tuple[str, int], self.studio_server.server_address)
+        allowed = {f"{host}:{port}", f"localhost:{port}"}
+        if supplied not in allowed:
+            self._send_error(HTTPStatus.MISDIRECTED_REQUEST, "invalid-host", "Host is not allowed")
+            return False
+        return True
+
+    def _valid_origin(self) -> bool:
+        supplied = self.headers.get("Origin", "")
+        host, port = cast(tuple[str, int], self.studio_server.server_address)
+        allowed = {f"http://{host}:{port}", f"http://localhost:{port}"}
+        if supplied not in allowed:
+            self._send_error(HTTPStatus.FORBIDDEN, "invalid-origin", "Origin is not allowed")
+            return False
+        return True
+
+    def _send_static(self, name: str) -> None:
+        try:
+            content = files("lingomux.studio").joinpath("static", name).read_bytes()
+        except FileNotFoundError:
+            self._send_error(HTTPStatus.NOT_FOUND, "asset-not-found", "Asset was not found")
+            return
+        self.send_response(HTTPStatus.OK)
+        self._security_headers()
+        self.send_header("Content-Type", STATIC_TYPES[name])
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
+    def _send_json(
+        self,
+        status: HTTPStatus,
+        payload: object,
+        *,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        content = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        self.send_response(status)
+        self._security_headers()
+        if headers:
+            for name, value in headers.items():
+                self.send_header(name, value)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
+    def _send_error(self, status: HTTPStatus, code: str, message: str) -> None:
+        self._send_json(
+            status,
+            {"error": {"code": code, "message": sanitize_external_text(message)}},
+        )
+
+    def _security_headers(self) -> None:
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+            "media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "
+            "frame-ancestors 'none'; form-action 'none'",
+        )
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+
+    def log_message(self, format: str, *args: object) -> None:
+        return

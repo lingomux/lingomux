@@ -1,0 +1,101 @@
+import http.client
+import json
+import threading
+from pathlib import Path
+from typing import cast
+
+from typer.core import TyperGroup
+from typer.main import get_command
+
+from lingomux.cli import app
+from lingomux.studio import build_command_catalog, create_studio_server
+
+
+def test_studio_server_bootstraps_session_and_lists_files(tmp_path: Path) -> None:
+    (tmp_path / "film.mkv").write_bytes(b"video")
+    catalog = build_command_catalog(cast(TyperGroup, get_command(app)))
+    server = create_studio_server(
+        tmp_path,
+        catalog,
+        launch_token="test-launch-token",
+        capabilities=(),
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = cast(tuple[str, int], server.server_address)
+    origin = f"http://{host}:{port}"
+    connection = http.client.HTTPConnection(host, port, timeout=5)
+    try:
+        connection.request("GET", "/api/v1/status")
+        denied = connection.getresponse()
+        denied.read()
+        assert denied.status == 401
+
+        connection.request(
+            "POST",
+            "/api/v1/session?token=test-launch-token",
+            headers={"Origin": origin},
+        )
+        bootstrapped = connection.getresponse()
+        session_payload = json.loads(bootstrapped.read())
+        cookie = bootstrapped.getheader("Set-Cookie")
+        assert bootstrapped.status == 200
+        assert len(session_payload["csrf_token"]) >= 32
+        assert cookie is not None
+        session_cookie = cookie.split(";", 1)[0]
+
+        connection.request("GET", "/api/v1/status", headers={"Cookie": session_cookie})
+        status = connection.getresponse()
+        status_payload = json.loads(status.read())
+        assert status.status == 200
+        assert status_payload["workspace"] == str(tmp_path)
+
+        connection.request("GET", "/api/v1/commands", headers={"Cookie": session_cookie})
+        commands = connection.getresponse()
+        commands_payload = json.loads(commands.read())
+        assert commands.status == 200
+        assert "transcribe-fast" in {item["name"] for item in commands_payload}
+
+        connection.request("GET", "/api/v1/files", headers={"Cookie": session_cookie})
+        listing = connection.getresponse()
+        listing_payload = json.loads(listing.read())
+        assert listing.status == 200
+        assert listing_payload["entries"][0]["name"] == "film.mkv"
+    finally:
+        connection.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_studio_server_rejects_bad_origin_and_host(tmp_path: Path) -> None:
+    catalog = build_command_catalog(cast(TyperGroup, get_command(app)))
+    server = create_studio_server(
+        tmp_path,
+        catalog,
+        launch_token="test-launch-token",
+        capabilities=(),
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = cast(tuple[str, int], server.server_address)
+    connection = http.client.HTTPConnection(host, port, timeout=5)
+    try:
+        connection.request(
+            "POST",
+            "/api/v1/session?token=test-launch-token",
+            headers={"Origin": "http://example.com"},
+        )
+        bad_origin = connection.getresponse()
+        bad_origin.read()
+        assert bad_origin.status == 403
+
+        connection.request("GET", "/api/v1/status", headers={"Host": "example.com"})
+        bad_host = connection.getresponse()
+        bad_host.read()
+        assert bad_host.status == 421
+    finally:
+        connection.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
