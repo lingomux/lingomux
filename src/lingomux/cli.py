@@ -4,9 +4,11 @@ import json
 import sys
 import webbrowser
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, cast
 
 import typer
+from typer.core import TyperGroup
+from typer.main import get_command
 
 from lingomux import __version__
 from lingomux.acquisition import AcquisitionRequestLimits, ProviderNetworkPolicy
@@ -35,6 +37,7 @@ from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
 from lingomux.review import create_review_server, review_server_url
 from lingomux.speech_pipeline import run_speech_subtitle_pipeline
+from lingomux.studio import build_command_catalog, create_studio_server, studio_server_url
 from lingomux.subtitles import (
     AssStyle,
     Severity,
@@ -278,6 +281,53 @@ def review_subtitle(
         raise typer.Exit(code=1) from error
     url = review_server_url(server)
     typer.echo(f"review      {url}")
+    typer.echo("stop        press Ctrl+C")
+    if open_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        typer.echo("stopped")
+    finally:
+        server.server_close()
+
+
+@app.command("ui")
+def open_studio(
+    workspace: Annotated[
+        Path | None,
+        typer.Option(
+            "--workspace",
+            "-w",
+            exists=True,
+            file_okay=False,
+            dir_okay=True,
+            readable=True,
+            resolve_path=True,
+            help="Directory containing media and subtitle files.",
+        ),
+    ] = None,
+    port: Annotated[
+        int,
+        typer.Option(min=0, max=65_535, help="Loopback port. Zero selects a free port."),
+    ] = 0,
+    open_browser: Annotated[
+        bool,
+        typer.Option("--open/--no-open", help="Open the local app in the default browser."),
+    ] = True,
+) -> None:
+    """Open the local app for guided subtitle workflows and all CLI tools."""
+    selected_workspace = workspace or Path.cwd()
+    try:
+        group = cast(TyperGroup, get_command(app))
+        catalog = build_command_catalog(group, excluded=frozenset({"ui"}))
+        server = create_studio_server(selected_workspace, catalog, port=port)
+    except (LingoMuxError, OSError, ValueError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    url = studio_server_url(server)
+    typer.echo(f"studio      {url}")
+    typer.echo(f"workspace   {selected_workspace.resolve()}")
     typer.echo("stop        press Ctrl+C")
     if open_browser:
         webbrowser.open(url)
