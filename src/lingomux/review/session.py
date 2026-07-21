@@ -4,8 +4,8 @@ import hashlib
 from pathlib import Path
 
 from lingomux.errors import InvalidInputError
-from lingomux.review.models import ReviewDocument
-from lingomux.subtitles import read_subtitle
+from lingomux.review.models import ReviewDocument, ReviewSaveRequest, ReviewSaveResult
+from lingomux.subtitles import read_subtitle, write_srt
 
 
 def load_review_document(path: Path, *, language: str = "und") -> ReviewDocument:
@@ -17,6 +17,23 @@ def load_review_document(path: Path, *, language: str = "und") -> ReviewDocument
         path=source,
         revision=hashlib.sha256(content).hexdigest(),
         document=read_subtitle(source, language=language),
+    )
+
+
+def save_review_document(path: Path, request: ReviewSaveRequest) -> ReviewSaveResult:
+    target = path.resolve()
+    if target.suffix.casefold() != ".srt":
+        raise InvalidInputError("Review editing currently saves SRT files only")
+    current = _read_bounded(target)
+    current_revision = hashlib.sha256(current).hexdigest()
+    if current_revision != request.revision:
+        raise InvalidInputError("Subtitle changed on disk; reload before saving")
+    write_srt(request.document, target, overwrite=True)
+    revision = hashlib.sha256(_read_bounded(target)).hexdigest()
+    return ReviewSaveResult(
+        path=target,
+        revision=revision,
+        cue_count=len(request.document.cues),
     )
 
 
