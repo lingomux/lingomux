@@ -7,6 +7,7 @@ from lingomux.acquisition.archive import (
     extract_inspected_subtitle_archive,
     inspect_subtitle_archive,
 )
+from lingomux.acquisition.fingerprint import opensubtitles_movie_hash
 from lingomux.acquisition.models import (
     FrameRate,
     MediaHash,
@@ -68,6 +69,7 @@ __all__ = [
     "extract_inspected_subtitle_archive",
     "inspect_subtitle_archive",
     "opensubtitles_from_environment",
+    "opensubtitles_movie_hash",
     "rank_subtitle_candidates",
     "unique_best_candidate",
 ]

@@ -3,6 +3,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from lingomux.acquisition.fingerprint import (
+    OPENSUBTITLES_MINIMUM_BYTES,
+    opensubtitles_movie_hash,
+)
 from lingomux.acquisition.models import MediaIdentity, MediaIdentityEvidence
 
 EPISODE_TOKEN = re.compile(r"(?i)(?:^|[ ._-])S(?P<season>\d{1,2})E(?P<episode>\d{1,3})(?:$|[ ._-])")
@@ -18,6 +22,7 @@ def media_identity_from_path(
     year: int | None = None,
     season: int | None = None,
     episode: int | None = None,
+    include_fingerprint: bool = False,
 ) -> MediaIdentity:
     stem = path.stem.strip()
     episode_match = EPISODE_TOKEN.search(stem)
@@ -51,11 +56,19 @@ def media_identity_from_path(
                     confidence=1.0 if explicit_values[field] is not None else 0.9,
                 )
             )
+    file_size_bytes: int | None = None
+    hashes = ()
+    if include_fingerprint and path.is_file():
+        file_size_bytes = path.stat().st_size
+        if file_size_bytes >= OPENSUBTITLES_MINIMUM_BYTES:
+            hashes = (opensubtitles_movie_hash(path),)
     return MediaIdentity(
         title=selected_title,
         year=selected_values["year"],
         season=selected_values["season"],
         episode=selected_values["episode"],
+        file_size_bytes=file_size_bytes or None,
+        hashes=hashes,
         evidence=evidence,
     )
 

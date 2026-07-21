@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from typing import Annotated, Literal, TypeVar
 
@@ -23,8 +24,17 @@ def _freeze_sequence(value: Sequence[T]) -> Sequence[T]:
 class MediaHash(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    algorithm: Literal["sha256"] = "sha256"
-    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    algorithm: Literal["sha256", "opensubtitles"] = "sha256"
+    digest: str = Field(min_length=16, max_length=64)
+
+    @model_validator(mode="after")
+    def validate_digest(self) -> MediaHash:
+        expected_length = 64 if self.algorithm == "sha256" else 16
+        if len(self.digest) != expected_length or re.fullmatch(r"[0-9a-f]+", self.digest) is None:
+            raise ValueError(
+                f"{self.algorithm} digest must be {expected_length} lowercase hex digits"
+            )
+        return self
 
 
 class FrameRate(BaseModel):
@@ -69,6 +79,7 @@ class MediaIdentity(BaseModel):
     season: int | None = Field(default=None, ge=0)
     episode: int | None = Field(default=None, ge=0)
     duration_us: int | None = Field(default=None, gt=0)
+    file_size_bytes: int | None = Field(default=None, gt=0)
     hashes: ImmutableMediaHashes = Field(default_factory=tuple, validate_default=True)
     release_group: str | None = Field(default=None, max_length=200)
     frame_rate: FrameRate | None = None

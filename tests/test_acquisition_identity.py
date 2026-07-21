@@ -55,3 +55,14 @@ def test_media_identity_accepts_name_without_file() -> None:
 def test_media_identity_rejects_blank_name() -> None:
     with raises(ValueError):
         media_identity_from_name("   ")
+
+
+def test_media_identity_can_include_file_fingerprint(tmp_path: Path) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(bytes(128 * 1024))
+
+    identity = media_identity_from_path(media, include_fingerprint=True)
+
+    assert identity.file_size_bytes == 128 * 1024
+    assert identity.hashes[0].algorithm == "opensubtitles"
+    assert identity.hashes[0].digest == "0000000000020000"

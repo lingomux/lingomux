@@ -44,6 +44,7 @@ def search_media_subtitles(
             year=year,
             season=season,
             episode=episode,
+            include_fingerprint=True,
         ),
         language=language,
         subtype=subtype,

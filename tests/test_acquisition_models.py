@@ -68,3 +68,15 @@ def test_media_identity_rejects_blank_text(field: str) -> None:
 def test_media_identity_rejects_invalid_hashes() -> None:
     with pytest.raises(ValidationError):
         MediaHash(digest="not-a-digest")
+
+
+def test_media_hash_accepts_opensubtitles_fingerprint() -> None:
+    fingerprint = MediaHash(algorithm="opensubtitles", digest="0123456789abcdef")
+
+    assert fingerprint.algorithm == "opensubtitles"
+
+
+@pytest.mark.parametrize("digest", ["a" * 15, "A" * 16, "g" * 16, "a" * 17])
+def test_media_hash_rejects_invalid_opensubtitles_fingerprint(digest: str) -> None:
+    with pytest.raises(ValidationError):
+        MediaHash(algorithm="opensubtitles", digest=digest)
