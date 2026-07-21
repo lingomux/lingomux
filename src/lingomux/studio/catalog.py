@@ -26,6 +26,26 @@ from lingomux.studio.models import (
     StudioRiskKind,
 )
 
+COMMAND_CAPABILITIES: dict[str, tuple[str, ...]] = {
+    "burn": ("ffmpeg", "ffprobe"),
+    "extract": ("ffmpeg", "ffprobe"),
+    "fetch-subtitle": ("opensubtitles-key",),
+    "inspect": ("ffprobe",),
+    "mux": ("ffmpeg", "ffprobe"),
+    "ocr": ("ffmpeg", "ffprobe", "tesseract"),
+    "plan": ("ffprobe",),
+    "run": ("ffmpeg", "ffprobe", "ollama"),
+    "search-subtitles": ("opensubtitles-key",),
+    "speech": ("ffmpeg", "ffprobe", "whisper", "ollama"),
+    "sync-audio": ("ffmpeg", "ffprobe"),
+    "transcribe": ("ffmpeg", "ffprobe", "whisper"),
+    "transcribe-fast": ("ffmpeg", "ffprobe", "faster-whisper"),
+    "transcribe-whisperx": ("ffmpeg", "ffprobe", "whisperx"),
+    "translate": ("ollama",),
+    "validate": ("ffmpeg", "ffprobe"),
+    "verify": ("ffmpeg", "ffprobe"),
+}
+
 
 def build_command_catalog(
     group: TyperGroup,
@@ -44,6 +64,7 @@ def build_command_catalog(
                 summary=summary,
                 fields=fields,
                 risks=_command_risks(name, fields),
+                capabilities=COMMAND_CAPABILITIES.get(name, ()),
             )
         )
     return tuple(definitions)

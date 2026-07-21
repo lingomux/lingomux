@@ -74,3 +74,12 @@ def test_catalog_marks_review_edit_and_browser_risks() -> None:
         StudioRiskKind.BROWSER_LAUNCH,
         StudioRiskKind.IN_PLACE_EDIT,
     }
+
+
+def test_catalog_describes_required_local_tools() -> None:
+    catalog = build_command_catalog(cli_group())
+    faster = next(command for command in catalog if command.name == "transcribe-fast")
+    provider = next(command for command in catalog if command.name == "search-subtitles")
+
+    assert faster.capabilities == ("ffmpeg", "ffprobe", "faster-whisper")
+    assert provider.capabilities == ("opensubtitles-key",)

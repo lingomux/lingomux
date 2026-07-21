@@ -78,6 +78,7 @@ class CommandDefinition(BaseModel):
     summary: str = Field(min_length=1, max_length=500)
     fields: tuple[CommandField, ...] = ()
     risks: tuple[CommandRisk, ...] = ()
+    capabilities: tuple[str, ...] = ()
 
 
 class CommandRequest(BaseModel):

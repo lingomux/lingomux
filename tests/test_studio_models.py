@@ -37,10 +37,12 @@ def test_command_definition_serializes_typed_fields() -> None:
                 path_exists=True,
             ),
         ),
+        capabilities=("ffmpeg", "ffprobe"),
     )
 
     assert definition.model_dump(mode="json")["fields"][0]["value_kind"] == "path"
     assert definition.fields[0].path_exists is True
+    assert definition.capabilities == ("ffmpeg", "ffprobe")
 
 
 def test_command_field_keeps_numeric_bounds() -> None:
