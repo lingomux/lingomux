@@ -1,7 +1,9 @@
+from pathlib import Path
+
 import pytest
 
 from lingomux.errors import TranscriptionError
-from lingomux.transcription.whisperx import parse_whisperx_payload
+from lingomux.transcription.whisperx import parse_whisperx_payload, read_whisperx_json
 
 
 def test_parse_whisperx_preserves_alignment_evidence() -> None:
@@ -70,3 +72,23 @@ def test_parse_whisperx_rejects_invalid_intervals() -> None:
                 "segments": [{"start": 1, "end": 1, "text": "bad"}],
             }
         )
+
+
+def test_read_whisperx_json_rejects_invalid_data(tmp_path: Path) -> None:
+    output = tmp_path / "alignment.json"
+    output.write_text("not json", encoding="utf-8")
+
+    with pytest.raises(TranscriptionError, match="Cannot read WhisperX JSON"):
+        read_whisperx_json(output)
+
+
+def test_read_whisperx_json_enforces_size_limit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    output = tmp_path / "alignment.json"
+    output.write_bytes(b"x" * 11)
+    monkeypatch.setattr("lingomux.transcription.whisperx.MAXIMUM_WHISPERX_JSON_BYTES", 10)
+
+    with pytest.raises(TranscriptionError, match="100 MB"):
+        read_whisperx_json(output)

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from lingomux.errors import TranscriptionError
@@ -12,6 +15,8 @@ from lingomux.transcription.evidence import (
     WordTiming,
     WordTimingStatus,
 )
+
+MAXIMUM_WHISPERX_JSON_BYTES = 100_000_000
 
 
 class WhisperXWordPayload(BaseModel):
@@ -66,6 +71,18 @@ class WhisperXResult(BaseModel):
     document: TimedDocument
     evidence: TranscriptionEvidence
     alignment_model: str | None
+
+
+def read_whisperx_json(path: Path) -> WhisperXResult:
+    try:
+        with path.open("rb") as source:
+            raw_content = source.read(MAXIMUM_WHISPERX_JSON_BYTES + 1)
+        if len(raw_content) > MAXIMUM_WHISPERX_JSON_BYTES:
+            raise TranscriptionError("WhisperX JSON exceeds the 100 MB input limit")
+        payload: object = json.loads(raw_content.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise TranscriptionError(f"Cannot read WhisperX JSON: {path}") from error
+    return parse_whisperx_payload(payload)
 
 
 def parse_whisperx_payload(payload: object) -> WhisperXResult:
