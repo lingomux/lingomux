@@ -2,6 +2,44 @@
 
 This page collects automation-oriented examples. Paths and stream indexes are examples, not defaults. Multiline commands use POSIX `\` continuation. In PowerShell, place the same arguments on one line.
 
+## Studio quick paths
+
+Open a folder from PowerShell or Command Prompt:
+
+```powershell
+lingomux ui --workspace "C:\Videos"
+```
+
+Open the current folder without starting a browser automatically:
+
+```console
+lingomux ui --workspace . --no-open
+```
+
+Choose **Transcribe Fast** when faster-whisper is installed. Set Media to `film.mkv`, Output to
+`film.en.srt`, Language to `en`, then review the generated command:
+
+```powershell
+& lingomux transcribe-fast film.mkv --output film.en.srt --language en
+```
+
+Choose **Burn** to make subtitles permanent. The basic form takes media, subtitle, output, and
+language. Advanced settings expose the same appearance and encoder values as the terminal:
+
+```powershell
+& lingomux burn film.mkv film.fa.srt -o film.fa.hardsub.mp4 -l fa --font-name "Vazirmatn" --font-size 52 --primary-color "#FFFFFF" --outline-color "#000000" --outline 3 --margin-vertical 72 --video-encoder libx264 --crf 20 --preset medium
+```
+
+Choose **Mux** for a selectable track without video re-encoding:
+
+```powershell
+& lingomux mux film.mkv film.fa.srt -o film.fa.mkv -l fa --title Persian --default
+```
+
+Studio asks before active network, download, overwrite, or in-place actions. The copied command
+contains the corresponding flags, so the same decision remains visible when it is moved to a
+terminal. See the [Studio guide](studio.md) for session and artifact behavior.
+
 ## Inspect JSON
 
 ```console
