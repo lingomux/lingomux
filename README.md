@@ -250,6 +250,29 @@ Names, invented terms, and place names can be supplied as transcription context:
 uv run lingomux transcribe episode.mkv --audio-track 1 --model medium --initial-prompt "NAMES_AND_TERMS" --output episode.en.srt
 ```
 
+If `faster_whisper` is installed in another Python environment, LingoMux can discover that
+interpreter on Windows or accept it directly. Cached models are required unless you opt into a
+download:
+
+```powershell
+lingomux transcribe-fast film.mkv -o film.en.srt -l en --model large-v3 --device cuda --compute-type float16 --initial-prompt "NAMES_AND_TERMS"
+```
+
+The report includes word count, language probability, package version, and timed-word coverage.
+Use `--python-executable C:\path\to\python.exe` when more than one environment contains the
+package. CPU use is also supported through `--device cpu --compute-type int8` when the installed
+CTranslate2 build provides it.
+
+WhisperX is a separate optional environment. It adds phoneme alignment and reports words that
+could not be aligned instead of inventing their times:
+
+```powershell
+lingomux transcribe-whisperx film.mkv -o film.aligned.en.srt -l en --model large-v3 --device cuda --compute-type float16
+```
+
+Model downloads stay disabled by default in both commands. Pass `--allow-model-download` only
+when the selected environment is allowed to contact its model host.
+
 This stage writes source-language SRT. Use `translate`, `lint`, and `mux` when you want to review
 each stage. Use `speech` to run those stages as one checked command.
 
