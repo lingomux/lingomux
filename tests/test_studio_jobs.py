@@ -187,6 +187,36 @@ def test_job_manager_bounds_command_output(tmp_path: Path) -> None:
     assert finished.stdout.endswith("... [truncated]")
 
 
+def test_job_manager_records_created_output_artifacts(tmp_path: Path) -> None:
+    (tmp_path / "film.mkv").write_bytes(b"video")
+    code = (
+        "import pathlib,sys; "
+        "output=sys.argv[sys.argv.index('--output')+1]; "
+        "pathlib.Path(output).write_text('subtitle', encoding='utf-8')"
+    )
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(sys.executable, "-c", code),
+    )
+    request = StudioJobRequest(
+        operation=CommandRequest(
+            command="transcribe-fast",
+            values={"media": "film.mkv", "output": "film.fa.srt"},
+        )
+    )
+    try:
+        submitted = manager.submit(request)
+        finished = manager.wait(submitted.job_id, timeout=10)
+    finally:
+        manager.close()
+
+    assert finished.status is JobStatus.SUCCEEDED
+    assert len(finished.artifacts) == 1
+    assert finished.artifacts[0].path == "film.fa.srt"
+    assert finished.artifacts[0].size_bytes == 8
+
+
 def _wait_for_status(
     manager: StudioJobManager,
     job_id: str,

@@ -6,6 +6,7 @@ import sys
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from secrets import token_hex
 from threading import RLock, Thread
 from time import sleep
@@ -14,7 +15,10 @@ from lingomux.errors import InvalidInputError, sanitize_external_text
 from lingomux.studio.models import (
     CommandDefinition,
     CommandPreview,
+    CommandRequest,
+    CommandValueKind,
     JobStatus,
+    StudioArtifact,
     StudioJobRequest,
     StudioJobSnapshot,
 )
@@ -39,6 +43,8 @@ class _JobRecord:
     stderr: str = ""
     output_truncated: bool = False
     failure: str | None = None
+    expected_outputs: tuple[Path, ...] = field(default=(), repr=False)
+    artifacts: tuple[StudioArtifact, ...] = ()
     future: Future[None] | None = field(default=None, repr=False)
     process: subprocess.Popen[bytes] | None = field(default=None, repr=False)
 
@@ -81,6 +87,7 @@ class StudioJobManager:
         )
         validated = StudioJobRequest(operation=operation)
         preview = preview_command(self._catalog, operation)
+        expected_outputs = _expected_output_paths(self._catalog, operation, self._workspace)
         with self._lock:
             self._prune_history()
             if len(self._jobs) >= self._maximum_history:
@@ -92,6 +99,7 @@ class StudioJobManager:
                 request=validated,
                 preview=preview,
                 created_at=datetime.now(UTC),
+                expected_outputs=expected_outputs,
             )
             self._jobs[record.job_id] = record
             record.future = self._executor.submit(self._run, record.job_id)
@@ -207,6 +215,7 @@ class StudioJobManager:
                 record.failure = None
             elif exit_code == 0:
                 record.status = JobStatus.SUCCEEDED
+                record.artifacts = _output_artifacts(record.expected_outputs, self._workspace)
             else:
                 record.status = JobStatus.FAILED
                 record.failure = _failure_message(stderr_text, exit_code)
@@ -225,6 +234,7 @@ class StudioJobManager:
             stderr=record.stderr,
             output_truncated=record.output_truncated,
             failure=record.failure,
+            artifacts=record.artifacts,
         )
 
     def _prune_history(self) -> None:
@@ -255,6 +265,49 @@ def _consume_stream(
             output.extend(block[:remaining])
         if len(block) > remaining:
             truncated[0] = True
+
+
+def _expected_output_paths(
+    catalog: tuple[CommandDefinition, ...],
+    request: CommandRequest,
+    workspace: StudioWorkspace,
+) -> tuple[Path, ...]:
+    definition = next(command for command in catalog if command.name == request.command)
+    outputs: list[Path] = []
+    for descriptor in definition.fields:
+        if descriptor.value_kind is not CommandValueKind.PATH or descriptor.path_exists:
+            continue
+        value = request.values.get(descriptor.name)
+        if isinstance(value, str) and value:
+            outputs.append(workspace.resolve(value))
+        elif isinstance(value, list):
+            outputs.extend(
+                workspace.resolve(item) for item in value if isinstance(item, str) and item
+            )
+    return tuple(dict.fromkeys(outputs))
+
+
+def _output_artifacts(
+    outputs: tuple[Path, ...],
+    workspace: StudioWorkspace,
+) -> tuple[StudioArtifact, ...]:
+    artifacts: list[StudioArtifact] = []
+    for output in outputs:
+        try:
+            if not output.is_file():
+                continue
+            size = output.stat().st_size
+        except OSError:
+            continue
+        artifacts.append(
+            StudioArtifact(
+                path=workspace.relative(output),
+                name=output.name,
+                size_bytes=size,
+                suffix=output.suffix.casefold(),
+            )
+        )
+    return tuple(artifacts)
 
 
 def _cancel_requested(record: _JobRecord) -> bool:
