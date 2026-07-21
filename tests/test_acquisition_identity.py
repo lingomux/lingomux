@@ -1,8 +1,9 @@
 from pathlib import Path
 
-from pytest import raises
+from pytest import MonkeyPatch, raises
 
 from lingomux.acquisition.identity import media_identity_from_name, media_identity_from_path
+from lingomux.errors import InvalidInputError
 
 
 def test_media_identity_reads_common_episode_filename() -> None:
@@ -66,3 +67,24 @@ def test_media_identity_can_include_file_fingerprint(tmp_path: Path) -> None:
     assert identity.file_size_bytes == 128 * 1024
     assert identity.hashes[0].algorithm == "opensubtitles"
     assert identity.hashes[0].digest == "0000000000020000"
+
+
+def test_media_identity_reports_metadata_race(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(b"fixture")
+
+    def is_file(_path: Path) -> bool:
+        return True
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+
+    def fail_stat(_path: Path) -> object:
+        raise OSError("fixture metadata failure")
+
+    monkeypatch.setattr(Path, "stat", fail_stat)
+
+    with raises(InvalidInputError, match="Cannot read media file metadata"):
+        media_identity_from_path(media, include_fingerprint=True)

@@ -1,6 +1,7 @@
 import zipfile
 from pathlib import Path
 
+import pytest
 from pytest import MonkeyPatch
 
 from lingomux.acquisition.provider import (
@@ -14,6 +15,7 @@ from lingomux.acquisition.provider import (
 )
 from lingomux.acquisition.workflow import acquire_media_subtitle
 from lingomux.alignment import ActivityAlignment, AudioSyncReport
+from lingomux.errors import InvalidInputError
 
 
 class FixtureProvider:
@@ -73,6 +75,23 @@ class ArchiveFixtureProvider(FixtureProvider):
             file_name="Example.zip",
             media_type="application/zip",
             content=self.archive.read_bytes(),
+            attribution=self.identity.attribution,
+            terms_url=self.identity.terms_url,
+        )
+
+
+class VttFixtureProvider(FixtureProvider):
+    def download(
+        self,
+        candidate: SubtitleCandidate,
+        **kwargs: object,
+    ) -> SubtitleDownloadResult:
+        return SubtitleDownloadResult(
+            provider_id="fixture",
+            candidate_id=candidate.candidate_id,
+            file_name="Example.fa.vtt",
+            media_type="text/vtt",
+            content=b"WEBVTT\n\n00:00.000 --> 00:01.000\nSalam\n",
             attribution=self.identity.attribution,
             terms_url=self.identity.terms_url,
         )
@@ -165,3 +184,30 @@ def test_acquire_media_subtitle_can_sync_before_publish(
     assert report.synchronized is True
     assert report.sync_report is not None
     assert report.sync_report.alignment.offset_us == 500_000
+
+
+def test_acquire_media_subtitle_rejects_audio_sync_for_vtt(tmp_path: Path) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(b"fixture")
+
+    with pytest.raises(InvalidInputError, match="requires a downloaded SRT"):
+        acquire_media_subtitle(
+            VttFixtureProvider(),
+            media,
+            language="fa",
+            sync_audio=True,
+        )
+
+
+def test_acquire_media_subtitle_rejects_non_srt_sync_output(tmp_path: Path) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(b"fixture")
+
+    with pytest.raises(InvalidInputError, match="output must use the .srt"):
+        acquire_media_subtitle(
+            FixtureProvider(),
+            media,
+            language="fa",
+            output=tmp_path / "Example.fa.vtt",
+            sync_audio=True,
+        )

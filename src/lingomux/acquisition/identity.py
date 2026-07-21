@@ -8,6 +8,7 @@ from lingomux.acquisition.fingerprint import (
     opensubtitles_movie_hash,
 )
 from lingomux.acquisition.models import MediaIdentity, MediaIdentityEvidence
+from lingomux.errors import InvalidInputError
 
 EPISODE_TOKEN = re.compile(r"(?i)(?:^|[ ._-])S(?P<season>\d{1,2})E(?P<episode>\d{1,3})(?:$|[ ._-])")
 YEAR_TOKEN = re.compile(r"(?:^|[ ._(\[])(?P<year>18[789]\d|19\d{2}|20\d{2}|21\d{2})(?:$|[ ._)\]])")
@@ -59,7 +60,10 @@ def media_identity_from_path(
     file_size_bytes: int | None = None
     hashes = ()
     if include_fingerprint and path.is_file():
-        file_size_bytes = path.stat().st_size
+        try:
+            file_size_bytes = path.stat().st_size
+        except OSError as error:
+            raise InvalidInputError(f"Cannot read media file metadata: {path}") from error
         if file_size_bytes >= OPENSUBTITLES_MINIMUM_BYTES:
             hashes = (opensubtitles_movie_hash(path),)
     return MediaIdentity(

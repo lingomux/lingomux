@@ -2,6 +2,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from pytest import MonkeyPatch
 
 from lingomux.acquisition.download import prepare_subtitle_download, write_subtitle_download
 from lingomux.acquisition.provider import ProviderAttribution, SubtitleDownloadResult
@@ -33,6 +34,34 @@ def test_write_subtitle_download_publishes_atomically(tmp_path: Path) -> None:
 def test_write_subtitle_download_rejects_extension_change(tmp_path: Path) -> None:
     with pytest.raises(InvalidInputError, match="output uses"):
         write_subtitle_download(download_result(), tmp_path / "Example.fa.zip")
+
+
+def test_write_subtitle_download_rejects_unsupported_output(tmp_path: Path) -> None:
+    with pytest.raises(InvalidInputError, match="must use one of"):
+        write_subtitle_download(download_result(), tmp_path / "Example.fa.txt")
+
+
+def test_write_subtitle_download_preserves_raw_sub_file(tmp_path: Path) -> None:
+    result = download_result().model_copy(
+        update={"file_name": "Example.fa.sub", "content": b"raw subtitle data"}
+    )
+
+    written = write_subtitle_download(result, tmp_path / "Example.fa.sub")
+
+    assert written.read_bytes() == b"raw subtitle data"
+
+
+def test_write_subtitle_download_reports_write_failure(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    def fail_write(_path: Path, _content: bytes) -> int:
+        raise OSError("fixture write failure")
+
+    monkeypatch.setattr(Path, "write_bytes", fail_write)
+
+    with pytest.raises(InvalidInputError, match="Cannot write downloaded subtitle"):
+        write_subtitle_download(download_result(), tmp_path / "Example.fa.srt")
 
 
 def test_write_subtitle_download_rejects_invalid_srt(tmp_path: Path) -> None:
@@ -101,3 +130,47 @@ def test_prepare_subtitle_download_rejects_member_for_plain_file(tmp_path: Path)
             tmp_path,
             archive_member="Example.fa.srt",
         )
+
+
+def test_prepare_subtitle_download_reports_directory_failure(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    result = download_result().model_copy(
+        update={"file_name": "Example.zip", "media_type": "application/zip"}
+    )
+
+    def fail_mkdir(_path: Path, **_options: object) -> None:
+        raise OSError("fixture directory failure")
+
+    monkeypatch.setattr(Path, "mkdir", fail_mkdir)
+
+    with pytest.raises(InvalidInputError, match="Cannot create subtitle download directory"):
+        prepare_subtitle_download(result, tmp_path / "work")
+
+
+def test_prepare_subtitle_download_reports_selected_member_read_failure(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    archive = tmp_path / "source.zip"
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as package:
+        package.writestr("Example.fa.srt", "1\n00:00:00,000 --> 00:00:01,000\nSalam\n")
+    result = download_result().model_copy(
+        update={
+            "file_name": "Example.zip",
+            "media_type": "application/zip",
+            "content": archive.read_bytes(),
+        }
+    )
+    real_read_bytes = Path.read_bytes
+
+    def fail_selected_read(path: Path) -> bytes:
+        if path.suffix.casefold() == ".srt":
+            raise OSError("fixture member failure")
+        return real_read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", fail_selected_read)
+
+    with pytest.raises(InvalidInputError, match="Cannot read selected subtitle archive member"):
+        prepare_subtitle_download(result, tmp_path / "work")

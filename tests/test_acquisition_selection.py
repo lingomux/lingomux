@@ -39,3 +39,15 @@ def test_selection_requires_id_for_best_tie() -> None:
         select_download_candidate(ranking)
 
     assert select_download_candidate(ranking, candidate_id="second").candidate_id == "second"
+
+
+def test_selection_rejects_unknown_candidate_id() -> None:
+    ranking = SubtitleCandidateRanking(ranked=[ranked("first", tied=False)])
+
+    with pytest.raises(InvalidInputError, match="was not found"):
+        select_download_candidate(ranking, candidate_id="missing")
+
+
+def test_selection_rejects_empty_search_results() -> None:
+    with pytest.raises(InvalidInputError, match="no candidates"):
+        select_download_candidate(SubtitleCandidateRanking())
