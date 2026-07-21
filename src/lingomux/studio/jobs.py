@@ -89,6 +89,8 @@ class StudioJobManager:
         preview = preview_command(self._catalog, operation)
         expected_outputs = _expected_output_paths(self._catalog, operation, self._workspace)
         with self._lock:
+            if self._closed:
+                raise InvalidInputError("Studio job manager is closed")
             self._prune_history()
             if len(self._jobs) >= self._maximum_history:
                 raise InvalidInputError("Studio job history is full while jobs are active")
@@ -152,7 +154,17 @@ class StudioJobManager:
 
     def close(self, *, wait: bool = True) -> None:
         with self._lock:
+            if self._closed:
+                return
             self._closed = True
+            active_jobs = tuple(
+                record.job_id
+                for record in self._jobs.values()
+                if record.status
+                not in {JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED}
+            )
+        for job_id in active_jobs:
+            self.cancel(job_id)
         self._executor.shutdown(wait=wait, cancel_futures=True)
 
     def _run(self, job_id: str) -> None:

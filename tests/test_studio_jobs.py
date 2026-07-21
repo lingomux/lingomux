@@ -217,6 +217,31 @@ def test_job_manager_records_created_output_artifacts(tmp_path: Path) -> None:
     assert finished.artifacts[0].size_bytes == 8
 
 
+def test_job_manager_stops_active_jobs_when_closed(tmp_path: Path) -> None:
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(sys.executable, "-c", "import time; time.sleep(30)"),
+        maximum_workers=1,
+    )
+    running = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+    _wait_for_status(manager, running.job_id, JobStatus.RUNNING)
+    queued = manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+
+    manager.close()
+
+    assert manager.get(running.job_id).status is JobStatus.CANCELLED
+    assert manager.get(queued.job_id).status is JobStatus.CANCELLED
+
+
+def test_job_manager_rejects_submissions_after_close(tmp_path: Path) -> None:
+    manager = StudioJobManager(catalog(), StudioWorkspace(tmp_path))
+    manager.close()
+
+    with pytest.raises(InvalidInputError, match="closed"):
+        manager.submit(StudioJobRequest(operation=CommandRequest(command="doctor")))
+
+
 def _wait_for_status(
     manager: StudioJobManager,
     job_id: str,
