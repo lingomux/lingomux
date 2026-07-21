@@ -21,6 +21,7 @@ from lingomux.studio.models import (
     StudioStatus,
 )
 from lingomux.studio.preview import preview_command
+from lingomux.studio.recipes import StudioRecipe, build_recipe_catalog
 from lingomux.studio.server import StudioHttpServer, create_studio_server, studio_server_url
 from lingomux.studio.shells import render_shell_command
 from lingomux.studio.workspace import (
@@ -46,6 +47,7 @@ __all__ = [
     "StudioJobSnapshot",
     "StudioSession",
     "StudioStatus",
+    "StudioRecipe",
     "StudioHttpServer",
     "StudioCapability",
     "build_command_catalog",
@@ -60,4 +62,5 @@ __all__ = [
     "collect_studio_capabilities",
     "create_studio_server",
     "studio_server_url",
+    "build_recipe_catalog",
 ]

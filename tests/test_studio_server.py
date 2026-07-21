@@ -65,6 +65,12 @@ def test_studio_server_bootstraps_session_and_lists_files(tmp_path: Path) -> Non
         assert commands.status == 200
         assert "transcribe-fast" in {item["name"] for item in commands_payload}
 
+        connection.request("GET", "/api/v1/recipes", headers={"Cookie": session_cookie})
+        recipes = connection.getresponse()
+        recipes_payload = json.loads(recipes.read())
+        assert recipes.status == 200
+        assert "fast-transcript" in {item["recipe_id"] for item in recipes_payload}
+
         preview_body = json.dumps({"command": "inspect", "values": {"media": "film.mkv"}}).encode()
         preview_headers = {
             "Content-Type": "application/json",

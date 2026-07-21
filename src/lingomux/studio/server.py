@@ -24,6 +24,7 @@ from lingomux.studio.models import (
     StudioStatus,
 )
 from lingomux.studio.preview import preview_command
+from lingomux.studio.recipes import StudioRecipe, build_recipe_catalog
 from lingomux.studio.workspace import StudioWorkspace, validate_workspace_request
 
 STATIC_TYPES = {
@@ -38,6 +39,7 @@ MAXIMUM_API_BYTES = 1_000_000
 class StudioServerState:
     workspace: StudioWorkspace
     catalog: tuple[CommandDefinition, ...]
+    recipes: tuple[StudioRecipe, ...]
     capabilities: tuple[StudioCapability, ...]
     sessions: StudioSessionStore
     jobs: StudioJobManager
@@ -74,6 +76,7 @@ def create_studio_server(
     server.studio_state = StudioServerState(
         workspace=selected_workspace,
         catalog=catalog,
+        recipes=build_recipe_catalog(catalog),
         capabilities=capabilities if capabilities is not None else collect_studio_capabilities(),
         sessions=sessions,
         jobs=jobs,
@@ -114,6 +117,11 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_json(
                 HTTPStatus.OK,
                 [item.model_dump(mode="json") for item in self.studio_server.studio_state.catalog],
+            )
+        elif route == "/api/v1/recipes":
+            self._send_json(
+                HTTPStatus.OK,
+                [item.model_dump(mode="json") for item in self.studio_server.studio_state.recipes],
             )
         elif route == "/api/v1/files":
             query = parse_qs(urlsplit(self.path).query)
