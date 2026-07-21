@@ -92,6 +92,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ACQ-012 | P1 | Ready | Add batch directory and series acquisition | `ACQ-009`, `ACQ-011`, `CORE-005` | A resumable batch pairs episodes, respects provider quotas, skips accepted outputs, and reports ambiguous names without downloading |
 | ACQ-013 | P1 | Design | Add candidate approval to Studio | `ACQ-003`, `REVIEW-001` | Users can compare score reasons, release evidence, provider terms, and download choice before network retrieval |
 | ACQ-014 | P1 | Complete | Publish a selected archive member safely | `ACQ-004` | A single member is selected automatically; ambiguous archives list bounded choices and require `--archive-member` before checked publication |
+| ACQ-015 | P0 | Complete | Add unattended hard-sub acquisition | `ACQ-003`, `LANG-011` | One command checks a tagged sidecar, embedded target text, then a configured provider before verified encoding |
 
 ## Speech recognition
 
@@ -146,6 +147,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | LANG-009 | P1 | Ready, GFI | Add language-profile fixture packs | `LANG-003` | Each profile has passing and failing samples with expected issue codes |
 | LANG-010 | P2 | Complete | Write validated ASS presentation settings | None | Font, size, colors, emphasis, scale, spacing, angle, box mode, outline, shadow, alignment, margins, wrapping, and script resolution are tested in generated ASS output |
 | LANG-011 | P1 | Complete | Add checked hard-sub encoding | None | One command styles and burns text, preserves every audio track, checks output structure and decoding, and replaces the destination only after verification |
+| LANG-012 | P0 | Complete | Fix terminal punctuation in RTL rendering | `LANG-010` | Generated ASS applies direction per visual line for RTL language and script tags without changing stored subtitle text |
 
 ## Translation providers and quality
 

@@ -107,7 +107,13 @@ FFmpeg and ffprobe run through argument arrays with `shell=False`. Their stderr 
 
 SRT is read as UTF-8 with an optional byte-order mark. ASS, SSA, and WebVTT inputs are converted through FFmpeg into the canonical timed document for linting and comparison. The parser rejects invalid timestamps, duplicate cue IDs, empty cue text, and non-positive time intervals.
 
-ASS output writes one validated style with font family, script-relative size, colors, emphasis flags, scaling, spacing, angle, border mode, outline, shadow, numpad alignment, margins, wrapping mode, and script resolution. Event text escapes ASS control syntax and retains logical Unicode order. These fields are playback preferences for soft tracks. They become pixels when the same style is passed to `burn`.
+ASS output writes one validated style with font family, script-relative size, colors, emphasis flags, scaling, spacing, angle, border mode, outline, shadow, numpad alignment, margins, wrapping mode, and script resolution. Event text escapes ASS control syntax and retains logical Unicode order. Rendering adds a directional embedding to each visual line when the normalized BCP 47 tag uses an RTL language or script. The embedding is generated only in ASS output, so stored SRT and WebVTT text remains free of bidi controls. These fields are playback preferences for soft tracks. They become pixels when the same style is passed to `burn`.
+
+The automatic hard-sub service inspects media once, then checks an explicit subtitle, tagged local
+sidecars, embedded full-dialogue text, and a lazy provider in that order. Provider downloads and
+embedded extraction stay in a temporary directory. Encoder selection starts a one-frame NVENC
+probe before choosing NVENC or libx264. The burn service receives the existing media report, which
+avoids repeated source probes. Output verification remains identical to the direct `burn` path.
 
 ### Translation providers
 

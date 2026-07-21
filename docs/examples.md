@@ -337,6 +337,28 @@ Container behavior:
 
 An MKV can keep an ASS track with its settings, but a player can still override soft-subtitle preferences. Use `burn` when the subtitle must become part of every video frame.
 
+Automatic one-line hard subtitle, including local, embedded, or provider selection:
+
+```console
+lingomux auto-burn film.mkv -l fa --allow-network
+```
+
+No LLM is used. The output defaults to `film.fa.hardsub.mkv`. Remove `--allow-network` when a
+matching local sidecar or embedded text track exists. The command tests NVENC and falls back to
+libx264 when hardware encoding cannot start.
+
+Automatic selection with appearance settings:
+
+```console
+lingomux auto-burn film.mkv -l fa --allow-network -f Vazirmatn -s 56 -a 2 -m 72 --opaque-box
+```
+
+Use an explicit subtitle but keep automatic output naming and encoder selection:
+
+```console
+lingomux auto-burn film.mkv -l fa --subtitle reviewed.fa.srt
+```
+
 Minimal one-line hard subtitle:
 
 ```console

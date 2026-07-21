@@ -32,6 +32,7 @@ I started this project because the job still requires several disconnected tools
 | Check subtitle quality | `lint` | Available, including Persian rules |
 | Set font and layout preferences | `style` | Available through ASS |
 | Burn subtitles into video | `burn` | Available with checked H.264 or H.265 encoding |
+| Find and burn a target subtitle automatically | `auto-burn` | Available without a translation model |
 | Add a selectable media track | `mux` | Available for MKV, MP4, M4V, and MOV |
 | Verify a finished container | `verify` | Available |
 | Verify a job manifest and artifacts | `verify-manifest` | Available |
@@ -99,6 +100,46 @@ mkvmerge   optional not found
 whisper    optional not found
 ```
 
+## Fast automatic hard subtitles
+
+This is the shortest path when the subtitle already exists somewhere. It does not call Ollama, an
+LLM, or any translation service:
+
+```powershell
+lingomux auto-burn "Example.Show.S03E05.mkv" -l fa --allow-network
+```
+
+The command checks these sources in order:
+
+1. A language-tagged sidecar such as `Example.Show.S03E05.fa.srt` or
+   `Example.Show.S03E05.fa.cleaned.srt`.
+2. A full-dialogue text track embedded in the media.
+3. OpenSubtitles, using file hash and release evidence, when a key and `--allow-network` are
+   present.
+
+The default output is `Example.Show.S03E05.fa.hardsub.mkv`. MKV copies compatible source audio.
+The video encoder is selected by a real startup check: working NVIDIA NVENC is preferred, with
+libx264 as the fallback. Quick settings are on by default. The command prints subtitle lookup,
+encoding, and total elapsed time.
+
+Local and embedded sources need no API key and do not contact a provider, so this shorter form is
+enough when either one exists:
+
+```powershell
+lingomux auto-burn "Example.Show.S03E05.mkv" -l fa
+```
+
+Appearance settings stay in the same command:
+
+```powershell
+lingomux auto-burn "Example.Show.S03E05.mkv" -l fa --allow-network -f Vazirmatn -s 56 -a 2 -m 72 --opaque-box
+```
+
+Use `--subtitle PATH` to bypass discovery, `--video-encoder libx264` for a fixed encoder,
+`--quality` for the slower quality defaults, or `--sync-audio` to run speech-activity alignment on
+a downloaded SRT. The source video is never replaced unless a separate output path is explicitly
+the source, which is rejected.
+
 ## Open the local Studio
 
 Studio exposes the CLI through a local browser interface. Choose the directory that contains the
@@ -140,9 +181,9 @@ forward in the phone's SSH client, then open the URL in the phone browser. Studi
 
 ## Use it as a Python library
 
-The supported top-level API exposes planning, both complete subtitle pipelines, manifest schema
-loading, and manifest verification. Media and subtitle stage services stay in their named
-packages:
+The supported top-level API exposes automatic hard subtitles, planning, both translated subtitle
+pipelines, manifest schema loading, and manifest verification. Media and subtitle stage services
+stay in their named packages:
 
 ```python
 from pathlib import Path
@@ -156,6 +197,24 @@ track_report = validate_subtitle_track(media, stream_index=2, strict=True)
 
 if not track_report.passed:
     raise RuntimeError("The selected subtitle track needs review")
+```
+
+The automatic library path uses the same local, embedded, provider, encoding, and verification
+logic as `auto-burn`. A provider factory stays lazy, so it is not created when a local source wins:
+
+```python
+from pathlib import Path
+
+from lingomux import burn_automatically
+from lingomux.acquisition import ProviderNetworkPolicy, opensubtitles_from_environment
+
+policy = ProviderNetworkPolicy(allow_network=True)
+result = burn_automatically(
+    Path("film.mkv"),
+    language="fa",
+    provider_factory=lambda: opensubtitles_from_environment(policy=policy),
+)
+print(result.output, result.timings.total_seconds)
 ```
 
 Public packages include a `py.typed` marker, so type checkers can inspect their annotations.
@@ -441,7 +500,10 @@ The Persian profile also reports:
 - ordinary alphabetic cues with no Persian letters
 - a document-level error when too little text uses Persian script
 
-Persian is stored in logical Unicode order. LingoMux never reverses right-to-left strings.
+Persian is stored in logical Unicode order. LingoMux never reverses right-to-left strings. When
+ASS is rendered or burned, each visual line receives an RTL embedding based on its BCP 47 language
+and script. This keeps terminal dots and other neutral punctuation at the visual end of Persian,
+Arabic, Hebrew, Urdu, and other RTL lines. Explicit Latin-script tags remain left to right.
 
 ### 6. Set playback style when needed
 
@@ -463,6 +525,14 @@ uv run lingomux style film.fa.srt \
 The command also supports bold, italic, underline, shadow, script resolution, and left or right margins. ASS settings are playback preferences. A media player can override soft-subtitle font and size. LingoMux stores Persian and other right-to-left text in logical Unicode order.
 
 ### 7. Burn subtitles into video with one line
+
+When the subtitle path should be found automatically, use `auto-burn`. It searches local and
+embedded sources before the configured provider, detects a usable hardware encoder, and derives
+the output name:
+
+```console
+uv run lingomux auto-burn film.mkv -l fa --allow-network
+```
 
 The short form uses H.264 at CRF 20 with the medium preset. MP4-family output encodes audio as AAC, while MKV output copies audio by default:
 
@@ -551,8 +621,9 @@ lingomux search-title "Example Show" -l fa --year 2026 --season 2 --episode 3 --
 ```
 
 The result is scored from language, media identity, subtitle type, frame rate, and release
-evidence. A tied top score is not chosen silently. Download a unique best match, or name a
-candidate from the search output:
+evidence. Interactive acquisition does not choose a tied top score silently. Download a unique
+best match, or name a candidate from the search output. `auto-burn` resolves an equal top score by
+the provider's stable result order so unattended work does not stop:
 
 ```powershell
 lingomux fetch-subtitle film.mkv -l fa -o film.fa.srt --allow-network
