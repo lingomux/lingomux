@@ -49,6 +49,8 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert "command.fields.forEach" in script
     assert "function renderRecipes()" in script
     assert "X-LingoMux-CSRF" in script
+    assert "function clearLaunchToken(url)" in script
+    assert script.index("clearLaunchToken(url);") < script.index("const launchToken")
     assert "/artifacts/${index}" in script
     assert "link.download = artifact.name" in script
     assert "function activeCommandRisks(operation)" in script

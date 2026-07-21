@@ -179,15 +179,15 @@ async function postAction(path) {
 }
 
 async function establishSession() {
+  const url = new URL(window.location.href);
   try {
     const resumed = await apiRequest(`${API}/session`);
     state.csrfToken = resumed.csrf_token;
+    clearLaunchToken(url);
     return;
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) throw error;
   }
-
-  const url = new URL(window.location.href);
   const launchToken = url.searchParams.get("token");
   if (!launchToken) {
     throw new ApiError("The Studio launch token is missing. Start a new local session.", 401, "token-missing");
@@ -197,6 +197,11 @@ async function establishSession() {
     { method: "POST" },
   );
   state.csrfToken = bootstrapped.csrf_token;
+  clearLaunchToken(url);
+}
+
+function clearLaunchToken(url) {
+  if (!url.searchParams.has("token")) return;
   url.searchParams.delete("token");
   window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
 }
