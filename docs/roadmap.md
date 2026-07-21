@@ -93,6 +93,7 @@ Status: first live adapter and initial local bitmap OCR path available
 - OpenSubtitles movie-hash search with exact file size and name fallback
 - name-only film and episode search
 - ZIP download quarantine, archive limits, and transactional extraction
+- automatic single-member selection and explicit multi-member publication
 - OpenSubtitles search and validated download with explicit network consent
 - one-line download with optional audio synchronization
 - FFmpeg bitmap rendering and timed Tesseract OCR
@@ -102,6 +103,21 @@ Status: first live adapter and initial local bitmap OCR path available
 - candidate comparison and approval in Studio
 
 Exit gate: every adapter has current terms documentation, request limits, and hostile-input tests.
+
+## Mobile control
+
+Status: encrypted phone control available through the desktop worker
+
+- loopback-only Studio on the computer
+- exact SSH local-forward command and phone URL
+- declared phone-port Host and Origin checks
+- shared Studio command catalog, jobs, consent, and workspace rules
+- review routing through the same paired session
+- local QR pairing with expiring device permissions
+- phone browser smoke tests for touch and RTL behavior
+
+Exit gate: a phone can pair locally, reconnect to a running job, review an SRT, and collect an output
+without exposing a LAN listener or uploading the source media.
 
 ## Review application
 

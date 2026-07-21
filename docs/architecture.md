@@ -129,6 +129,11 @@ an HttpOnly, SameSite Strict session cookie. State-changing requests require an 
 session-specific CSRF token. Static responses use a restrictive content security policy and do not
 load remote scripts, styles, fonts, or images.
 
+The `mobile` command keeps this loopback binding and prints an SSH local-forward plan. When the
+phone uses a different loopback port, the server adds only that declared port to its Host and
+Origin allowlist. Requests still enter the same session, workspace, consent, job, and artifact
+checks. The phone never becomes a media worker, and LingoMux does not create a public listener.
+
 Workspace paths are resolved on the server. Directory listings skip links that resolve outside the
 root and stop after the published entry limit. Child Python starts in isolated mode so a workspace
 cannot shadow the installed `lingomux` package. Each job runs in a process group. Cancellation and

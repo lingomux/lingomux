@@ -23,6 +23,27 @@ open while Studio is running. Press Ctrl+C to stop the server and its active job
 Use `--port 9000` when a fixed local port is useful. Use `--no-open` on a remote terminal or when
 you want to copy the URL into a browser yourself. Studio rejects non-loopback addresses.
 
+## Open Studio from a phone
+
+Run this on the computer that owns the media and local tools:
+
+```powershell
+lingomux mobile --ssh username@computer --workspace "C:\Videos"
+```
+
+The terminal prints an SSH port-forward command and the phone URL. Enter the forward in the phone's
+SSH client, keep the tunnel connected, then open the printed URL in the phone browser. The phone is
+only a controller. FFmpeg, Whisper, OCR, provider requests, and file writes still run on the
+computer inside the selected workspace.
+
+Use `--port 8090` when the computer port must be predictable. Use `--phone-port 9080` if the same
+port is already occupied on the phone. Studio accepts only its computer port and the one declared
+phone loopback port. It still rejects non-loopback Host and Origin values.
+
+SSH setup and access control belong to the operating system and the user's network. Test the SSH
+login before starting LingoMux. Do not post the phone URL or launch token. The full setup and the
+current native-client boundary are in the [mobile guide](mobile.md).
+
 ## Read the home screen
 
 The readiness count separates installed tools from missing optional tools. FFmpeg and ffprobe are

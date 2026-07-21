@@ -44,6 +44,7 @@ I started this project because the job still requires several disconnected tools
 | Convert a bitmap track with Tesseract | `ocr` | Available with Tesseract language data |
 | Review SRT beside local video | `review` | Available on a token-guarded loopback server |
 | Run guided workflows in a local app | `ui` | Available for every CLI command |
+| Control Studio from a phone | `mobile` | Available through an SSH port forward |
 
 The current release target is local media with at least one embedded text subtitle in a known source language. Persian is the first target profile, but the timed document and provider contracts use BCP 47 language tags.
 
@@ -124,6 +125,18 @@ lingomux ui --workspace ./media --no-open
 
 The terminal remains the source of truth. Every Studio form includes the exact command so a short
 workflow can move back to CMD or PowerShell without translating settings by hand.
+
+To control Studio from a phone while FFmpeg and Whisper stay on the computer, run one command on
+the computer:
+
+```powershell
+lingomux mobile --ssh username@computer --workspace "C:\Videos"
+```
+
+The command prints an SSH local-forward command and a token-bearing phone URL. Configure that
+forward in the phone's SSH client, then open the URL in the phone browser. Studio remains bound to
+`127.0.0.1`; only the exact forwarded loopback port is accepted. See the
+[mobile guide](docs/mobile.md) for setup, security boundaries, and the separate review tunnel.
 
 ## Use it as a Python library
 
@@ -548,6 +561,16 @@ lingomux acquire film.mkv -l fa --allow-network
 lingomux acquire film.mkv -l fa --sync-audio --allow-network
 ```
 
+A ZIP with one supported subtitle is selected automatically. If a ZIP has several files, the
+error lists bounded member choices. Retry with the wanted path:
+
+```powershell
+lingomux acquire film.mkv -l fa --archive-member "release/film.fa.srt" --allow-network
+```
+
+The selected member is extracted under a temporary directory, parsed, checked, and published as
+the sidecar. `fetch-subtitle` still saves the original ZIP when its output path ends in `.zip`.
+
 Requests use a fixed HTTPS host list, response limits, a timeout, and explicit network consent.
 Downloaded names, timed text, archives, and output extensions are checked before atomic
 publication. Provider subtitle text still needs timing, release, and rights review. See
@@ -648,6 +671,7 @@ src/lingomux/
   media/          ffprobe, extraction, muxing, verification
   subtitles/      timed cue model, subtitle formats, quality, Persian rules
   transcription/  audio selection and installed Whisper adapter
+  studio/         loopback UI, mobile tunnel plan, local jobs
   translation/    provider contract, cue batching, Ollama adapter
   manifest.py     provenance record and artifact hashes
   progress.py     typed pipeline progress events
@@ -661,6 +685,7 @@ tests/
 docs/
   architecture.md
   examples.md
+  mobile.md
   research.md
   roadmap.md
 ```
@@ -669,7 +694,8 @@ See [Architecture](docs/architecture.md) for trust boundaries, [Examples](docs/e
 automation-oriented output, [Troubleshooting](docs/troubleshooting.md) for exact failure recovery,
 and [Research](docs/research.md) for the evidence behind the translation and timing choices. The
 [acquisition survey](docs/acquisition-research.md) covers provider search, download safety, and
-sync choices. A generated six-second workflow is in [examples/demo](examples/demo/README.md).
+sync choices. The [mobile guide](docs/mobile.md) explains phone access without moving media to the
+phone. A generated six-second workflow is in [examples/demo](examples/demo/README.md).
 
 ## Development
 

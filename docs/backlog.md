@@ -91,7 +91,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ACQ-011 | P1 | Ready | Add a provider registry and cache policy | `ACQ-002`, `ACQ-006` | Provider capabilities, cache keys, expiry, retry limits, quotas, terms, and attribution are visible before a job starts |
 | ACQ-012 | P1 | Ready | Add batch directory and series acquisition | `ACQ-009`, `ACQ-011`, `CORE-005` | A resumable batch pairs episodes, respects provider quotas, skips accepted outputs, and reports ambiguous names without downloading |
 | ACQ-013 | P1 | Design | Add candidate approval to Studio | `ACQ-003`, `REVIEW-001` | Users can compare score reasons, release evidence, provider terms, and download choice before network retrieval |
-| ACQ-014 | P1 | Ready | Publish a selected archive member safely | `ACQ-004` | A user-selected archive member is decoded, parsed, checked for cue limits, and published without exposing other entries |
+| ACQ-014 | P1 | Complete | Publish a selected archive member safely | `ACQ-004` | A single member is selected automatically; ambiguous archives list bounded choices and require `--archive-member` before checked publication |
 
 ## Speech recognition
 
@@ -179,8 +179,18 @@ request limits, attribution rules, and tests that do not contact the live servic
 | STUDIO-008 | P1 | Ready | Preview subtitle appearance | None | Font, color, outline, margins, alignment, and RTL text render against a safe sample frame |
 | STUDIO-009 | P2 | Ready | Preserve non-secret form drafts | `STUDIO-001` | Switching commands and reloading restores local values without storing credentials or launch tokens |
 | STUDIO-010 | P1 | Ready | Add browser smoke tests | `STUDIO-001` | Desktop, mobile, keyboard, RTL, consent, cancellation, and artifact flows run in CI |
-| STUDIO-011 | P2 | Ready | Add job filtering and rerun actions | `STUDIO-003` | Users can filter by state and copy a completed job back into an editable form |
+| STUDIO-011 | P2 | Complete | Add job filtering and rerun actions | `STUDIO-003` | Users can filter by state and copy a completed job back into an editable form |
 | STUDIO-012 | P1 | Design | Integrate subtitle review into Studio | `REVIEW-001` | Generated SRT artifacts open in the existing session with explicit save behavior |
+
+## Mobile control
+
+| ID | Priority | Status | Contribution | Dependencies | Acceptance test |
+| --- | --- | --- | --- | --- | --- |
+| MOBILE-001 | P1 | Complete | Control Studio through an SSH local forward | `STUDIO-002` | One desktop command prints an exact tunnel and phone URL while Studio stays on loopback |
+| MOBILE-002 | P1 | Ready | Serve review through the Studio session | `STUDIO-012`, `REVIEW-001` | One paired phone session can open media, edit cues, and save without a second tunnel |
+| MOBILE-003 | P1 | Design | Add local QR pairing and device sessions | `MOBILE-001` | Pairing is rendered locally, expires, grants narrow permissions, and never calls a third-party QR service |
+| MOBILE-004 | P2 | Ready | Add reconnectable mobile job events | `STUDIO-003` | A phone reconnect can recover bounded job state without duplicating or losing a running job |
+| MOBILE-005 | P1 | Ready | Test phone browser workflows | `STUDIO-010` | Touch, narrow viewport, RTL, consent, cancellation, and artifact download run in browser tests |
 
 ## Review application
 

@@ -149,12 +149,12 @@ provider requests or media operations in JavaScript.
 | Name-only film and episode search | Implemented |
 | Ranked result explanations and tie refusal | Implemented |
 | Bounded download with timed-text and ZIP inspection | Implemented |
+| Safe single-member or explicit archive publication | Implemented |
 | One-line acquire with optional audio sync | Implemented |
 | CLI commands exposed in the local Studio catalog | Implemented |
 | Multiple live provider registry | Planned |
 | Persistent response cache and quota ledger | Planned |
 | Candidate approval cards in Studio | Planned |
-| Safe archive member selection and publish flow | Planned |
 | Batch directory and series processing | Planned |
 | Optional ffsubsync, alass, and forced-alignment adapters | Planned |
 | Piecewise sync and automatic cut detection | Planned |

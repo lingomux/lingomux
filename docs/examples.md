@@ -16,6 +16,16 @@ Open the current folder without starting a browser automatically:
 lingomux ui --workspace . --no-open
 ```
 
+Start the same Studio for a phone through an SSH local forward:
+
+```powershell
+lingomux mobile --ssh username@computer --workspace "C:\Videos"
+```
+
+Run the printed tunnel in the phone's SSH client, then open the printed phone URL. Use
+`--phone-port` when that loopback port is occupied on the phone. See the [mobile guide](mobile.md)
+for the port mapping and review setup.
+
 Choose **Transcribe Fast** when faster-whisper is installed. Set Media to `film.mkv`, Output to
 `film.en.srt`, Language to `en`, then review the generated command:
 
@@ -455,6 +465,16 @@ To apply coarse speech-activity alignment before publishing the sidecar:
 ```powershell
 lingomux acquire "Example.Film.2026.mkv" -l fa --sync-audio --allow-network
 ```
+
+When a provider ZIP contains several supported files, the error prints up to five member paths.
+Retry with the matching language and release member:
+
+```powershell
+lingomux acquire "Example.Film.2026.mkv" -l fa --archive-member "release/Example.Film.2026.fa.srt" --allow-network
+```
+
+Only the selected member is published. The remaining archive entries stay inside the temporary
+job directory and are removed when the command ends.
 
 `fetch-subtitle` does not treat a provider score as proof that the subtitle matches the cut. Check
 the opening, a middle scene, and the ending before muxing.

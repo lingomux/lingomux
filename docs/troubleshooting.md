@@ -24,6 +24,7 @@ The first checks local executables. The second shows absolute stream indexes, co
 | `Tesseract language data is not installed` | The requested trained data is missing | Install the named language data, such as `fas`, then rerun `ocr` |
 | `OPENSUBTITLES_API_KEY` is required | No provider credential is in the environment | Create your own API key and set the documented environment variable |
 | `Best subtitle match is tied` | Two candidates have the same top score | Inspect `search-subtitles`, then pass `--candidate-id` to `fetch-subtitle` |
+| `Subtitle archive contains multiple files` | The provider packaged several languages or releases | Retry `acquire` with one listed `--archive-member` path |
 | `Audio alignment score is too weak` | Speech activity does not support one clear offset | Do not lower the threshold blindly; inspect the edition or use a timed reference |
 | `Convert stream ... (mov_text)` | An MP4 subtitle cannot be stream-copied into the current Matroska path | Extract the track for review and wait for the conversion adapter |
 | `already exists` | An output path exists and overwrite was not requested | Review the file, then choose a new path or add `--overwrite` |
@@ -47,6 +48,9 @@ The first checks local executables. The second shows absolute stream indexes, co
 | A job remains in `stopping` briefly | The child process is using its cancellation grace period | Wait for `cancelled`; Studio forces the process group to stop after the grace period |
 | The browser did not open | Browser opening was disabled or the operating system did not handle the request | Copy the loopback URL printed by `lingomux ui --no-open` |
 | The selected port is unavailable | Another local process owns that port | Omit `--port` to choose a free port or select another port |
+| The phone URL returns `Host is not allowed` | The phone forward uses a local port that was not declared | Restart `mobile` with that value in `--phone-port` and use the newly printed URL |
+| The phone URL does not connect | The SSH forward is stopped, mapped to the wrong computer port, or cannot reach the computer | Compare all three ports with the printed tunnel, reconnect SSH, then reload the URL |
+| The phone session is unavailable after restart | Studio sessions end with the desktop process | Stop the old tunnel, run `lingomux mobile` again, and use the new phone URL |
 
 Studio logs are bounded. If a tool emits more text than the local limit, the job card marks the
 output as shortened. Reproduce the exact previewed command in a terminal when the omitted part is
