@@ -22,6 +22,7 @@ def test_catalog_describes_all_visible_cli_commands() -> None:
     names = {command.name for command in catalog}
     assert "transcribe-fast" in names
     assert "burn" in names
+    assert "auto-burn" in names
     assert "review" in names
 
 
@@ -88,9 +89,13 @@ def test_catalog_describes_required_local_tools() -> None:
 def test_catalog_describes_supported_path_suffixes() -> None:
     commands = {item.name: item for item in build_command_catalog(cli_group())}
     burn_fields = {field.name: field for field in commands["burn"].fields}
+    automatic_fields = {field.name: field for field in commands["auto-burn"].fields}
     run_fields = {field.name: field for field in commands["run"].fields}
 
     assert burn_fields["subtitle"].suffixes == (".ass", ".srt", ".ssa", ".vtt")
     assert burn_fields["output"].suffixes == (".m4v", ".mkv", ".mov", ".mp4")
+    assert automatic_fields["subtitle"].suffixes == (".ass", ".srt", ".ssa", ".vtt")
+    assert automatic_fields["output"].suffixes == (".m4v", ".mkv", ".mov", ".mp4")
+    assert commands["auto-burn"].capabilities == ("ffmpeg", "ffprobe")
     assert run_fields["manifest_output"].suffixes == (".json",)
     assert burn_fields["media"].suffixes == ()

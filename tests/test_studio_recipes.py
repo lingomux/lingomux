@@ -19,10 +19,13 @@ def test_recipe_catalog_matches_real_commands() -> None:
 
 
 def test_recipe_catalog_marks_external_actions() -> None:
+    automatic = next(recipe for recipe in RECIPES if recipe.recipe_id == "automatic-hard-subtitle")
     provider = next(recipe for recipe in RECIPES if recipe.recipe_id == "provider-fetch")
     faster = next(recipe for recipe in RECIPES if recipe.recipe_id == "fast-transcript")
 
     assert provider.network_access is True
+    assert automatic.network_access is True
+    assert automatic.capabilities == ("ffmpeg", "ffprobe")
     assert provider.capabilities == ("opensubtitles-key",)
     assert faster.network_access is False
     assert "faster-whisper" in faster.capabilities

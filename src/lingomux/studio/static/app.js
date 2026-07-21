@@ -118,7 +118,7 @@ function commandCategory(name) {
   if (name === "translate") return "Translation";
   if (["search-subtitles", "fetch-subtitle"].includes(name)) return "Find subtitles";
   if (["sync", "sync-audio"].includes(name)) return "Synchronization";
-  if (["extract", "style", "mux", "burn"].includes(name)) return "Package media";
+  if (["extract", "style", "mux", "burn", "auto-burn"].includes(name)) return "Package media";
   if (["doctor", "inspect", "lint", "validate", "verify", "verify-manifest", "plan"].includes(name)) {
     return "Inspect and check";
   }

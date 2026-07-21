@@ -20,6 +20,19 @@ class StudioRecipe(BaseModel):
 
 RECIPES = (
     StudioRecipe(
+        recipe_id="automatic-hard-subtitle",
+        title="Find and burn a subtitle",
+        summary=(
+            "Check local, embedded, then provider subtitles and render the selected text "
+            "into video."
+        ),
+        command="auto-burn",
+        category="complete-workflow",
+        capabilities=("ffmpeg", "ffprobe"),
+        network_access=True,
+        featured=True,
+    ),
+    StudioRecipe(
         recipe_id="embedded-track",
         title="Translate an embedded subtitle",
         summary="Extract a text track, translate it, add it to new media, and verify the result.",
@@ -112,7 +125,6 @@ RECIPES = (
         command="burn",
         category="delivery",
         capabilities=("ffmpeg", "ffprobe"),
-        featured=True,
     ),
     StudioRecipe(
         recipe_id="inspect-media",
