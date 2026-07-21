@@ -30,6 +30,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Check formatting and lint
         run: uv run ruff format --check . && uv run ruff check .
+      - name: Check Studio JavaScript
+        run: node --check src/lingomux/studio/static/app.js
       - name: Check types
         run: uv run pyright
       - name: Run tests
