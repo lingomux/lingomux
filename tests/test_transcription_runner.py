@@ -75,6 +75,30 @@ def test_transcribe_media_runs_installed_whisper(
     assert not list(tmp_path.glob(".*.lingomux.backup.*"))
 
 
+def test_transcribe_media_reuses_a_matching_media_report(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media, model_directory, _calls = successful_whisper_environment(tmp_path, monkeypatch)
+    report = media_report(media)
+
+    def reject_probe(_media: Path) -> MediaReport:
+        raise AssertionError("media should not be probed")
+
+    monkeypatch.setattr("lingomux.transcription.runner.probe_media", reject_probe)
+
+    result = transcribe_media_with_whisper(
+        media,
+        output=tmp_path / "movie.en.srt",
+        media_report=report,
+        language="en",
+        model="small",
+        model_directory=model_directory,
+    )
+
+    assert result.cue_count == 1
+
+
 def test_transcribe_media_preserves_a_late_output(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,

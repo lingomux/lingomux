@@ -1536,6 +1536,8 @@ def test_auto_burn_runs_with_only_media_and_language(
     assert received["quick"] is True
     assert received["save_provider_subtitle"] is True
     assert received["source_language"] is None
+    assert received["whisper_fallback"] is False
+    assert received["allow_model_download"] is False
     style = cast(AssStyle, received["style"])
     assert style.font_name == "Vazirmatn"
     assert style.font_size == 56
@@ -1624,8 +1626,16 @@ def test_auto_burn_help_shows_automatic_and_style_options() -> None:
     }
 
     assert result.exit_code == 0
-    assert {"--local", "--embedded", "--allow-network", "-s", "-q"} <= registered_options
-    assert "without an LLM" in result.stdout
+    assert {
+        "--local",
+        "--embedded",
+        "--allow-network",
+        "--offline-translation",
+        "--whisper",
+        "-s",
+        "-q",
+    } <= registered_options
+    assert "with local tools" in result.stdout
 
 
 def test_module_cli_writes_a_unicode_output_path(tmp_path: Path) -> None:

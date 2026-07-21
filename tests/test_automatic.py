@@ -14,6 +14,7 @@ from lingomux.errors import InvalidInputError
 from lingomux.media import BurnResult, BurnVerification
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.subtitles import AssStyle
+from lingomux.transcription import WhisperTranscriptionReport
 from lingomux.translation import TranslationBatch, TranslationResult, TranslationText
 
 VALID_PERSIAN_SRT = "1\n00:00:00,100 --> 00:00:01,500\nاین یک زیرنویس فارسی است.\n"
@@ -285,6 +286,79 @@ def test_automatic_burn_translates_an_embedded_source_offline(
     assert result.selection.translated_from == "en"
     assert result.selection.translation_provider == "fixture-offline"
     assert result.subtitle_fit.cue_count == 1
+
+
+def test_automatic_burn_transcribes_then_translates_offline(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+    output = tmp_path / "out.mkv"
+    report = _media_report(
+        media,
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(index=1, kind="audio", codec="aac", language="en"),
+    )
+
+    _use_media_report(monkeypatch, report)
+    monkeypatch.setattr("lingomux.automatic.select_automatic_video_encoder", lambda: "libx264")
+
+    def fake_transcribe(_media: Path, **options: object) -> WhisperTranscriptionReport:
+        assert options["media_report"] is report
+        assert options["model"] == "small"
+        assert options["allow_model_download"] is False
+        subtitle = Path(str(options["output"]))
+        subtitle.write_text(
+            "1\n00:00:00,100 --> 00:00:01,500\nGood morning\n",
+            encoding="utf-8",
+        )
+        return WhisperTranscriptionReport(
+            output=str(subtitle),
+            language="en",
+            audio_stream_index=1,
+            audio_track_language="en",
+            model="small",
+            device="cuda",
+            cue_count=1,
+            duration_us=1_500_000,
+            warning_count=0,
+            selection_reasons=("explicit stream",),
+        )
+
+    class OfflineProvider:
+        name = "fixture-offline"
+
+        def translate(self, batch: TranslationBatch) -> TranslationResult:
+            return TranslationResult(
+                translations=[
+                    TranslationText(cue_id=cue.cue_id, text="صبح بخیر") for cue in batch.cues
+                ]
+            )
+
+    def fake_burn(_media: Path, selected: Path, **_options: object) -> BurnResult:
+        assert "صبح بخیر" in selected.read_text(encoding="utf-8")
+        return _burn_result(output, encoder="libx264")
+
+    monkeypatch.setattr("lingomux.automatic.transcribe_media_with_whisper", fake_transcribe)
+    monkeypatch.setattr("lingomux.automatic.burn_subtitle", fake_burn)
+
+    result = burn_automatically(
+        media,
+        language="fa",
+        output=output,
+        translation_provider_factory=OfflineProvider,
+        source_language="en",
+        whisper_fallback=True,
+        whisper_model="small",
+        whisper_device="cuda",
+        audio_stream_index=1,
+    )
+
+    assert result.selection.source == "translated"
+    assert result.selection.transcription_model == "small"
+    assert result.selection.translated_from == "en"
+    assert result.saved_subtitle is not None
 
 
 def test_automatic_burn_uses_provider_only_as_fallback(

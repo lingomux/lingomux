@@ -37,6 +37,7 @@ from lingomux.subtitles import (
     read_subtitle,
     write_srt,
 )
+from lingomux.transcription import transcribe_media_with_whisper
 from lingomux.translation import (
     TranslationProvider,
     TranslationSettings,
@@ -56,7 +57,9 @@ LANGUAGE_NAME_ALIASES: dict[str, frozenset[str]] = {
 
 SubtitleProviderFactory = Callable[[], SubtitleAcquisitionProvider]
 TranslationProviderFactory = Callable[[], TranslationProvider]
-AutomaticSubtitleSource = Literal["explicit", "local", "embedded", "provider", "translated"]
+AutomaticSubtitleSource = Literal[
+    "explicit", "local", "embedded", "provider", "translated", "transcribed"
+]
 
 
 class AutomaticSubtitleSelection(BaseModel):
@@ -71,6 +74,7 @@ class AutomaticSubtitleSelection(BaseModel):
     synchronized: bool = False
     translated_from: str | None = None
     translation_provider: str | None = None
+    transcription_model: str | None = None
 
 
 class AutomaticBurnTimings(BaseModel):
@@ -149,6 +153,12 @@ def burn_automatically(
     provider_factory: SubtitleProviderFactory | None = None,
     translation_provider_factory: TranslationProviderFactory | None = None,
     source_language: str | None = None,
+    whisper_fallback: bool = False,
+    whisper_model: str = "turbo",
+    whisper_model_directory: Path | None = None,
+    whisper_device: str | None = None,
+    whisper_threads: int = 0,
+    allow_model_download: bool = False,
     search_local: bool = True,
     search_embedded: bool = True,
     title: str | None = None,
@@ -177,7 +187,7 @@ def burn_automatically(
     timeout_seconds: float = 21_600.0,
     overwrite: bool = False,
 ) -> AutomaticBurnResult:
-    """Find a subtitle and hard-sub it without a translation model."""
+    """Find or build a subtitle with local tools, then hard-sub it."""
     started = perf_counter()
     source = media.resolve()
     target_language = normalize_language_tag(language)
@@ -201,6 +211,12 @@ def burn_automatically(
             provider_factory=provider_factory,
             translation_provider_factory=translation_provider_factory,
             source_language=source_language,
+            whisper_fallback=whisper_fallback,
+            whisper_model=whisper_model,
+            whisper_model_directory=whisper_model_directory,
+            whisper_device=whisper_device,
+            whisper_threads=whisper_threads,
+            allow_model_download=allow_model_download,
             search_local=search_local,
             search_embedded=search_embedded,
             title=title,
@@ -215,7 +231,7 @@ def burn_automatically(
             minimum_sync_margin=minimum_sync_margin,
         )
         saved_subtitle: Path | None = None
-        if selection.source == "provider" and save_provider_subtitle:
+        if selection.source in {"provider", "translated", "transcribed"} and save_provider_subtitle:
             saved_subtitle = _save_provider_subtitle(
                 source,
                 subtitle_path,
@@ -281,6 +297,12 @@ def _select_subtitle_source(
     provider_factory: SubtitleProviderFactory | None,
     translation_provider_factory: TranslationProviderFactory | None,
     source_language: str | None,
+    whisper_fallback: bool,
+    whisper_model: str,
+    whisper_model_directory: Path | None,
+    whisper_device: str | None,
+    whisper_threads: int,
+    allow_model_download: bool,
     search_local: bool,
     search_embedded: bool,
     title: str | None,
@@ -408,6 +430,22 @@ def _select_subtitle_source(
     if translated is not None:
         return translated
 
+    if whisper_fallback:
+        return _transcribe_fallback(
+            media,
+            report,
+            target_language=target_language,
+            source_language=source_language,
+            provider_factory=translation_provider_factory,
+            work_directory=work_directory,
+            audio_stream_index=audio_stream_index,
+            model=whisper_model,
+            model_directory=whisper_model_directory,
+            device=whisper_device,
+            threads=whisper_threads,
+            allow_model_download=allow_model_download,
+        )
+
     rejection = f"; rejected {rejected_sources[0]}" if rejected_sources else ""
     raise InvalidInputError(
         f"No usable target subtitle was found and no translatable source is available{rejection}"
@@ -473,13 +511,35 @@ def _translate_available_subtitle(
     if selected is None:
         return None
     subtitle_path, selected_language, source_detail = selected
-    document = read_subtitle(subtitle_path, language=selected_language)
+    return _translate_selected_subtitle(
+        subtitle_path,
+        report,
+        source_language=selected_language,
+        target_language=target_language,
+        source_detail=source_detail,
+        provider_factory=provider_factory,
+        work_directory=work_directory,
+    )
+
+
+def _translate_selected_subtitle(
+    subtitle_path: Path,
+    report: MediaReport,
+    *,
+    source_language: str,
+    target_language: str,
+    source_detail: str,
+    provider_factory: TranslationProviderFactory,
+    work_directory: Path,
+    transcription_model: str | None = None,
+) -> tuple[Path, AutomaticSubtitleSelection, SubtitleMediaFit]:
+    document = read_subtitle(subtitle_path, language=source_language)
     provider = provider_factory()
     translated = translate_document(
         document,
         provider,
         TranslationSettings(
-            source_language=selected_language,
+            source_language=source_language,
             target_language=target_language,
         ),
     )
@@ -502,10 +562,70 @@ def _translate_available_subtitle(
         AutomaticSubtitleSelection(
             source="translated",
             detail=f"{source_detail} through {provider.name}",
-            translated_from=selected_language,
+            translated_from=source_language,
             translation_provider=provider.name,
+            transcription_model=transcription_model,
         ),
         fit,
+    )
+
+
+def _transcribe_fallback(
+    media: Path,
+    report: MediaReport,
+    *,
+    target_language: str,
+    source_language: str | None,
+    provider_factory: TranslationProviderFactory | None,
+    work_directory: Path,
+    audio_stream_index: int | None,
+    model: str,
+    model_directory: Path | None,
+    device: str | None,
+    threads: int,
+    allow_model_download: bool,
+) -> tuple[Path, AutomaticSubtitleSelection, SubtitleMediaFit]:
+    transcription = transcribe_media_with_whisper(
+        media,
+        output=work_directory / "speech.srt",
+        media_report=report,
+        language=source_language,
+        audio_stream_index=audio_stream_index,
+        model=model,
+        model_directory=model_directory,
+        device=device,
+        threads=threads,
+        allow_model_download=allow_model_download,
+    )
+    speech_path = Path(transcription.output)
+    if languages_match(transcription.language, target_language):
+        fit = assess_subtitle_fit(
+            speech_path,
+            language=target_language,
+            media_duration_seconds=report.duration_seconds,
+        )
+        return (
+            speech_path,
+            AutomaticSubtitleSelection(
+                source="transcribed",
+                detail=f"Whisper {transcription.model}",
+                transcription_model=transcription.model,
+            ),
+            fit,
+        )
+    if provider_factory is None:
+        raise InvalidInputError(
+            f"Whisper transcribed {transcription.language}, but no offline translator is configured"
+        )
+    return _translate_selected_subtitle(
+        speech_path,
+        report,
+        source_language=transcription.language,
+        target_language=target_language,
+        source_detail=f"Whisper {transcription.model}",
+        provider_factory=provider_factory,
+        work_directory=work_directory,
+        transcription_model=transcription.model,
     )
 
 

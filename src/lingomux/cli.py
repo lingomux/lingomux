@@ -975,6 +975,38 @@ def auto_burn_subtitle(
             help="Use installed Argos packages when no target subtitle is found.",
         ),
     ] = True,
+    whisper_fallback: Annotated[
+        bool,
+        typer.Option(
+            "--whisper/--no-whisper",
+            help="Transcribe media when no usable text subtitle exists.",
+        ),
+    ] = False,
+    whisper_model: Annotated[
+        str,
+        typer.Option(help="Cached OpenAI Whisper model used by automatic transcription."),
+    ] = "turbo",
+    whisper_model_directory: Annotated[
+        Path | None,
+        typer.Option(
+            file_okay=False,
+            dir_okay=True,
+            resolve_path=True,
+            help="Whisper model cache directory.",
+        ),
+    ] = None,
+    whisper_device: Annotated[
+        str | None,
+        typer.Option(help="Whisper device such as cpu or cuda."),
+    ] = None,
+    whisper_threads: Annotated[
+        int,
+        typer.Option(min=0, help="CPU threads used by Whisper, zero is automatic."),
+    ] = 0,
+    allow_model_download: Annotated[
+        bool,
+        typer.Option(help="Permit Whisper to download a missing model."),
+    ] = False,
     sync_audio: Annotated[
         bool,
         typer.Option(help="Align a downloaded SRT to media speech activity."),
@@ -1101,7 +1133,7 @@ def auto_burn_subtitle(
     overwrite: Annotated[bool, typer.Option(help="Replace an existing output file.")] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
 ) -> None:
-    """Find a subtitle and hard-sub it without an LLM."""
+    """Find or build a subtitle with local tools, then hard-sub it."""
     try:
         policy = ProviderNetworkPolicy(
             allow_network=allow_network,
@@ -1150,6 +1182,12 @@ def auto_burn_subtitle(
                 translation_provider_factory if offline_translation else None
             ),
             source_language=source_language,
+            whisper_fallback=whisper_fallback,
+            whisper_model=whisper_model,
+            whisper_model_directory=whisper_model_directory,
+            whisper_device=whisper_device,
+            whisper_threads=whisper_threads,
+            allow_model_download=allow_model_download,
             search_local=search_local,
             search_embedded=search_embedded,
             title=title,

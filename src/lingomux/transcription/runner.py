@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 from lingomux.errors import InvalidInputError, TranscriptionError
 from lingomux.languages import normalize_language_tag
 from lingomux.media import probe_media
+from lingomux.media.models import MediaReport
 from lingomux.paths import prepare_output, promote_outputs
 from lingomux.process import find_executable, run_command
 from lingomux.subtitles import lint_document, read_srt, write_srt
@@ -42,6 +43,7 @@ def transcribe_media_with_whisper(
     media: Path,
     *,
     output: Path,
+    media_report: MediaReport | None = None,
     language: str | None = None,
     audio_stream_index: int | None = None,
     model: str = "turbo",
@@ -67,7 +69,9 @@ def transcribe_media_with_whisper(
         raise InvalidInputError("Whisper device cannot be empty")
     normalized_prompt = validate_initial_prompt(initial_prompt)
 
-    report = probe_media(source)
+    report = media_report or probe_media(source)
+    if media_report is not None and Path(report.path).resolve() != source:
+        raise InvalidInputError("Media report does not describe the Whisper source")
     selection = select_audio_track(
         report,
         language=normalized_language,
