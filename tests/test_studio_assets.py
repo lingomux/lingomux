@@ -53,6 +53,8 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert script.index("clearLaunchToken(url);") < script.index("const launchToken")
     assert "/artifacts/${index}" in script
     assert "link.download = artifact.name" in script
+    assert 'role="listbox"' not in html
+    assert 'setAttribute("role", "option")' not in script
     assert "function activeCommandRisks(operation)" in script
     assert "acknowledged_risks: acknowledgedRisks" in script
 

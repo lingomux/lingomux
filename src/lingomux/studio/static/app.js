@@ -359,10 +359,9 @@ function renderToolList() {
     button.type = "button";
     button.className = "tool-item";
     button.dataset.command = command.name;
-    button.setAttribute("role", "option");
     const selected = state.selectedCommand?.name === command.name;
     button.classList.toggle("selected", selected);
-    button.setAttribute("aria-selected", String(selected));
+    if (selected) button.setAttribute("aria-current", "true");
     const name = document.createElement("strong");
     name.textContent = humanize(command.name);
     const category = document.createElement("span");
