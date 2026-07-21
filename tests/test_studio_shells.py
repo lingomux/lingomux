@@ -69,3 +69,23 @@ def test_cmd_rendering_round_trips_expansion_characters() -> None:
     )
 
     assert any(line.endswith(value) for line in result.stdout.splitlines())
+
+
+@pytest.mark.skipif(os.name != "nt", reason="requires Windows PowerShell")
+def test_powershell_rendering_round_trips_metacharacters() -> None:
+    value = "100% $env:PATH ` tick ' quote"
+    rendered = render_shell_command(
+        ("-c", "import sys; print(sys.argv[1])", value),
+        shell=ShellKind.POWERSHELL,
+        executable=sys.executable,
+    )
+
+    result = subprocess.run(
+        ("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", rendered),
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+    assert result.stdout.strip() == value
