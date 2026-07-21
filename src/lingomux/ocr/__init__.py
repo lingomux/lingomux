@@ -36,10 +36,12 @@ __all__ = [
     "TesseractOcrResult",
     "bitmap_subtitle_streams",
     "build_ocr_preprocess_command",
+    "clean_ocr_text",
     "build_bitmap_packet_probe_command",
     "build_bitmap_render_command",
     "inspect_tesseract",
     "parse_tesseract_tsv",
+    "ocr_report_to_document",
     "parse_bitmap_packet_timing",
     "preprocess_ocr_image",
     "recognize_subtitle_image",
@@ -49,4 +51,5 @@ __all__ = [
     "select_bitmap_subtitle_stream",
     "tesseract_language_code",
 ]
+from lingomux.ocr.document import clean_ocr_text, ocr_report_to_document
 from lingomux.ocr.languages import tesseract_language_code
