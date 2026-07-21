@@ -2,8 +2,10 @@ import os
 import subprocess
 import sys
 import time
+from concurrent.futures import Future
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
+from unittest.mock import patch
 
 import pytest
 from typer.core import TyperGroup
@@ -334,6 +336,30 @@ def test_job_manager_ignores_workspace_package_shadow(tmp_path: Path) -> None:
 
     assert finished.status is JobStatus.SUCCEEDED
     assert not (tmp_path / "shadowed.txt").exists()
+
+
+def test_job_manager_keeps_cancellation_before_worker_entry(tmp_path: Path) -> None:
+    manager = StudioJobManager(
+        catalog(),
+        StudioWorkspace(tmp_path),
+        command_prefix=(sys.executable, "-c", "raise SystemExit(9)"),
+    )
+    future: Future[None] = Future()
+    assert future.set_running_or_notify_cancel() is True
+    try:
+        with patch.object(cast(Any, manager)._executor, "submit", return_value=future):
+            submitted = manager.submit(
+                StudioJobRequest(operation=CommandRequest(command="doctor"))
+            )
+        requested = manager.cancel(submitted.job_id)
+        cast(Any, manager)._run(submitted.job_id)
+        finished = manager.get(submitted.job_id)
+    finally:
+        manager.close()
+
+    assert requested.status is JobStatus.CANCEL_REQUESTED
+    assert finished.status is JobStatus.CANCELLED
+    assert finished.exit_code is None
 
 
 def _wait_for_status(

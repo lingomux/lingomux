@@ -182,6 +182,10 @@ class StudioJobManager:
     def _run(self, job_id: str) -> None:
         with self._lock:
             record = self._jobs[job_id]
+            if _cancel_requested(record):
+                record.status = JobStatus.CANCELLED
+                record.finished_at = datetime.now(UTC)
+                return
             record.status = JobStatus.RUNNING
             record.started_at = datetime.now(UTC)
             command = (*self._command_prefix, *record.preview.arguments)
