@@ -36,7 +36,11 @@ class CommandField(BaseModel):
     required: bool = False
     default: JsonValue = None
     choices: tuple[str, ...] = ()
+    minimum: int | float | None = None
+    maximum: int | float | None = None
+    metavar: str | None = Field(default=None, max_length=100)
     option: str | None = Field(default=None, pattern=r"^--?[a-zA-Z0-9][a-zA-Z0-9-]*$")
+    aliases: tuple[str, ...] = ()
     negative_option: str | None = Field(
         default=None,
         pattern=r"^--?[a-zA-Z0-9][a-zA-Z0-9-]*$",
@@ -44,6 +48,7 @@ class CommandField(BaseModel):
     multiple: bool = False
     file_okay: bool = True
     directory_okay: bool = False
+    path_exists: bool = False
 
 
 class CommandDefinition(BaseModel):
