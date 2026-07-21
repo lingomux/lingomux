@@ -9,6 +9,7 @@ from lingomux.studio.models import (
     CommandValueKind,
     ShellKind,
 )
+from lingomux.studio.preview import preview_command
 from lingomux.studio.shells import render_shell_command
 
 __all__ = [
@@ -22,4 +23,5 @@ __all__ = [
     "build_command_catalog",
     "build_command_arguments",
     "render_shell_command",
+    "preview_command",
 ]
