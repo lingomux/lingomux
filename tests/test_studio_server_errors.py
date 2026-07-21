@@ -186,6 +186,28 @@ def test_studio_server_validates_json_and_workspace_paths(tmp_path: Path) -> Non
         assert bad_path.status == 400
 
 
+def test_studio_server_accepts_json_charset_and_rejects_bad_utf8(tmp_path: Path) -> None:
+    with running_studio(tmp_path) as (_, connection, origin):
+        cookie, csrf = bootstrap(connection, origin)
+        headers = {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cookie": cookie,
+            "Origin": origin,
+            "X-LingoMux-CSRF": csrf,
+        }
+        body = json.dumps({"command": "doctor"}).encode()
+        connection.request("POST", "/api/v1/preview", body=body, headers=headers)
+        accepted = connection.getresponse()
+        accepted.read()
+        assert accepted.status == 200
+
+        connection.request("POST", "/api/v1/preview", body=b"\xff", headers=headers)
+        rejected = connection.getresponse()
+        payload = json.loads(rejected.read())
+        assert rejected.status == 400
+        assert payload["error"]["code"] == "invalid-json"
+
+
 def test_studio_server_reports_missing_jobs_and_routes(tmp_path: Path) -> None:
     with running_studio(tmp_path) as (_, connection, origin):
         cookie, csrf = bootstrap(connection, origin)
