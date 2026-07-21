@@ -319,6 +319,15 @@ def test_studio_server_downloads_job_artifact(tmp_path: Path) -> None:
         connection.request(
             "GET",
             f"/api/v1/jobs/{job_payload['job_id']}/artifacts/0",
+        )
+        denied_download = connection.getresponse()
+        denied_payload = json.loads(denied_download.read())
+        assert denied_download.status == 401
+        assert denied_payload["error"]["code"] == "session-required"
+
+        connection.request(
+            "GET",
+            f"/api/v1/jobs/{job_payload['job_id']}/artifacts/0",
             headers={"Cookie": session_cookie},
         )
         download = connection.getresponse()
@@ -330,6 +339,16 @@ def test_studio_server_downloads_job_artifact(tmp_path: Path) -> None:
         assert download.read() == b"subtitle"
 
         (tmp_path / "film.fa.srt").unlink()
+        connection.request(
+            "GET",
+            f"/api/v1/jobs/{job_payload['job_id']}/artifacts/0",
+            headers={"Cookie": session_cookie},
+        )
+        deleted = connection.getresponse()
+        deleted_payload = json.loads(deleted.read())
+        assert deleted.status == 404
+        assert deleted_payload["error"]["code"] == "artifact-unavailable"
+
         (tmp_path / "film.fa.srt").write_bytes(b"replaced")
         connection.request(
             "GET",
