@@ -1069,7 +1069,17 @@ async function refreshAllData() {
 function toggleDirection() {
   const rtl = document.documentElement.dir !== "rtl";
   document.documentElement.dir = rtl ? "rtl" : "ltr";
+  window.localStorage.setItem("lingomux-direction", document.documentElement.dir);
   document.querySelector("#direction-toggle").textContent = rtl ? "Use LTR layout" : "Use RTL layout";
+}
+
+function restoreDirection() {
+  const saved = window.localStorage.getItem("lingomux-direction");
+  if (!["ltr", "rtl"].includes(saved)) return;
+  document.documentElement.dir = saved;
+  document.querySelector("#direction-toggle").textContent = saved === "rtl"
+    ? "Use LTR layout"
+    : "Use RTL layout";
 }
 
 function bindEvents() {
@@ -1140,6 +1150,7 @@ function bindEvents() {
 }
 
 async function startStudio() {
+  restoreDirection();
   bindEvents();
   try {
     await establishSession();

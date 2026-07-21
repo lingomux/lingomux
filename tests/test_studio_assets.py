@@ -54,6 +54,8 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert "function renderCommandReadiness()" in script
     assert "function saveCurrentDraft()" in script
     assert "commandDrafts: new Map()" in script
+    assert "function restoreDirection()" in script
+    assert 'localStorage.setItem("lingomux-direction"' in script
     assert "X-LingoMux-CSRF" in script
     assert "function clearLaunchToken(url)" in script
     assert script.index("clearLaunchToken(url);") < script.index("const launchToken")
