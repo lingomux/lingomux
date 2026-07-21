@@ -37,6 +37,22 @@ def test_review_server_guards_document_and_streams_ranges(tmp_path: Path) -> Non
         assert document.status == 200
         assert payload["document"]["cues"][0]["text"] == "Hello"
 
+        payload["document"]["cues"][0]["text"] = "Reviewed"
+        body = json.dumps(
+            {"revision": payload["revision"], "document": payload["document"]}
+        ).encode()
+        connection.request(
+            "PUT",
+            "/api/document?token=test-access-token",
+            body=body,
+            headers={"Content-Type": "application/json", "Content-Length": str(len(body))},
+        )
+        saved = connection.getresponse()
+        saved_payload = json.loads(saved.read())
+        assert saved.status == 200
+        assert saved_payload["cue_count"] == 1
+        assert "Reviewed" in subtitle.read_text(encoding="utf-8")
+
         connection.request(
             "GET",
             "/media?token=test-access-token",
