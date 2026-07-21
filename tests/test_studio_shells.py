@@ -1,3 +1,7 @@
+import os
+import subprocess
+import sys
+
 import pytest
 
 from lingomux.errors import InvalidInputError
@@ -37,10 +41,31 @@ def test_renders_cmd_embedded_quotes_and_slashes() -> None:
         shell=ShellKind.CMD,
     )
 
-    assert rendered == '"lingomux" "inspect" "C:\\Films\\a \\"quote\\"\\\\"'
+    assert rendered == '"lingomux" "inspect" "C:\\Films\\a ""quote""\\\\"'
 
 
 @pytest.mark.parametrize("blocked", ["line\nbreak", "return\rbreak", "null\x00byte"])
 def test_rejects_blocked_shell_characters(blocked: str) -> None:
     with pytest.raises(InvalidInputError, match="blocked characters"):
         render_shell_command(("inspect", blocked), shell=ShellKind.POWERSHELL)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="requires cmd.exe")
+def test_cmd_rendering_round_trips_expansion_characters() -> None:
+    value = '100%PATH% !PATH! & "quoted" \\'
+    rendered = render_shell_command(
+        ("-c", "import sys; print(sys.argv[1])", value),
+        shell=ShellKind.CMD,
+        executable=sys.executable,
+    )
+
+    result = subprocess.run(
+        ("cmd.exe", "/d", "/v:on", "/q"),
+        check=True,
+        capture_output=True,
+        input=f"{rendered}\nexit\n",
+        text=True,
+        encoding="utf-8",
+    )
+
+    assert any(line.endswith(value) for line in result.stdout.splitlines())

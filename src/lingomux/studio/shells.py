@@ -49,8 +49,8 @@ def _quote_cmd_segment(value: str) -> str:
             backslashes += 1
             continue
         if character == '"':
-            result.append("\\" * (backslashes * 2 + 1))
-            result.append('"')
+            result.append("\\" * backslashes)
+            result.append('""')
         else:
             result.append("\\" * backslashes)
             result.append(character)
