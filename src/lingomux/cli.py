@@ -981,14 +981,17 @@ def burn_subtitle_track(
     ] = None,
     video_encoder: Annotated[
         str,
-        typer.Option(help="Video encoder: libx264 or libx265."),
+        typer.Option(help="Video encoder: libx264, libx265, or h264_nvenc."),
     ] = "libx264",
     audio_encoder: Annotated[
         str,
         typer.Option(help="Audio encoder: auto, copy, or aac."),
     ] = "auto",
     audio_bit_rate: Annotated[str, typer.Option(help="AAC bit rate such as 192k.")] = "192k",
-    preset: Annotated[str | None, typer.Option(help="x264 or x265 speed preset.")] = None,
+    preset: Annotated[
+        str | None,
+        typer.Option(help="Software speed preset or NVENC p1 through p7 preset."),
+    ] = None,
     crf: Annotated[
         int | None,
         typer.Option(min=0, max=51, help="Video quality, where lower values retain more detail."),
@@ -1000,7 +1003,7 @@ def burn_subtitle_track(
     threads: Annotated[int, typer.Option(min=0, help="Video encoder threads, zero is auto.")] = 0,
     quick: Annotated[
         bool,
-        typer.Option("--quick", "-q", help="Default to the veryfast preset and CRF 23."),
+        typer.Option("--quick", "-q", help="Select a fast preset and quality value 23."),
     ] = False,
     verify_seconds: Annotated[
         float,
@@ -1069,7 +1072,8 @@ def burn_subtitle_track(
         return
     typer.echo(f"wrote      {result.output}")
     typer.echo(f"video      stream {result.video_stream_index}, {result.video_encoder}")
-    typer.echo(f"quality    {result.preset}, CRF {result.crf}")
+    quality_label = "CQ" if result.video_encoder == "h264_nvenc" else "CRF"
+    typer.echo(f"quality    {result.preset}, {quality_label} {result.crf}")
     typer.echo(f"audio      {result.audio_encoder}")
     typer.echo(f"subtitle   {result.cue_count} cues, {result.language}")
     typer.echo(f"style      {result.style.font_name} {result.style.font_size:g}")

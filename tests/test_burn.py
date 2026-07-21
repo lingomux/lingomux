@@ -102,9 +102,19 @@ def test_render_ass_filter_escapes_paths_and_adds_fonts(tmp_path: Path) -> None:
     assert "font\\'s directory" in rendered
 
 
+@pytest.mark.parametrize(
+    ("video_encoder", "expected_preset", "quality_option"),
+    [
+        ("libx264", "veryfast", "-crf"),
+        ("h264_nvenc", "p3", "-cq"),
+    ],
+)
 def test_burn_subtitle_builds_and_verifies_a_quick_mp4(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
+    video_encoder: str,
+    expected_preset: str,
+    quality_option: str,
 ) -> None:
     media = tmp_path / "source.mkv"
     subtitle = tmp_path / "persian.srt"
@@ -166,6 +176,7 @@ def test_burn_subtitle_builds_and_verifies_a_quick_mp4(
         language="fa",
         style=AssStyle(font_name="Vazirmatn", font_size=58, opaque_box=True),
         fonts_directory=fonts,
+        video_encoder=video_encoder,
         pixel_format="auto",
         threads=4,
         quick=True,
@@ -177,7 +188,8 @@ def test_burn_subtitle_builds_and_verifies_a_quick_mp4(
     command = commands[0]
     assert output.read_bytes() == b"encoded"
     assert result.audio_encoder == "aac"
-    assert result.preset == "veryfast"
+    assert result.video_encoder == video_encoder
+    assert result.preset == expected_preset
     assert result.crf == 23
     assert result.cue_count == 1
     assert result.style.font_size == 58
@@ -185,6 +197,12 @@ def test_burn_subtitle_builds_and_verifies_a_quick_mp4(
     assert math.isclose(result.verification.duration_difference_seconds, 0.02)
     assert command[command.index("-map") + 1] == "0:0"
     assert command[command.index("-c:a") + 1] == "aac"
+    assert command[command.index("-preset") + 1] == expected_preset
+    assert command[command.index(quality_option) + 1] == "23"
+    if video_encoder == "h264_nvenc":
+        assert command[command.index("-tune") + 1] == "hq"
+        assert command[command.index("-rc") + 1] == "vbr"
+        assert command[command.index("-b:v") + 1] == "0"
     assert "handler_name=Main" in command
     assert command[command.index("-threads:v") + 1] == "4"
     assert "fontsdir=" in command[command.index("-vf") + 1]
@@ -257,6 +275,7 @@ def test_burn_subtitle_preserves_a_late_output(
         ("audio", "audio encoder"),
         ("pixel", "pixel format"),
         ("preset", "preset"),
+        ("nvenc-preset", "preset"),
         ("crf", "CRF"),
         ("bit-rate", "Audio bit rate"),
         ("threads", "Thread count"),
@@ -287,6 +306,14 @@ def test_burn_subtitle_rejects_invalid_encoding_options(
             burn_subtitle(media, subtitle, output=output, pixel_format="rgb24")
         elif case == "preset":
             burn_subtitle(media, subtitle, output=output, preset="instant")
+        elif case == "nvenc-preset":
+            burn_subtitle(
+                media,
+                subtitle,
+                output=output,
+                video_encoder="h264_nvenc",
+                preset="veryfast",
+            )
         elif case == "crf":
             burn_subtitle(media, subtitle, output=output, crf=52)
         elif case == "bit-rate":

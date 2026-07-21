@@ -16,11 +16,11 @@ from lingomux.process import run_command
 from lingomux.subtitles import AssStyle, lint_document, read_subtitle, write_ass
 
 SUPPORTED_OUTPUT_SUFFIXES = frozenset({".mkv", ".mp4", ".m4v", ".mov"})
-SUPPORTED_VIDEO_ENCODERS = frozenset({"libx264", "libx265"})
+SUPPORTED_VIDEO_ENCODERS = frozenset({"h264_nvenc", "libx264", "libx265"})
 SUPPORTED_AUDIO_ENCODERS = frozenset({"auto", "copy", "aac"})
 SUPPORTED_PIXEL_FORMATS = frozenset({"auto", "yuv420p", "yuv420p10le"})
-ENCODER_OUTPUT_CODECS = {"libx264": "h264", "libx265": "hevc"}
-ENCODER_PRESETS = frozenset(
+ENCODER_OUTPUT_CODECS = {"h264_nvenc": "h264", "libx264": "h264", "libx265": "hevc"}
+SOFTWARE_ENCODER_PRESETS = frozenset(
     {
         "ultrafast",
         "superfast",
@@ -34,6 +34,7 @@ ENCODER_PRESETS = frozenset(
         "placebo",
     }
 )
+NVENC_PRESETS = frozenset({"p1", "p2", "p3", "p4", "p5", "p6", "p7"})
 AUDIO_BIT_RATE = re.compile(r"^[1-9][0-9]{0,5}[kKmM]$")
 MAXIMUM_DURATION_DIFFERENCE_SECONDS = 1.0
 
@@ -96,11 +97,16 @@ def burn_subtitle(
         raise InvalidInputError(f"Hard-sub output must use one of: {supported}")
     target = prepare_output(output, inputs=(source, sidecar), overwrite=overwrite)
 
-    effective_preset, effective_crf = _encoding_quality(preset, crf, quick=quick)
     normalized_video_encoder = _choice(
         video_encoder,
         SUPPORTED_VIDEO_ENCODERS,
         name="video encoder",
+    )
+    effective_preset, effective_crf = _encoding_quality(
+        preset,
+        crf,
+        quick=quick,
+        video_encoder=normalized_video_encoder,
     )
     normalized_audio_encoder = _choice(
         audio_encoder,
@@ -333,10 +339,7 @@ def _burn_command(
         render_ass_filter(subtitle, fonts_directory=fonts_directory),
         "-c:v",
         video_encoder,
-        "-preset",
-        preset,
-        "-crf",
-        str(crf),
+        *_video_encoding_arguments(video_encoder, preset=preset, quality=crf),
         *pixel_arguments,
         *thread_arguments,
         *audio_arguments,
@@ -351,10 +354,44 @@ def _filter_value(value: str) -> str:
     return f"'{escaped}'"
 
 
-def _encoding_quality(preset: str | None, crf: int | None, *, quick: bool) -> tuple[str, int]:
-    effective_preset = (preset or ("veryfast" if quick else "medium")).strip().lower()
-    if effective_preset not in ENCODER_PRESETS:
-        choices = ", ".join(sorted(ENCODER_PRESETS))
+def _video_encoding_arguments(
+    video_encoder: str,
+    *,
+    preset: str,
+    quality: int,
+) -> tuple[str, ...]:
+    if video_encoder == "h264_nvenc":
+        return (
+            "-preset",
+            preset,
+            "-tune",
+            "hq",
+            "-rc",
+            "vbr",
+            "-cq",
+            str(quality),
+            "-b:v",
+            "0",
+        )
+    return ("-preset", preset, "-crf", str(quality))
+
+
+def _encoding_quality(
+    preset: str | None,
+    crf: int | None,
+    *,
+    quick: bool,
+    video_encoder: str,
+) -> tuple[str, int]:
+    if video_encoder == "h264_nvenc":
+        presets = NVENC_PRESETS
+        default_preset = "p3" if quick else "p4"
+    else:
+        presets = SOFTWARE_ENCODER_PRESETS
+        default_preset = "veryfast" if quick else "medium"
+    effective_preset = (preset or default_preset).strip().lower()
+    if effective_preset not in presets:
+        choices = ", ".join(sorted(presets))
         raise InvalidInputError(f"Invalid encoder preset {effective_preset!r}; choose: {choices}")
     effective_crf = crf if crf is not None else (23 if quick else 20)
     if not 0 <= effective_crf <= 51:
