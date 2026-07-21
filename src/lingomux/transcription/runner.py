@@ -15,10 +15,12 @@ from lingomux.paths import prepare_output, promote_outputs
 from lingomux.process import find_executable, run_command
 from lingomux.subtitles import lint_document, read_srt, write_srt
 from lingomux.transcription.audio import build_audio_extraction_plan, select_audio_track
+from lingomux.transcription.discovery import discover_python_module
 from lingomux.transcription.whisper import read_whisper_json
 
 DEFAULT_TRANSCRIPTION_TIMEOUT_SECONDS = 21_600.0
 MAXIMUM_INITIAL_PROMPT_CHARACTERS = 2_000
+WHISPER_MODULE_COMMAND = "from whisper.transcribe import cli; cli()"
 
 
 class WhisperTranscriptionReport(BaseModel):
@@ -73,9 +75,18 @@ def transcribe_media_with_whisper(
     )
     target = prepare_output(output, inputs=(source,), overwrite=overwrite, suffix=".srt")
     whisper = find_executable("whisper")
-    if whisper is None:
+    whisper_command: tuple[str | Path, ...]
+    if whisper is not None:
+        whisper_command = (whisper,)
+    else:
+        runtime = discover_python_module(module="whisper", distribution="openai-whisper")
+        whisper_command = (
+            (runtime.executable, "-c", WHISPER_MODULE_COMMAND) if runtime is not None else ()
+        )
+    if not whisper_command:
         raise InvalidInputError(
-            "Whisper CLI is not installed or is not available on PATH; run lingomux doctor"
+            "Whisper is not available on PATH or in a discoverable Python environment; "
+            "run lingomux doctor"
         )
     cache_directory = (model_directory or _default_model_directory()).resolve()
     if not allow_model_download and not (cache_directory / f"{normalized_model}.pt").is_file():
@@ -90,7 +101,7 @@ def transcribe_media_with_whisper(
         audio_plan = build_audio_extraction_plan(selection)
         run_command(audio_plan.ffmpeg_arguments(source, audio), timeout=600)
         arguments: list[str | Path] = [
-            whisper,
+            *whisper_command,
             audio,
             "--model",
             normalized_model,

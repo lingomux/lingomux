@@ -11,6 +11,7 @@ from lingomux.paths import promote_outputs
 from lingomux.process import CommandResult
 from lingomux.subtitles import TimedDocument
 from lingomux.transcription import transcribe_media_with_whisper
+from lingomux.transcription.discovery import PythonModuleRuntime
 from lingomux.transcription.runner import validate_initial_prompt
 
 
@@ -202,15 +203,85 @@ def test_transcribe_media_requires_the_whisper_cli(
 ) -> None:
     media = tmp_path / "movie.mkv"
     media.write_bytes(b"media")
+
+    def missing_runtime(**_options: object) -> None:
+        return None
+
     monkeypatch.setattr("lingomux.transcription.runner.probe_media", media_report)
     monkeypatch.setattr("lingomux.transcription.runner.find_executable", missing_whisper)
+    monkeypatch.setattr(
+        "lingomux.transcription.runner.discover_python_module",
+        missing_runtime,
+    )
 
-    with pytest.raises(InvalidInputError, match="not installed"):
+    with pytest.raises(InvalidInputError, match="not available"):
         transcribe_media_with_whisper(
             media,
             output=tmp_path / "movie.en.srt",
             language="en",
         )
+
+
+def test_transcribe_media_discovers_a_python_whisper_install(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "movie.mkv"
+    media.write_bytes(b"media")
+    model_directory = tmp_path / "models"
+    model_directory.mkdir()
+    (model_directory / "small.pt").write_bytes(b"model")
+    python = tmp_path / "python.exe"
+    python.write_bytes(b"python")
+    calls: list[tuple[str, ...]] = []
+
+    def fake_run(
+        args: Sequence[str | Path],
+        *,
+        timeout: float | None = None,
+    ) -> CommandResult:
+        del timeout
+        rendered = tuple(str(item) for item in args)
+        calls.append(rendered)
+        if rendered[0] == str(python.resolve()):
+            output_directory = Path(rendered[rendered.index("--output_dir") + 1])
+            (output_directory / "audio.json").write_text(
+                '{"language":"en","segments":['
+                '{"start":0.0,"end":1.5,"text":"Discovered Whisper."}]}',
+                encoding="utf-8",
+            )
+        return CommandResult(args=rendered, stdout="", stderr="")
+
+    runtime = PythonModuleRuntime(
+        executable=python.resolve(),
+        python_version="3.12.0",
+        package="openai-whisper",
+        package_version="20250625",
+    )
+
+    def found_runtime(**_options: object) -> PythonModuleRuntime:
+        return runtime
+
+    monkeypatch.setattr("lingomux.transcription.runner.probe_media", media_report)
+    monkeypatch.setattr("lingomux.transcription.runner.find_executable", missing_whisper)
+    monkeypatch.setattr(
+        "lingomux.transcription.runner.discover_python_module",
+        found_runtime,
+    )
+    monkeypatch.setattr("lingomux.transcription.runner.run_command", fake_run)
+
+    result = transcribe_media_with_whisper(
+        media,
+        output=tmp_path / "movie.en.srt",
+        language="en",
+        model="small",
+        model_directory=model_directory,
+    )
+
+    whisper_command = calls[1]
+    assert whisper_command[:2] == (str(python.resolve()), "-c")
+    assert "from whisper.transcribe import cli" in whisper_command[2]
+    assert result.cue_count == 1
 
 
 @pytest.mark.parametrize(
