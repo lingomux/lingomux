@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>LingoMux Review</title>
+    <link rel="stylesheet" href="/app.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="LingoMux Review home">
+        <span class="brand-mark">LM</span>
+        <span>
+          <strong>LingoMux</strong>
+          <small>Subtitle review</small>
+        </span>
+      </a>
+      <div class="toolbar">
+        <label class="search">
+          <span>Find</span>
+          <input id="search" type="search" placeholder="Cue text" autocomplete="off">
+        </label>
+        <button id="direction" type="button" title="Switch text direction">RTL</button>
+        <button id="save" class="primary" type="button">Save changes</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="player-panel" aria-label="Video preview">
+        <video id="video" controls preload="metadata" src="/media"></video>
+        <div class="now-playing">
+          <span id="active-time">00:00:00.000</span>
+          <p id="active-text">Select a cue to begin.</p>
+        </div>
+      </section>
+
+      <section class="editor-panel" aria-label="Subtitle cues">
+        <div class="editor-heading">
+          <div>
+            <p class="eyebrow">Timed text</p>
+            <h1 id="file-name">Loading subtitle</h1>
+          </div>
+          <div class="metrics" aria-live="polite">
+            <span><strong id="cue-count">0</strong> cues</span>
+            <span><strong id="issue-count">0</strong> issues</span>
+          </div>
+        </div>
+        <div id="message" class="message" role="status" aria-live="polite"></div>
+        <ol id="cue-list" class="cue-list" aria-label="Editable subtitle cues"></ol>
+      </section>
+    </main>
+
+    <template id="cue-template">
+      <li class="cue-card">
+        <button class="cue-index" type="button" title="Play this cue"></button>
+        <div class="time-fields">
+          <label>Start<input class="cue-start" inputmode="decimal"></label>
+          <label>End<input class="cue-end" inputmode="decimal"></label>
+        </div>
+        <label class="cue-copy">
+          <span class="sr-only">Subtitle text</span>
+          <textarea class="cue-text" rows="2"></textarea>
+        </label>
+        <div class="cue-meta">
+          <span class="duration"></span>
+          <span class="characters"></span>
+        </div>
+      </li>
+    </template>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
