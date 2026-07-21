@@ -194,6 +194,14 @@ def test_opensubtitles_factory_reads_api_key_environment() -> None:
     assert provider.identity.provider_id == "opensubtitles"
 
 
+def test_opensubtitles_factory_reports_missing_api_key() -> None:
+    with pytest.raises(ExternalToolError, match="OPENSUBTITLES_API_KEY"):
+        opensubtitles_from_environment(
+            policy=ProviderNetworkPolicy(),
+            environment={},
+        )
+
+
 def test_opensubtitles_download_honors_request_limit() -> None:
     def transport(
         request: urllib.request.Request,
