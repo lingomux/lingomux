@@ -69,6 +69,7 @@ class CommandField(BaseModel):
     file_okay: bool = True
     directory_okay: bool = False
     path_exists: bool = False
+    suffixes: tuple[str, ...] = ()
 
 
 class CommandDefinition(BaseModel):

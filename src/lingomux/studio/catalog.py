@@ -46,6 +46,39 @@ COMMAND_CAPABILITIES: dict[str, tuple[str, ...]] = {
     "verify": ("ffmpeg", "ffprobe"),
 }
 
+SUBTITLE_SUFFIXES = (".ass", ".srt", ".ssa", ".vtt")
+VIDEO_SUFFIXES = (".m4v", ".mkv", ".mov", ".mp4")
+FIELD_SUFFIXES: dict[tuple[str, str], tuple[str, ...]] = {
+    ("burn", "output"): VIDEO_SUFFIXES,
+    ("burn", "subtitle"): SUBTITLE_SUFFIXES,
+    ("extract", "output"): (".srt",),
+    ("fetch-subtitle", "output"): (".srt",),
+    ("lint", "subtitle"): (".srt",),
+    ("mux", "output"): VIDEO_SUFFIXES,
+    ("mux", "subtitle"): SUBTITLE_SUFFIXES,
+    ("ocr", "output"): (".srt",),
+    ("review", "subtitle"): (".srt",),
+    ("run", "manifest_output"): (".json",),
+    ("run", "output"): (".mkv",),
+    ("run", "subtitle_output"): (".srt",),
+    ("speech", "output"): (".mkv",),
+    ("speech", "subtitle_output"): (".srt",),
+    ("speech", "transcription_output"): (".srt",),
+    ("style", "output"): (".ass",),
+    ("style", "subtitle"): SUBTITLE_SUFFIXES,
+    ("sync", "candidate"): (".srt",),
+    ("sync", "output"): (".srt",),
+    ("sync", "reference"): (".srt",),
+    ("sync-audio", "output"): (".srt",),
+    ("sync-audio", "subtitle"): (".srt",),
+    ("transcribe", "output"): (".srt",),
+    ("transcribe-fast", "output"): (".srt",),
+    ("transcribe-whisperx", "output"): (".srt",),
+    ("translate", "output"): (".srt",),
+    ("translate", "subtitle"): (".srt",),
+    ("verify-manifest", "manifest"): (".json",),
+}
+
 
 def build_command_catalog(
     group: TyperGroup,
@@ -57,7 +90,7 @@ def build_command_catalog(
         if name in excluded or command.hidden:
             continue
         summary = (command.help or command.short_help or name).strip().split("\n\n", 1)[0]
-        fields = tuple(_command_field(parameter) for parameter in command.params)
+        fields = tuple(_command_field(name, parameter) for parameter in command.params)
         definitions.append(
             CommandDefinition(
                 name=name,
@@ -70,7 +103,7 @@ def build_command_catalog(
     return tuple(definitions)
 
 
-def _command_field(parameter: Parameter) -> CommandField:
+def _command_field(command_name: str, parameter: Parameter) -> CommandField:
     field_kind = (
         CommandFieldKind.OPTION if isinstance(parameter, TyperOption) else CommandFieldKind.ARGUMENT
     )
@@ -110,6 +143,7 @@ def _command_field(parameter: Parameter) -> CommandField:
         file_okay=path_type.file_okay if path_type is not None else True,
         directory_okay=path_type.dir_okay if path_type is not None else False,
         path_exists=path_type.exists if path_type is not None else False,
+        suffixes=FIELD_SUFFIXES.get((command_name, name), ()),
     )
 
 
