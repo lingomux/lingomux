@@ -1,6 +1,8 @@
 from pathlib import Path
 
-from lingomux.acquisition.identity import media_identity_from_path
+from pytest import raises
+
+from lingomux.acquisition.identity import media_identity_from_name, media_identity_from_path
 
 
 def test_media_identity_reads_common_episode_filename() -> None:
@@ -33,3 +35,23 @@ def test_media_identity_prefers_command_options() -> None:
     assert identity.season == 0
     assert identity.episode == 1
     assert all(item.source == "command option" for item in identity.evidence)
+
+
+def test_media_identity_accepts_name_without_file() -> None:
+    identity = media_identity_from_name(
+        "  Example Show  ",
+        year=2026,
+        season=2,
+        episode=3,
+    )
+
+    assert identity.title == "Example Show"
+    assert identity.year == 2026
+    assert identity.season == 2
+    assert identity.episode == 3
+    assert all(item.source == "command option" for item in identity.evidence)
+
+
+def test_media_identity_rejects_blank_name() -> None:
+    with raises(ValueError):
+        media_identity_from_name("   ")

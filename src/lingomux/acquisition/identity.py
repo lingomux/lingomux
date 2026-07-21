@@ -60,6 +60,42 @@ def media_identity_from_path(
     )
 
 
+def media_identity_from_name(
+    title: str,
+    *,
+    year: int | None = None,
+    season: int | None = None,
+    episode: int | None = None,
+) -> MediaIdentity:
+    selected_title = title.strip()
+    evidence = [
+        MediaIdentityEvidence(
+            field="title",
+            value=selected_title,
+            source="command option",
+            confidence=1.0,
+        )
+    ]
+    values = {"year": year, "season": season, "episode": episode}
+    for field, value in values.items():
+        if value is not None:
+            evidence.append(
+                MediaIdentityEvidence(
+                    field=field,
+                    value=str(value),
+                    source="command option",
+                    confidence=1.0,
+                )
+            )
+    return MediaIdentity(
+        title=selected_title,
+        year=year,
+        season=season,
+        episode=episode,
+        evidence=evidence,
+    )
+
+
 def _title_prefix(
     stem: str,
     episode_match: re.Match[str] | None,
