@@ -9,6 +9,7 @@ from lingomux.acquisition.provider import (
     AcquisitionProviderIdentity,
     ProviderAttribution,
     SubtitleCandidate,
+    SubtitleDownloadResult,
     SubtitleSearchRequest,
     SubtitleSearchResult,
 )
@@ -70,3 +71,76 @@ def test_search_subtitles_prints_ranked_candidates(
     assert invoked.exit_code == 0
     assert "Fixture Subtitles" in invoked.stdout
     assert "Example.fa.srt" in invoked.stdout
+
+
+def test_fetch_subtitle_writes_selected_download(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(b"fixture")
+    output = tmp_path / "Example.fa.srt"
+    request = SubtitleSearchRequest(
+        media=MediaIdentity(title="Example Film", year=2026),
+        language="fa",
+    )
+    identity = AcquisitionProviderIdentity(
+        provider_id="fixture",
+        display_name="Fixture Subtitles",
+        terms_url="https://example.com/terms",
+        attribution=ProviderAttribution(text="Fixture data"),
+        capabilities=AcquisitionProviderCapabilities(provider_id="fixture"),
+    )
+    candidate = SubtitleCandidate(
+        provider_id="fixture",
+        candidate_id="file:501",
+        language="fa",
+        file_name="Example.fa.srt",
+    )
+    result = SubtitleSearchResult(provider=identity, candidates=[candidate])
+    report = SubtitleProviderSearchReport(
+        request=request,
+        result=result,
+        ranking=rank_subtitle_candidates(request, [result]),
+    )
+
+    class Provider:
+        def download(self, selected: SubtitleCandidate, **kwargs: object) -> SubtitleDownloadResult:
+            assert selected == candidate
+            return SubtitleDownloadResult(
+                provider_id="fixture",
+                candidate_id=selected.candidate_id,
+                file_name="Example.fa.srt",
+                media_type="application/x-subrip",
+                content=b"1\n00:00:00,000 --> 00:00:01,000\nSalam\n",
+                attribution=identity.attribution,
+                terms_url=identity.terms_url,
+            )
+
+    provider = Provider()
+
+    def fake_provider(**kwargs: object) -> Provider:
+        return provider
+
+    def fake_search(*args: object, **kwargs: object) -> SubtitleProviderSearchReport:
+        return report
+
+    monkeypatch.setattr("lingomux.cli.opensubtitles_from_environment", fake_provider)
+    monkeypatch.setattr("lingomux.cli.search_media_subtitles", fake_search)
+
+    invoked = runner.invoke(
+        app,
+        [
+            "fetch-subtitle",
+            str(media),
+            "--output",
+            str(output),
+            "--language",
+            "fa",
+            "--allow-network",
+        ],
+    )
+
+    assert invoked.exit_code == 0
+    assert output.read_bytes().endswith(b"Salam\n")
+    assert "file:501" in invoked.stdout
