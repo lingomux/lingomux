@@ -9,6 +9,8 @@ from typer.core import TyperGroup, TyperOption
 from typer.main import get_command
 from typer.testing import CliRunner
 
+from lingomux.alignment.activity import ActivityAlignment
+from lingomux.alignment.audio_sync import AudioSyncReport
 from lingomux.cli import app
 from lingomux.doctor import ToolStatus
 from lingomux.errors import InvalidInputError
@@ -797,6 +799,49 @@ def test_transcribe_whisperx_help_lists_alignment_controls() -> None:
 
     assert result.exit_code == 0
     assert {"--alignment-model", "--hotwords", "--allow-model-download"} <= registered_options
+
+
+def test_sync_audio_reports_offset(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    media = tmp_path / "movie.mkv"
+    subtitle = tmp_path / "movie.en.srt"
+    output = tmp_path / "movie.synced.srt"
+    media.write_bytes(b"media")
+    subtitle.write_text("1\n00:00:00,000 --> 00:00:01,000\nHello\n", encoding="utf-8")
+
+    def fake_sync(_media: Path, _subtitle: Path, **_options: object) -> AudioSyncReport:
+        return AudioSyncReport(
+            output=str(output),
+            language="en",
+            audio_stream_index=1,
+            audio_track_language="eng",
+            alignment=ActivityAlignment(
+                offset_us=1_500_000,
+                score=0.8,
+                second_score=0.5,
+                confidence_margin=0.3,
+                evaluated_offsets=601,
+                window_us=100_000,
+                ambiguity_radius_us=1_000_000,
+            ),
+            cue_count=1,
+            dropped_cue_count=0,
+            clipped_cue_count=0,
+            warning_count=0,
+            audio_active_ratio=0.4,
+            subtitle_active_ratio=0.3,
+            selection_reasons=("default audio track",),
+        )
+
+    monkeypatch.setattr("lingomux.cli.synchronize_subtitle_to_audio", fake_sync)
+
+    result = runner.invoke(
+        app,
+        ["sync-audio", str(media), str(subtitle), "--output", str(output)],
+    )
+
+    assert result.exit_code == 0
+    assert "1500 ms" in result.stdout
+    assert "margin 0.300" in result.stdout
 
 
 def speech_pipeline_result(

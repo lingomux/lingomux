@@ -8,7 +8,7 @@ from typing import Annotated
 import typer
 
 from lingomux import __version__
-from lingomux.alignment import align_to_reference
+from lingomux.alignment import align_to_reference, synchronize_subtitle_to_audio
 from lingomux.doctor import collect_tool_status
 from lingomux.errors import LingoMuxError
 from lingomux.languages import normalize_language_tag
@@ -1494,6 +1494,83 @@ def sync_subtitle_to_reference(
         typer.echo(f"p95 error   {report.p95_residual_us / 1_000:.0f} ms")
         typer.echo(f"dropped     {report.dropped_cue_count} cues before media start")
         typer.echo(f"clipped     {report.clipped_cue_count} cues at media start")
+
+
+@app.command("sync-audio")
+def sync_subtitle_to_media_audio(
+    media: InputFile,
+    subtitle: InputFile,
+    output: OutputFile,
+    language: Annotated[
+        str,
+        typer.Option("--language", "-l", help="BCP 47 language tag for audio selection."),
+    ] = "und",
+    audio_track: Annotated[
+        int | None,
+        typer.Option("--audio-track", min=0, help="Absolute audio stream index."),
+    ] = None,
+    window_ms: Annotated[
+        int,
+        typer.Option(min=10, max=5_000, help="Speech activity window in milliseconds."),
+    ] = 100,
+    minimum_rms: Annotated[
+        float,
+        typer.Option(min=0, max=1, help="Minimum normalized RMS treated as speech."),
+    ] = 0.015,
+    padding_ms: Annotated[
+        int,
+        typer.Option(min=0, help="Subtitle activity padding in milliseconds."),
+    ] = 100,
+    search_seconds: Annotated[
+        float,
+        typer.Option(min=0, help="Maximum absolute offset to search."),
+    ] = 30.0,
+    ambiguity_seconds: Annotated[
+        float,
+        typer.Option(min=0.01, help="Distance used to compare competing offsets."),
+    ] = 1.0,
+    minimum_score: Annotated[
+        float,
+        typer.Option(min=0, max=1, help="Minimum speech activity F1 score."),
+    ] = 0.45,
+    minimum_margin: Annotated[
+        float,
+        typer.Option(min=0, max=1, help="Minimum score margin over another offset."),
+    ] = 0.05,
+    overwrite: Annotated[bool, typer.Option(help="Replace an existing output file.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Align an SRT to speech activity in a media audio track."""
+    try:
+        report = synchronize_subtitle_to_audio(
+            media,
+            subtitle,
+            output=output,
+            language=language,
+            audio_stream_index=audio_track,
+            window_us=window_ms * 1_000,
+            minimum_rms=minimum_rms,
+            subtitle_padding_us=padding_ms * 1_000,
+            search_us=round(search_seconds * 1_000_000),
+            ambiguity_radius_us=round(ambiguity_seconds * 1_000_000),
+            minimum_score=minimum_score,
+            minimum_margin=minimum_margin,
+            overwrite=overwrite,
+        )
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    if as_json:
+        typer.echo(report.model_dump_json(indent=2))
+        return
+    typer.echo(f"wrote       {report.output}")
+    typer.echo(f"audio track {report.audio_stream_index} ({report.audio_track_language})")
+    typer.echo(f"offset      {report.alignment.offset_us / 1_000:.0f} ms")
+    typer.echo(
+        f"score       {report.alignment.score:.3f} "
+        f"(margin {report.alignment.confidence_margin:.3f})"
+    )
+    typer.echo(f"cues        {report.cue_count} ({report.warning_count} warnings)")
 
 
 @app.command("run")
