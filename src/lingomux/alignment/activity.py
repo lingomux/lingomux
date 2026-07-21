@@ -44,6 +44,17 @@ class WaveEnergyProfile(BaseModel):
     sample_rate_hz: int = Field(gt=0)
 
 
+class ActivityAlignment(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    offset_us: int
+    score: float = Field(ge=0, le=1, allow_inf_nan=False)
+    second_score: float = Field(ge=0, le=1, allow_inf_nan=False)
+    confidence_margin: float = Field(ge=0, le=1, allow_inf_nan=False)
+    evaluated_offsets: int = Field(gt=0)
+    window_us: int = Field(gt=0)
+
+
 def measure_wave_activity(
     path: Path,
     *,
@@ -116,3 +127,52 @@ def subtitle_activity(
         for index in range(first, last + 1):
             active[index] = True
     return activity_profile(tuple(active), window_us=window_us, source="subtitle-cues")
+
+
+def align_activity_profiles(
+    audio: ActivityProfile,
+    subtitle: ActivityProfile,
+    *,
+    search_us: int = 30_000_000,
+) -> ActivityAlignment:
+    if audio.window_us != subtitle.window_us:
+        raise InvalidInputError("Audio and subtitle activity windows must match")
+    if search_us < 0:
+        raise InvalidInputError("Activity alignment search range cannot be negative")
+    search_windows = search_us // audio.window_us
+    scores = [
+        (shift, _activity_f1(audio.active, subtitle.active, shift))
+        for shift in range(-search_windows, search_windows + 1)
+    ]
+    ranked = sorted(scores, key=lambda item: (-item[1], abs(item[0]), item[0]))
+    best_shift, best_score = ranked[0]
+    second_score = ranked[1][1] if len(ranked) > 1 else 0.0
+    return ActivityAlignment(
+        offset_us=best_shift * audio.window_us,
+        score=best_score,
+        second_score=second_score,
+        confidence_margin=max(0.0, best_score - second_score),
+        evaluated_offsets=len(scores),
+        window_us=audio.window_us,
+    )
+
+
+def _activity_f1(audio: tuple[bool, ...], subtitle: tuple[bool, ...], shift: int) -> float:
+    true_positive = 0
+    false_positive = 0
+    false_negative = 0
+    for index, is_active in enumerate(subtitle):
+        if not is_active:
+            continue
+        audio_index = index + shift
+        matches = 0 <= audio_index < len(audio) and audio[audio_index]
+        true_positive += int(matches)
+        false_positive += int(not matches)
+    for audio_index, is_active in enumerate(audio):
+        if not is_active:
+            continue
+        subtitle_index = audio_index - shift
+        matches = 0 <= subtitle_index < len(subtitle) and subtitle[subtitle_index]
+        false_negative += int(not matches)
+    denominator = 2 * true_positive + false_positive + false_negative
+    return 2 * true_positive / denominator if denominator else 0.0

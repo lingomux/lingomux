@@ -4,7 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from lingomux.alignment.activity import activity_profile, measure_wave_activity, subtitle_activity
+from lingomux.alignment.activity import (
+    activity_profile,
+    align_activity_profiles,
+    measure_wave_activity,
+    subtitle_activity,
+)
 from lingomux.errors import InvalidInputError
 from lingomux.subtitles import SubtitleCue, TimedDocument
 
@@ -57,3 +62,30 @@ def test_subtitle_activity_marks_cue_windows() -> None:
 def test_subtitle_activity_requires_cues() -> None:
     with pytest.raises(InvalidInputError, match="at least one cue"):
         subtitle_activity(TimedDocument(language="en"))
+
+
+def test_activity_alignment_finds_positive_offset() -> None:
+    subtitle = activity_profile(
+        (False, True, True, False, False, True, False),
+        window_us=100_000,
+        source="subtitle",
+    )
+    audio = activity_profile(
+        (False, False, False, True, True, False, False, True, False),
+        window_us=100_000,
+        source="audio",
+    )
+
+    report = align_activity_profiles(audio, subtitle, search_us=500_000)
+
+    assert report.offset_us == 200_000
+    assert report.score == 1.0
+    assert report.evaluated_offsets == 11
+
+
+def test_activity_alignment_rejects_different_windows() -> None:
+    audio = activity_profile((True,), window_us=100_000, source="audio")
+    subtitle = activity_profile((True,), window_us=200_000, source="subtitle")
+
+    with pytest.raises(InvalidInputError, match="windows must match"):
+        align_activity_profiles(audio, subtitle)
