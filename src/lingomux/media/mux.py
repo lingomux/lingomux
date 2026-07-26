@@ -34,6 +34,14 @@ class ContainerSettings:
     format_name: str
 
 
+@dataclass(frozen=True, slots=True)
+class StagedAttachment:
+    path: Path
+    filename: str
+    mime_type: str
+    source_stream_index: int
+
+
 def validate_subtitle_title(title: str) -> str:
     normalized = title.strip()
     if not normalized:
@@ -102,6 +110,21 @@ def mux_subtitle(
             f"-metadata:s:s:{subtitle_position}",
             f"handler_name={normalized_title}",
         )
+    staged_attachments = _stage_attached_pictures(
+        source,
+        temporary,
+        media_report,
+        container,
+    )
+    excluded_stream_indexes = frozenset(
+        attachment.source_stream_index for attachment in staged_attachments
+    )
+    attachment_arguments = _attachment_arguments(media_report, staged_attachments)
+    excluded_map_arguments = tuple(
+        item
+        for stream_index in sorted(excluded_stream_indexes)
+        for item in ("-map", f"-0:{stream_index}")
+    )
 
     try:
         run_command(
@@ -117,6 +140,7 @@ def mux_subtitle(
                 sidecar,
                 "-map",
                 "0",
+                *excluded_map_arguments,
                 "-map",
                 "1:0",
                 "-map_metadata",
@@ -131,8 +155,13 @@ def mux_subtitle(
                 f"-metadata:s:s:{subtitle_position}",
                 f"title={normalized_title}",
                 *handler_metadata_arguments,
+                *_preserved_disposition_arguments(
+                    media_report,
+                    excluded_stream_indexes=excluded_stream_indexes,
+                ),
                 f"-disposition:s:{subtitle_position}",
                 dispositions,
+                *attachment_arguments,
                 "-f",
                 container.muxer,
                 temporary,
@@ -155,6 +184,9 @@ def mux_subtitle(
         if temporary.exists():
             temporary.unlink()
         raise
+    finally:
+        for attachment in staged_attachments:
+            attachment.path.unlink(missing_ok=True)
 
     return MuxResult(
         output=str(target),
@@ -165,6 +197,157 @@ def mux_subtitle(
         forced=forced,
         verification=verification,
     )
+
+
+def _preserved_disposition_arguments(
+    report: MediaReport,
+    *,
+    excluded_stream_indexes: frozenset[int] = frozenset(),
+) -> tuple[str, ...]:
+    stream_specifiers = {
+        "video": "v",
+        "audio": "a",
+        "subtitle": "s",
+        "data": "d",
+        "attachment": "t",
+    }
+    positions = {kind: 0 for kind in stream_specifiers}
+    arguments: list[str] = []
+    for stream in report.streams:
+        if stream.index in excluded_stream_indexes:
+            continue
+        specifier = stream_specifiers.get(stream.kind)
+        if specifier is None:
+            continue
+        position = positions[stream.kind]
+        positions[stream.kind] += 1
+        enabled = [name for name, value in stream.disposition.items() if value == 1]
+        arguments.extend(
+            (
+                f"-disposition:{specifier}:{position}",
+                "+".join(enabled) or "0",
+            )
+        )
+    return tuple(arguments)
+
+
+def _stage_attached_pictures(
+    source: Path,
+    temporary: Path,
+    report: MediaReport,
+    container: ContainerSettings,
+) -> tuple[StagedAttachment, ...]:
+    if container.muxer != "matroska":
+        return ()
+    streams = [
+        stream
+        for stream in report.streams
+        if stream.kind == "video" and stream.disposition.get("attached_pic", 0) == 1
+    ]
+    staged: list[StagedAttachment] = []
+    try:
+        for position, stream in enumerate(streams):
+            filename = _attachment_filename(stream.tags.get("filename"), stream.codec, position)
+            mime_type = _attachment_mime_type(stream.tags.get("mimetype"), stream.codec)
+            suffix = Path(filename).suffix or _attachment_suffix(stream.codec)
+            path = temporary.with_name(f"{temporary.name}.attachment-{position}{suffix}")
+            attachment = StagedAttachment(
+                path=path,
+                filename=filename,
+                mime_type=mime_type,
+                source_stream_index=stream.index,
+            )
+            staged.append(attachment)
+            run_command(
+                (
+                    "ffmpeg",
+                    "-nostdin",
+                    "-hide_banner",
+                    "-v",
+                    "error",
+                    "-i",
+                    source,
+                    "-map",
+                    f"0:{stream.index}",
+                    "-c",
+                    "copy",
+                    "-frames:v",
+                    "1",
+                    "-f",
+                    "image2",
+                    path,
+                )
+            )
+    except (LingoMuxError, OSError):
+        for attachment in staged:
+            attachment.path.unlink(missing_ok=True)
+        raise
+    return tuple(staged)
+
+
+def _attachment_arguments(
+    report: MediaReport,
+    attachments: tuple[StagedAttachment, ...],
+) -> tuple[str, ...]:
+    first_position = len(report.streams_of_type("attachment"))
+    arguments: list[str] = []
+    for offset, attachment in enumerate(attachments):
+        position = first_position + offset
+        arguments.extend(
+            (
+                "-attach",
+                str(attachment.path),
+                f"-metadata:s:t:{position}",
+                f"mimetype={attachment.mime_type}",
+                f"-metadata:s:t:{position}",
+                f"filename={attachment.filename}",
+            )
+        )
+    return tuple(arguments)
+
+
+def _attachment_filename(value: str | None, codec: str, position: int) -> str:
+    if value is not None:
+        filename = Path(value.strip()).name
+        suffix = Path(filename).suffix
+        if (
+            filename
+            and len(suffix) <= 10
+            and suffix.removeprefix(".").isalnum()
+            and not any(unicodedata.category(character) == "Cc" for character in filename)
+        ):
+            return filename
+    return f"cover-{position + 1}{_attachment_suffix(codec)}"
+
+
+def _attachment_suffix(codec: str) -> str:
+    return {
+        "bmp": ".bmp",
+        "gif": ".gif",
+        "mjpeg": ".jpg",
+        "png": ".png",
+        "tiff": ".tiff",
+        "webp": ".webp",
+    }.get(codec.casefold(), ".img")
+
+
+def _attachment_mime_type(value: str | None, codec: str) -> str:
+    if value is not None:
+        mime_type = value.strip()
+        if (
+            "/" in mime_type
+            and mime_type.isascii()
+            and not any(unicodedata.category(character) == "Cc" for character in mime_type)
+        ):
+            return mime_type
+    return {
+        "bmp": "image/bmp",
+        "gif": "image/gif",
+        "mjpeg": "image/jpeg",
+        "png": "image/png",
+        "tiff": "image/tiff",
+        "webp": "image/webp",
+    }.get(codec.casefold(), "application/octet-stream")
 
 
 def _container_settings(output: Path) -> ContainerSettings:

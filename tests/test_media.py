@@ -521,6 +521,84 @@ def test_mux_overwrite_replaces_an_existing_output(
     assert not list(tmp_path.glob(".*.lingomux.backup.*"))
 
 
+def test_mux_reattaches_matroska_cover_art(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "source.mkv"
+    subtitle = tmp_path / "english.srt"
+    output = tmp_path / "output.mkv"
+    media.write_bytes(b"media")
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nSubtitle text.\n",
+        encoding="utf-8",
+    )
+    report = MediaReport(
+        path=str(media),
+        format_name="matroska",
+        streams=[
+            StreamInfo(
+                index=0,
+                kind="video",
+                codec="h264",
+                disposition={"default": 1},
+            ),
+            StreamInfo(
+                index=3,
+                kind="video",
+                codec="mjpeg",
+                disposition={"attached_pic": 1},
+                tags={"filename": "cover.jpg", "mimetype": "image/jpeg"},
+            ),
+        ],
+    )
+    captured: list[tuple[str, ...]] = []
+
+    def fake_run(args: tuple[object, ...], *, timeout: float | None = None) -> CommandResult:
+        del timeout
+        rendered = tuple(str(item) for item in args)
+        captured.append(rendered)
+        Path(rendered[-1]).write_bytes(b"muxed media")
+        return CommandResult(args=("ffmpeg",), stdout="", stderr="")
+
+    def fake_probe(_path: Path) -> MediaReport:
+        return report
+
+    def fake_verify(*_args: object, **_kwargs: object) -> VerificationReport:
+        return VerificationReport(
+            input_stream_count=2,
+            output_stream_count=3,
+        )
+
+    monkeypatch.setattr("lingomux.media.mux.probe_media", fake_probe)
+    monkeypatch.setattr("lingomux.media.mux.run_command", fake_run)
+    monkeypatch.setattr("lingomux.media.mux.verify_muxed_media", fake_verify)
+
+    mux_subtitle(
+        media,
+        subtitle,
+        output=output,
+        language="en",
+        title="English",
+    )
+
+    assert len(captured) == 2
+    extraction, mux = captured
+    assert extraction[extraction.index("-map") + 1] == "0:3"
+    assert extraction[extraction.index("-frames:v") + 1] == "1"
+    first = mux.index("-disposition:v:0")
+    assert mux[first + 1] == "default"
+    assert "-disposition:v:1" not in mux
+    excluded = mux.index("-0:3")
+    assert mux[excluded - 1] == "-map"
+    attached = mux.index("-attach")
+    assert mux[attached + 1].endswith(".jpg")
+    mime_type = mux.index("-metadata:s:t:0")
+    assert mux[mime_type + 1] == "mimetype=image/jpeg"
+    assert mux[mime_type + 3] == "filename=cover.jpg"
+    assert not list(tmp_path.glob("*.attachment-*"))
+
+
 def _fake_mux_environment(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
