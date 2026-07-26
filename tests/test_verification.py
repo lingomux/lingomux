@@ -11,11 +11,13 @@ from lingomux.errors import ExternalToolError, InvalidInputError, SubtitleParseE
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.media.verify import (
     PACKET_FINGERPRINT_TIMEOUT_SECONDS,
+    PACKET_TIMING_TOLERANCE_MICROSECONDS,
     STREAM_DURATION_TOLERANCE_SECONDS,
     STREAM_START_TOLERANCE_SECONDS,
     VerificationIssue,
     VerificationReport,
     packet_timing_fingerprints,
+    packet_timings_match,
     stream_hashes,
     verify_muxed_media,
 )
@@ -48,6 +50,99 @@ def test_verification_models_reject_unknown_fields() -> None:
         VerificationIssue.model_validate(
             {"code": "fixture", "message": "Fixture issue", "unexpected": True}
         )
+
+
+def test_verification_strips_balanced_ass_rtl_embeddings(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = report("source.mkv", StreamInfo(index=0, kind="video", codec="h264"))
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(
+            index=1,
+            kind="subtitle",
+            codec="ass",
+            language="fas",
+            title="Persian",
+        ),
+    )
+    use_reports(monkeypatch, source, output)
+    expected = TimedDocument(
+        language="fa",
+        cues=[
+            SubtitleCue(
+                id="1",
+                start_us=100_000,
+                end_us=1_500_000,
+                text="آزمایش.",
+            )
+        ],
+    )
+    actual = TimedDocument(
+        language="fa",
+        cues=[
+            SubtitleCue(
+                id="1",
+                start_us=100_000,
+                end_us=1_500_000,
+                text="\u202bآزمایش.\u202c",
+            )
+        ],
+    )
+
+    def fake_read(_path: Path, *, language: str = "und") -> TimedDocument:
+        del language
+        return expected
+
+    def fake_extract(
+        _path: Path,
+        _index: int,
+        *,
+        language: str,
+    ) -> TimedDocument:
+        del language
+        return actual
+
+    monkeypatch.setattr("lingomux.media.verify.read_subtitle", fake_read)
+    monkeypatch.setattr("lingomux.media.verify.extract_subtitle_document", fake_extract)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+        expected_subtitle=Path("persian.ass"),
+    )
+
+    assert result.passed
+
+
+def test_verification_accepts_legacy_persian_language_code(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = report("source.mkv", StreamInfo(index=0, kind="video", codec="h264"))
+    output = report(
+        "output.mkv",
+        StreamInfo(index=0, kind="video", codec="h264"),
+        StreamInfo(
+            index=1,
+            kind="subtitle",
+            codec="ass",
+            language="per",
+            title="Persian",
+        ),
+    )
+    use_reports(monkeypatch, source, output)
+
+    result = verify_muxed_media(
+        Path("source.mkv"),
+        Path("output.mkv"),
+        language="fa",
+        title="Persian",
+    )
+
+    assert result.passed
 
 
 def use_reports(
@@ -595,6 +690,22 @@ def test_verification_rejects_changed_packet_timing_with_matching_hashes(
     monkeypatch.setattr(
         "lingomux.media.verify.packet_timing_fingerprints",
         timing_by_path,
+    )
+
+    def different_packet_timings(
+        _source: Path,
+        _source_stream_index: int,
+        _output: Path,
+        _output_stream_index: int,
+        *,
+        tolerance_microseconds: int = PACKET_TIMING_TOLERANCE_MICROSECONDS,
+    ) -> bool:
+        del tolerance_microseconds
+        return False
+
+    monkeypatch.setattr(
+        "lingomux.media.verify.packet_timings_match",
+        different_packet_timings,
     )
 
     result = verify_muxed_media(
@@ -1205,6 +1316,84 @@ def test_packet_timing_fingerprints_include_packet_duration(
     changed = packet_timing_fingerprints(Path("source.mkv"), (0,))
 
     assert original != changed
+
+
+def test_packet_timings_match_accepts_container_quantization(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    outputs = {
+        "source.mkv": (
+            b"stream_index=1|pts_time=0.009000|dts_time=0.009000|duration_time=0.021000\n"
+            b"stream_index=1|pts_time=0.403209|dts_time=0.403209|duration_time=0.021000\n"
+        ),
+        "output.mkv": (
+            b"stream_index=4|pts_time=0.050000|dts_time=0.050000|duration_time=0.022000\n"
+            b"stream_index=4|pts_time=0.444198|dts_time=0.444198|duration_time=0.021000\n"
+        ),
+    }
+
+    def fake_stream(
+        args: Sequence[str | Path],
+        consume: Callable[[bytes], None],
+        *,
+        timeout: float | None = None,
+    ) -> None:
+        assert timeout == PACKET_FINGERPRINT_TIMEOUT_SECONDS
+        consume(outputs[Path(args[-1]).name])
+
+    monkeypatch.setattr(
+        "lingomux.media.verify.run_command_streaming_stdout",
+        fake_stream,
+    )
+
+    assert packet_timings_match(
+        Path("source.mkv"),
+        1,
+        Path("output.mkv"),
+        4,
+    )
+
+
+def test_packet_timings_match_rejects_larger_change(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    delta = PACKET_TIMING_TOLERANCE_MICROSECONDS + 1
+    outputs = {
+        "source.mkv": (
+            b"stream_index=1|pts_time=0.000000|dts_time=0.000000|duration_time=0.021000\n"
+            b"stream_index=1|pts_time=1.000000|dts_time=1.000000|duration_time=0.021000\n"
+        ),
+        "output.mkv": (
+            b"stream_index=4|pts_time=0.000000|dts_time=0.000000|duration_time=0.021000\n"
+            + (
+                "stream_index=4|"
+                f"pts_time={1 + delta / 1_000_000:.6f}|"
+                f"dts_time={1 + delta / 1_000_000:.6f}|"
+                "duration_time=0.021000\n"
+            ).encode("ascii")
+        ),
+    }
+
+    def fake_stream(
+        args: Sequence[str | Path],
+        consume: Callable[[bytes], None],
+        *,
+        timeout: float | None = None,
+    ) -> None:
+        assert timeout == PACKET_FINGERPRINT_TIMEOUT_SECONDS
+        consume(outputs[Path(args[-1]).name])
+
+    monkeypatch.setattr(
+        "lingomux.media.verify.run_command_streaming_stdout",
+        fake_stream,
+    )
+
+    assert not packet_timings_match(
+        Path("source.mkv"),
+        1,
+        Path("output.mkv"),
+        4,
+    )
 
 
 def test_packet_timing_fingerprints_report_missing_stream(

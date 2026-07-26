@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+from array import array
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
@@ -12,18 +13,21 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_serializer
 
 from lingomux.errors import ExternalToolError, InvalidInputError, SubtitleParseError
-from lingomux.languages import media_language_code
+from lingomux.languages import languages_match, media_language_code
 from lingomux.media.ffprobe import probe_media
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.process import run_command, run_command_streaming_stdout
 from lingomux.subtitles import TimedDocument, lint_document, parse_srt, read_subtitle
+from lingomux.subtitles.io import strip_ass_rtl_embeddings
 
 STREAM_HASH_LINE = re.compile(r"^\d+,[^,\r\n]+,SHA256=([0-9a-fA-F]{64})$")
 STREAM_START_TOLERANCE_SECONDS = 0.050
 STREAM_DURATION_TOLERANCE_SECONDS = 0.050
 PACKET_FINGERPRINT_TIMEOUT_SECONDS = 120.0
+PACKET_TIMING_TOLERANCE_MICROSECONDS = 2_000
 MAXIMUM_PACKET_LINE_BYTES = 4_096
 MICROSECONDS_PER_SECOND = Decimal(1_000_000)
+MISSING_PACKET_TIME = -(2**63)
 TEXT_SUBTITLE_CODECS = frozenset({"ass", "mov_text", "ssa", "srt", "subrip", "text", "webvtt"})
 
 
@@ -87,8 +91,7 @@ def verify_muxed_media(
     expected_language = media_language_code(language, output_report.format_name)
     new_subtitle = _new_subtitle(source_report, output_report)
     if new_subtitle is not None and (
-        new_subtitle.language.casefold() != expected_language.casefold()
-        or new_subtitle.title != title
+        not languages_match(new_subtitle.language, expected_language) or new_subtitle.title != title
     ):
         new_subtitle = None
     if new_subtitle is None:
@@ -113,6 +116,8 @@ def verify_muxed_media(
             actual_document = extract_subtitle_document(
                 output, new_subtitle.index, language=language
             )
+            if new_subtitle.codec in {"ass", "ssa"}:
+                actual_document = strip_ass_rtl_embeddings(actual_document)
             expected_cues = [
                 (cue.start_us, cue.end_us, cue.text.strip()) for cue in expected_document.cues
             ]
@@ -224,7 +229,7 @@ def verify_muxed_media(
             output_hashes = []
         for (
             source_stream,
-            _,
+            output_stream,
             source_times,
             output_times,
         ), source_hash, output_hash in zip(
@@ -242,12 +247,20 @@ def verify_muxed_media(
                     )
                 )
             if source_times != output_times:
-                issues.append(
-                    VerificationIssue(
-                        code="packet-timing",
-                        message=(f"Packet timing changed for input stream {source_stream.index}"),
+                if not packet_timings_match(
+                    source,
+                    source_stream.index,
+                    output,
+                    output_stream.index,
+                ):
+                    issues.append(
+                        VerificationIssue(
+                            code="packet-timing",
+                            message=(
+                                f"Packet timing changed for input stream {source_stream.index}"
+                            ),
+                        )
                     )
-                )
 
     if decode_seconds > 0:
         decode_media(output, seconds=decode_seconds)
@@ -595,15 +608,53 @@ def packet_timing_fingerprints(
     return parser.finish()
 
 
-class _PacketTimingParser:
-    def __init__(self, stream_indexes: tuple[int, ...]) -> None:
-        if len(stream_indexes) != len(set(stream_indexes)):
-            raise InvalidInputError("Packet timing stream indexes must be unique")
-        self._stream_indexes = stream_indexes
-        self._digests = {index: hashlib.sha256() for index in stream_indexes}
-        self._packet_counts = {index: 0 for index in stream_indexes}
-        self._first_pts: dict[int, int | None] = {index: None for index in stream_indexes}
-        self._first_dts: dict[int, int | None] = {index: None for index in stream_indexes}
+def packet_timings_match(
+    source: Path,
+    source_stream_index: int,
+    output: Path,
+    output_stream_index: int,
+    *,
+    tolerance_microseconds: int = PACKET_TIMING_TOLERANCE_MICROSECONDS,
+) -> bool:
+    if tolerance_microseconds < 0:
+        raise InvalidInputError("Packet timing tolerance cannot be negative")
+    source_values = _packet_timing_values(source, source_stream_index)
+    output_values = _packet_timing_values(output, output_stream_index)
+    if len(source_values) != len(output_values):
+        return False
+    for source_value, output_value in zip(source_values, output_values, strict=True):
+        if source_value == MISSING_PACKET_TIME or output_value == MISSING_PACKET_TIME:
+            if source_value != output_value:
+                return False
+        elif abs(source_value - output_value) > tolerance_microseconds:
+            return False
+    return True
+
+
+def _packet_timing_values(path: Path, stream_index: int) -> array[int]:
+    parser = _PacketTimingValueParser(stream_index)
+    run_command_streaming_stdout(
+        (
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            str(stream_index),
+            "-show_packets",
+            "-show_entries",
+            "packet=stream_index,pts_time,dts_time,duration_time",
+            "-of",
+            "compact=p=0:nk=0",
+            path.resolve(),
+        ),
+        parser.consume,
+        timeout=PACKET_FINGERPRINT_TIMEOUT_SECONDS,
+    )
+    return parser.finish()
+
+
+class _PacketTimingLineParser:
+    def __init__(self) -> None:
         self._pending = bytearray()
 
     def consume(self, chunk: bytes) -> None:
@@ -620,12 +671,30 @@ class _PacketTimingParser:
             del self._pending[: newline + 1]
             self._consume_line(line)
 
-    def finish(self) -> list[str | None]:
+    def _finish_lines(self) -> None:
         if self._pending:
             if len(self._pending) > MAXIMUM_PACKET_LINE_BYTES:
                 raise ExternalToolError("ffprobe returned an oversized packet timing line")
             self._consume_line(bytes(self._pending).removesuffix(b"\r"))
             self._pending.clear()
+
+    def _consume_line(self, line: bytes) -> None:
+        raise NotImplementedError
+
+
+class _PacketTimingParser(_PacketTimingLineParser):
+    def __init__(self, stream_indexes: tuple[int, ...]) -> None:
+        super().__init__()
+        if len(stream_indexes) != len(set(stream_indexes)):
+            raise InvalidInputError("Packet timing stream indexes must be unique")
+        self._stream_indexes = stream_indexes
+        self._digests = {index: hashlib.sha256() for index in stream_indexes}
+        self._packet_counts = {index: 0 for index in stream_indexes}
+        self._first_pts: dict[int, int | None] = {index: None for index in stream_indexes}
+        self._first_dts: dict[int, int | None] = {index: None for index in stream_indexes}
+
+    def finish(self) -> list[str | None]:
+        self._finish_lines()
         return [
             self._digests[index].hexdigest() if self._packet_counts[index] else None
             for index in self._stream_indexes
@@ -634,29 +703,10 @@ class _PacketTimingParser:
     def _consume_line(self, line: bytes) -> None:
         if not line:
             return
-        try:
-            text = line.decode("ascii")
-        except UnicodeDecodeError as error:
-            raise ExternalToolError("ffprobe returned malformed packet timing output") from error
-        fields: dict[str, str] = {}
-        for item in text.split("|"):
-            key, separator, value = item.partition("=")
-            if not separator or not key or key in fields:
-                raise ExternalToolError("ffprobe returned malformed packet timing output")
-            fields[key] = value
-        expected = {"stream_index", "pts_time", "dts_time", "duration_time"}
-        if fields.keys() != expected:
-            raise ExternalToolError("ffprobe returned malformed packet timing output")
-        try:
-            stream_index = int(fields["stream_index"])
-        except ValueError as error:
-            raise ExternalToolError("ffprobe returned malformed packet timing output") from error
+        stream_index, pts, dts, duration = _parse_packet_timing_line(line)
         if stream_index not in self._digests:
             return
 
-        pts = _packet_time_microseconds(fields["pts_time"])
-        dts = _packet_time_microseconds(fields["dts_time"])
-        duration = _packet_time_microseconds(fields["duration_time"])
         relative_pts = self._relative_time(stream_index, pts, self._first_pts)
         relative_dts = self._relative_time(stream_index, dts, self._first_dts)
         canonical = (
@@ -678,6 +728,71 @@ class _PacketTimingParser:
             first_values[stream_index] = value
             return 0
         return value - first
+
+
+class _PacketTimingValueParser(_PacketTimingLineParser):
+    def __init__(self, stream_index: int) -> None:
+        super().__init__()
+        self._stream_index = stream_index
+        self._values = array("q")
+        self._first_pts: int | None = None
+        self._first_dts: int | None = None
+
+    def finish(self) -> array[int]:
+        self._finish_lines()
+        return self._values
+
+    def _consume_line(self, line: bytes) -> None:
+        if not line:
+            return
+        stream_index, pts, dts, duration = _parse_packet_timing_line(line)
+        if stream_index != self._stream_index:
+            return
+        relative_pts, self._first_pts = _relative_packet_time(pts, self._first_pts)
+        relative_dts, self._first_dts = _relative_packet_time(dts, self._first_dts)
+        self._values.extend(
+            MISSING_PACKET_TIME if value is None else value
+            for value in (relative_pts, relative_dts, duration)
+        )
+
+
+def _parse_packet_timing_line(
+    line: bytes,
+) -> tuple[int, int | None, int | None, int | None]:
+    try:
+        text = line.decode("ascii")
+    except UnicodeDecodeError as error:
+        raise ExternalToolError("ffprobe returned malformed packet timing output") from error
+    fields: dict[str, str] = {}
+    for item in text.split("|"):
+        key, separator, value = item.partition("=")
+        if not separator or not key or key in fields:
+            raise ExternalToolError("ffprobe returned malformed packet timing output")
+        fields[key] = value
+    expected = {"stream_index", "pts_time", "dts_time", "duration_time"}
+    if fields.keys() != expected:
+        raise ExternalToolError("ffprobe returned malformed packet timing output")
+    try:
+        stream_index = int(fields["stream_index"])
+    except ValueError as error:
+        raise ExternalToolError("ffprobe returned malformed packet timing output") from error
+    return (
+        stream_index,
+        _packet_time_microseconds(fields["pts_time"]),
+        _packet_time_microseconds(fields["dts_time"]),
+        _packet_time_microseconds(fields["duration_time"]),
+    )
+
+
+def _relative_packet_time(
+    value: int | None,
+    first: int | None,
+) -> tuple[int | None, int | None]:
+    if value is None:
+        return None, first
+    if first is None:
+        return 0, value
+    return value - first, first
 
 
 def _packet_time_microseconds(value: str) -> int | None:
