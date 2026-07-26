@@ -54,6 +54,63 @@ def test_read_subtitle_reads_srt_without_ffmpeg(tmp_path: Path) -> None:
     assert document.cues[0].text == "Direct text."
 
 
+def test_read_subtitle_strips_balanced_ass_rtl_embeddings(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    subtitle = tmp_path / "styled.ass"
+    subtitle.write_text("[Script Info]\n", encoding="utf-8")
+
+    def fake_run(*_args: object, **_kwargs: object) -> CommandResult:
+        return CommandResult(
+            args=("ffmpeg",),
+            stdout=(
+                "1\n00:00:00,250 --> 00:00:01,500\n"
+                '<font face="Tahoma">\u202bسلام.\u202c\n\u202bخوبی؟\u202c</font>\n'
+            ),
+            stderr="",
+        )
+
+    monkeypatch.setattr("lingomux.subtitles.io.run_command", fake_run)
+
+    document = read_subtitle(subtitle, language="fa")
+
+    assert document.cues[0].text == '<font face="Tahoma">سلام.\nخوبی؟</font>'
+
+
+def test_read_subtitle_keeps_unbalanced_ass_rtl_embedding(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    subtitle = tmp_path / "styled.ass"
+    subtitle.write_text("[Script Info]\n", encoding="utf-8")
+
+    def fake_run(*_args: object, **_kwargs: object) -> CommandResult:
+        return CommandResult(
+            args=("ffmpeg",),
+            stdout="1\n00:00:00,250 --> 00:00:01,500\n\u202bسلام.\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr("lingomux.subtitles.io.run_command", fake_run)
+
+    document = read_subtitle(subtitle, language="fa")
+
+    assert document.cues[0].text == "\u202bسلام."
+
+
+def test_read_subtitle_does_not_strip_srt_rtl_embeddings(tmp_path: Path) -> None:
+    subtitle = tmp_path / "source.srt"
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\n\u202bسلام.\u202c\n",
+        encoding="utf-8",
+    )
+
+    document = read_subtitle(subtitle, language="fa")
+
+    assert document.cues[0].text == "\u202bسلام.\u202c"
+
+
 def test_read_subtitle_reads_webvtt_without_ffmpeg(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
