@@ -68,6 +68,58 @@ def test_argos_reports_local_capabilities() -> None:
     assert capabilities.requires_network_consent is False
 
 
+def test_argos_preserves_markup_without_translating_it() -> None:
+    translated_segments: list[str] = []
+
+    def translate(text: str) -> str:
+        translated_segments.append(text)
+        return text.upper()
+
+    provider = ArgosProvider(loader=lambda: FixtureArgos(FixtureTranslation(translate)))
+    batch = TranslationBatch(
+        source_language="en",
+        target_language="fa",
+        cues=[
+            TranslationText(
+                cue_id="10",
+                text="<i>Good morning</i>\n{\\an8}Good night.",
+            )
+        ],
+    )
+
+    result = provider.translate(batch)
+
+    assert translated_segments == ["Good morning", "Good night."]
+    assert result.translations[0].text == "<i>GOOD MORNING</i>\n{\\an8}GOOD NIGHT."
+
+
+def test_argos_preserves_spacing_around_inline_markup() -> None:
+    provider = ArgosProvider(
+        loader=lambda: FixtureArgos(FixtureTranslation(lambda text: text.upper()))
+    )
+    batch = TranslationBatch(
+        source_language="en",
+        target_language="fa",
+        cues=[TranslationText(cue_id="10", text="Hello <b>there</b> !")],
+    )
+
+    result = provider.translate(batch)
+
+    assert result.translations[0].text == "HELLO <b>THERE</b> !"
+
+
+def test_argos_rejects_empty_visible_text_around_markup() -> None:
+    provider = ArgosProvider(loader=lambda: FixtureArgos(FixtureTranslation(lambda _text: "")))
+    batch = TranslationBatch(
+        source_language="en",
+        target_language="fa",
+        cues=[TranslationText(cue_id="10", text="<i>Hello</i>")],
+    )
+
+    with pytest.raises(ProviderResponseError, match="empty text for cue 10"):
+        provider.translate(batch)
+
+
 def test_argos_rejects_a_missing_language_path() -> None:
     class MissingPair:
         def get_translation_from_codes(

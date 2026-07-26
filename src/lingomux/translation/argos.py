@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import re
 from collections.abc import Callable
 from typing import Protocol, cast
 
@@ -14,8 +15,9 @@ from lingomux.translation.capabilities import (
 )
 from lingomux.translation.contracts import TranslationBatch, TranslationResult, TranslationText
 
-ARGOS_PROMPT_VERSION = "argos-cue-v1"
+ARGOS_PROMPT_VERSION = "argos-cue-v2"
 ARGOS_RESPONSE_VERSION = "translation-result-v1"
+MARKUP_TOKEN = re.compile(r"<[^>\n]+>|\{[^}\n]+\}")
 ARGOS_CAPABILITIES = ProviderCapabilities(
     name="argos",
     operation=ProviderOperation.LOCAL,
@@ -77,10 +79,10 @@ class ArgosProvider:
         translated: list[TranslationText] = []
         for cue in batch.cues:
             try:
-                text = translation.translate(cue.text).strip()
+                text = _translate_preserving_markup(translation, cue.text).strip()
             except (RuntimeError, ValueError) as error:
                 raise ExternalToolError(f"Argos could not translate cue {cue.cue_id}") from error
-            if not text:
+            if not MARKUP_TOKEN.sub("", text).strip():
                 raise ProviderResponseError(f"Argos returned empty text for cue {cue.cue_id}")
             translated.append(TranslationText(cue_id=cue.cue_id, text=text))
         return TranslationResult(translations=translated)
@@ -98,3 +100,26 @@ def _load_argos() -> ArgosModule:
 
 def _base_language(language: str) -> str:
     return normalize_language_tag(language).split("-", maxsplit=1)[0]
+
+
+def _translate_preserving_markup(translation: ArgosTranslation, text: str) -> str:
+    translated_parts: list[str] = []
+    position = 0
+    for match in MARKUP_TOKEN.finditer(text):
+        translated_parts.append(
+            _translate_visible_segment(translation, text[position : match.start()])
+        )
+        translated_parts.append(match.group())
+        position = match.end()
+    translated_parts.append(_translate_visible_segment(translation, text[position:]))
+    return "".join(translated_parts)
+
+
+def _translate_visible_segment(translation: ArgosTranslation, text: str) -> str:
+    if not any(character.isalnum() for character in text):
+        return text
+    leading_length = len(text) - len(text.lstrip())
+    trailing_length = len(text) - len(text.rstrip())
+    content_end = len(text) - trailing_length if trailing_length else len(text)
+    translated = translation.translate(text[leading_length:content_end]).strip()
+    return f"{text[:leading_length]}{translated}{text[content_end:]}"
