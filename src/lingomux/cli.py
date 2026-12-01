@@ -18,7 +18,10 @@ from lingomux.acquisition import (
     acquire_media_subtitle,
 )
 from lingomux.acquisition.download import SubtitleDownloadPolicy, write_subtitle_download
-from lingomux.acquisition.opensubtitles import opensubtitles_from_environment
+from lingomux.acquisition.opensubtitles import (
+    opensubtitles_from_environment,
+    opensubtitles_identity,
+)
 from lingomux.acquisition.search import search_media_subtitles, search_named_subtitles
 from lingomux.acquisition.selection import select_download_candidate
 from lingomux.alignment import align_to_reference, synchronize_subtitle_to_audio
@@ -147,6 +150,39 @@ def doctor(
 
     if any(item.required and not item.available for item in statuses):
         raise typer.Exit(code=1)
+
+
+@app.command("subtitle-providers")
+def subtitle_providers(
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Show subtitle provider terms and job policies."""
+    identity = opensubtitles_identity()
+    if as_json:
+        typer.echo(json.dumps([identity.model_dump(mode="json")], indent=2))
+        return
+
+    capabilities = identity.capabilities
+    cache = capabilities.cache_policy
+    retry = capabilities.retry_policy
+    quota = capabilities.quota_policy
+    search_cache = f"{cache.search_ttl_seconds} seconds" if cache.search_ttl_seconds else "disabled"
+    download_cache = (
+        f"{cache.download_ttl_seconds} seconds" if cache.download_ttl_seconds else "disabled"
+    )
+    typer.echo(f"provider        {identity.provider_id} ({identity.display_name})")
+    typer.echo(f"operations      search={capabilities.search} download={capabilities.download}")
+    typer.echo(f"search cache    {search_cache} ({cache.key_version})")
+    typer.echo(f"download cache  {download_cache} ({cache.key_version})")
+    typer.echo(f"retry attempts  {retry.max_attempts}")
+    typer.echo(
+        f"retry delays    {retry.initial_delay_seconds:g} to {retry.maximum_delay_seconds:g} s"
+    )
+    typer.echo(f"quota           {quota.accounting}")
+    typer.echo(f"terms           {identity.terms_url}")
+    typer.echo(f"attribution     {identity.attribution.text}")
+    if identity.attribution.url is not None:
+        typer.echo(f"attribution URL {identity.attribution.url}")
 
 
 @app.command("search-subtitles")

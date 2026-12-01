@@ -12,8 +12,10 @@ from lingomux.acquisition.http import HttpTransport, ProviderHttpClient
 from lingomux.acquisition.models import FrameRate
 from lingomux.acquisition.network import ProviderNetworkPolicy
 from lingomux.acquisition.provider import (
+    AcquisitionCachePolicy,
     AcquisitionProviderCapabilities,
     AcquisitionProviderIdentity,
+    AcquisitionQuotaPolicy,
     AcquisitionRequestLimits,
     ProviderAttribution,
     SubtitleCandidate,
@@ -63,16 +65,7 @@ class OpenSubtitlesProvider:
 
     @property
     def identity(self) -> AcquisitionProviderIdentity:
-        return AcquisitionProviderIdentity(
-            provider_id="opensubtitles",
-            display_name="OpenSubtitles.com",
-            terms_url=OPENSUBTITLES_TERMS_URL,
-            attribution=ProviderAttribution(
-                text="Subtitle metadata and files from OpenSubtitles.com",
-                url="https://www.opensubtitles.com/",
-            ),
-            capabilities=AcquisitionProviderCapabilities(provider_id="opensubtitles"),
-        )
+        return opensubtitles_identity()
 
     def search(self, request: SubtitleSearchRequest) -> SubtitleSearchResult:
         parsed: OpenSubtitlesParseReport | None = None
@@ -140,6 +133,26 @@ def opensubtitles_from_environment(
         api_key=SecretStr(api_key),
         policy=policy,
         transport=transport,
+    )
+
+
+def opensubtitles_identity() -> AcquisitionProviderIdentity:
+    return AcquisitionProviderIdentity(
+        provider_id="opensubtitles",
+        display_name="OpenSubtitles.com",
+        terms_url=OPENSUBTITLES_TERMS_URL,
+        attribution=ProviderAttribution(
+            text="Subtitle metadata and files from OpenSubtitles.com",
+            url="https://www.opensubtitles.com/",
+        ),
+        capabilities=AcquisitionProviderCapabilities(
+            provider_id="opensubtitles",
+            cache_policy=AcquisitionCachePolicy(
+                search_ttl_seconds=300,
+                download_ttl_seconds=0,
+            ),
+            quota_policy=AcquisitionQuotaPolicy(accounting="provider-managed"),
+        ),
     )
 
 

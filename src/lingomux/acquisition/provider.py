@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Sequence
-from typing import Annotated, Protocol, TypeVar, runtime_checkable
+from typing import Annotated, Literal, Protocol, TypeVar, runtime_checkable
 from urllib.parse import urlsplit
 
 from pydantic import (
@@ -120,6 +121,49 @@ class ProviderAttribution(BaseModel):
         return normalized
 
 
+class AcquisitionCachePolicy(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    key_version: str = Field(default="v1", pattern=r"^v[1-9][0-9]{0,5}$")
+    search_ttl_seconds: int = Field(default=300, ge=0, le=604_800)
+    download_ttl_seconds: int = Field(default=0, ge=0, le=604_800)
+
+
+class AcquisitionRetryPolicy(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    max_attempts: int = Field(default=1, ge=1, le=10)
+    initial_delay_seconds: float = Field(default=0, ge=0, allow_inf_nan=False)
+    maximum_delay_seconds: float = Field(default=0, ge=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def validate_delay_cap(self) -> AcquisitionRetryPolicy:
+        if not math.isfinite(self.initial_delay_seconds) or not math.isfinite(
+            self.maximum_delay_seconds
+        ):
+            raise ValueError("acquisition retry delays must be finite")
+        if self.maximum_delay_seconds < self.initial_delay_seconds:
+            raise ValueError("acquisition retry delay cap cannot be below the initial delay")
+        return self
+
+
+class AcquisitionQuotaPolicy(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    accounting: Literal["provider-managed", "static", "unknown"] = "unknown"
+    search_requests_per_minute: int | None = Field(default=None, gt=0)
+    downloads_per_day: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def validate_static_limits(self) -> AcquisitionQuotaPolicy:
+        limits = (self.search_requests_per_minute, self.downloads_per_day)
+        if self.accounting == "static" and all(value is None for value in limits):
+            raise ValueError("static acquisition quota policy must declare a limit")
+        if self.accounting != "static" and any(value is not None for value in limits):
+            raise ValueError("only static acquisition quota policy can declare fixed limits")
+        return self
+
+
 class AcquisitionProviderCapabilities(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -128,6 +172,9 @@ class AcquisitionProviderCapabilities(BaseModel):
     download: bool = True
     supported_languages: ImmutableLanguages = Field(default_factory=tuple, validate_default=True)
     supported_subtypes: ImmutableSubtypes = Field(default_factory=tuple, validate_default=True)
+    cache_policy: AcquisitionCachePolicy = Field(default_factory=AcquisitionCachePolicy)
+    retry_policy: AcquisitionRetryPolicy = Field(default_factory=AcquisitionRetryPolicy)
+    quota_policy: AcquisitionQuotaPolicy = Field(default_factory=AcquisitionQuotaPolicy)
 
     @model_validator(mode="after")
     def reject_duplicate_capabilities(self) -> AcquisitionProviderCapabilities:

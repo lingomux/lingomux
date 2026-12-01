@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from pytest import MonkeyPatch
@@ -19,6 +20,25 @@ from lingomux.acquisition.workflow import SubtitleAcquisitionReport
 from lingomux.cli import app
 
 runner = CliRunner()
+
+
+def test_subtitle_providers_reports_job_policies_without_credentials() -> None:
+    invoked = runner.invoke(app, ["subtitle-providers", "--json"])
+
+    assert invoked.exit_code == 0
+    providers = json.loads(invoked.stdout)
+    assert len(providers) == 1
+    provider = providers[0]
+    assert provider["provider_id"] == "opensubtitles"
+    assert provider["capabilities"]["cache_policy"] == {
+        "key_version": "v1",
+        "search_ttl_seconds": 300,
+        "download_ttl_seconds": 0,
+    }
+    assert provider["capabilities"]["retry_policy"]["max_attempts"] == 1
+    assert provider["capabilities"]["quota_policy"]["accounting"] == "provider-managed"
+    assert provider["terms_url"].startswith("https://")
+    assert provider["attribution"]["text"]
 
 
 def test_search_subtitles_prints_ranked_candidates(

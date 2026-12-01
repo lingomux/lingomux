@@ -12,6 +12,7 @@ from lingomux.acquisition.opensubtitles import (
     OPENSUBTITLES_API_KEY_ENV,
     OpenSubtitlesProvider,
     opensubtitles_from_environment,
+    opensubtitles_identity,
 )
 from lingomux.acquisition.ranking import (
     CandidateScoreReason,
@@ -19,6 +20,10 @@ from lingomux.acquisition.ranking import (
     SubtitleCandidateRanking,
     rank_subtitle_candidates,
     unique_best_candidate,
+)
+from lingomux.acquisition.registry import (
+    AcquisitionCacheDescriptor,
+    AcquisitionProviderRegistry,
 )
 
 
@@ -60,9 +65,23 @@ def test_acquisition_exports_opensubtitles_api() -> None:
     assert acquisition.OPENSUBTITLES_API_KEY_ENV is OPENSUBTITLES_API_KEY_ENV
     assert acquisition.OpenSubtitlesProvider is OpenSubtitlesProvider
     assert acquisition.opensubtitles_from_environment is opensubtitles_from_environment
+    assert acquisition.opensubtitles_identity is opensubtitles_identity
     assert {
         "OPENSUBTITLES_API_KEY_ENV",
         "OpenSubtitlesProvider",
         "ProviderNetworkPolicy",
         "opensubtitles_from_environment",
+        "opensubtitles_identity",
+    } <= set(acquisition.__all__)
+
+
+def test_acquisition_exports_provider_registry_api() -> None:
+    assert acquisition.AcquisitionCacheDescriptor is AcquisitionCacheDescriptor
+    assert acquisition.AcquisitionProviderRegistry is AcquisitionProviderRegistry
+    assert {
+        "AcquisitionCacheDescriptor",
+        "AcquisitionCachePolicy",
+        "AcquisitionProviderRegistry",
+        "AcquisitionQuotaPolicy",
+        "AcquisitionRetryPolicy",
     } <= set(acquisition.__all__)

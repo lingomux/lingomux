@@ -649,6 +649,14 @@ track's disposition would break stream-preservation guarantees.
 
 ## Acquire, OCR, and review
 
+Inspect provider terms, attribution, cache expiry, retry limits, and quota handling without a key
+or network access:
+
+```powershell
+lingomux subtitle-providers
+lingomux subtitle-providers --json
+```
+
 OpenSubtitles access uses the official API and reads its key only from the environment. Create a
 key under your own account, then set it for the current shell:
 

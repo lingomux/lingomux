@@ -289,6 +289,10 @@ def test_opensubtitles_factory_reads_api_key_environment() -> None:
     )
 
     assert provider.identity.provider_id == "opensubtitles"
+    assert provider.identity.capabilities.cache_policy.search_ttl_seconds == 300
+    assert provider.identity.capabilities.cache_policy.download_ttl_seconds == 0
+    assert provider.identity.capabilities.retry_policy.max_attempts == 1
+    assert provider.identity.capabilities.quota_policy.accounting == "provider-managed"
 
 
 def test_opensubtitles_factory_reports_missing_api_key() -> None:

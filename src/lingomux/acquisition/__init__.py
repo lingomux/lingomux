@@ -25,11 +25,15 @@ from lingomux.acquisition.opensubtitles import (
     OPENSUBTITLES_API_KEY_ENV,
     OpenSubtitlesProvider,
     opensubtitles_from_environment,
+    opensubtitles_identity,
 )
 from lingomux.acquisition.provider import (
+    AcquisitionCachePolicy,
     AcquisitionProviderCapabilities,
     AcquisitionProviderIdentity,
+    AcquisitionQuotaPolicy,
     AcquisitionRequestLimits,
+    AcquisitionRetryPolicy,
     ProviderAttribution,
     ProviderId,
     SubtitleAcquisitionProvider,
@@ -44,6 +48,10 @@ from lingomux.acquisition.ranking import (
     SubtitleCandidateRanking,
     rank_subtitle_candidates,
     unique_best_candidate,
+)
+from lingomux.acquisition.registry import (
+    AcquisitionCacheDescriptor,
+    AcquisitionProviderRegistry,
 )
 from lingomux.acquisition.workflow import SubtitleAcquisitionReport, acquire_media_subtitle
 
@@ -60,9 +68,14 @@ __all__ = [
     "MediaIdentityEvidence",
     "OPENSUBTITLES_API_KEY_ENV",
     "OpenSubtitlesProvider",
+    "AcquisitionCacheDescriptor",
+    "AcquisitionCachePolicy",
     "AcquisitionProviderCapabilities",
     "AcquisitionProviderIdentity",
+    "AcquisitionProviderRegistry",
+    "AcquisitionQuotaPolicy",
     "AcquisitionRequestLimits",
+    "AcquisitionRetryPolicy",
     "ProviderId",
     "ProviderNetworkPolicy",
     "ProviderAttribution",
@@ -82,6 +95,7 @@ __all__ = [
     "prepare_subtitle_download",
     "select_subtitle_archive_entry",
     "opensubtitles_from_environment",
+    "opensubtitles_identity",
     "opensubtitles_movie_hash",
     "rank_subtitle_candidates",
     "unique_best_candidate",
