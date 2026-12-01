@@ -1,11 +1,12 @@
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from pytest import MonkeyPatch
 
 from lingomux.errors import InvalidInputError
-from lingomux.paths import prepare_output, promote_outputs
+from lingomux.paths import file_identity, prepare_output, promote_outputs
 
 
 def test_prepare_output_rejects_an_existing_directory(tmp_path: Path) -> None:
@@ -61,6 +62,27 @@ def test_promote_outputs_commits_every_staged_file(tmp_path: Path) -> None:
     assert target_two.read_text(encoding="utf-8") == "new two"
     assert not staged_one.exists()
     assert not staged_two.exists()
+
+
+def test_promote_outputs_allows_reservation_timestamp_updates(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    staged = tmp_path / "staged.txt"
+    target = tmp_path / "target.txt"
+    staged.write_text("new content", encoding="utf-8")
+
+    def identity_with_new_change_time(path: Path | str):
+        identity = file_identity(Path(path))
+        if Path(path).resolve() == target.resolve() and identity.size == 0:
+            return replace(identity, changed_ns=identity.changed_ns + 1)
+        return identity
+
+    monkeypatch.setattr("lingomux.paths.file_identity", identity_with_new_change_time)
+
+    promote_outputs(((staged, target),))
+
+    assert target.read_text(encoding="utf-8") == "new content"
 
 
 def test_promote_outputs_restores_old_files_on_failure(

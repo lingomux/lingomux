@@ -129,7 +129,7 @@ def _promote_reserved_outputs(artifacts: tuple[tuple[Path, Path], ...]) -> None:
                 os.close(descriptor)
 
         for staged, target in artifacts:
-            if file_identity(target) != reservations[target]:
+            if not _same_owned_file(file_identity(target), reservations[target]):
                 raise InvalidInputError(f"Output reservation changed unexpectedly: {target}")
             os.replace(staged, target)
             promoted.add(target)
@@ -139,13 +139,7 @@ def _promote_reserved_outputs(artifacts: tuple[tuple[Path, Path], ...]) -> None:
             expected = staged_identities[target] if target in promoted else reservation_identity
             try:
                 current = file_identity(target) if target.exists() else None
-                same_promoted_file = (
-                    target in promoted
-                    and current is not None
-                    and current.device == expected.device
-                    and current.inode == expected.inode
-                )
-                if current == expected or same_promoted_file:
+                if current is not None and _same_owned_file(current, expected):
                     target.unlink()
             except (InvalidInputError, OSError):
                 recovery_failed = True
@@ -162,4 +156,12 @@ def _identity_from_stat(details: os.stat_result) -> FileIdentity:
         size=details.st_size,
         modified_ns=details.st_mtime_ns,
         changed_ns=details.st_ctime_ns,
+    )
+
+
+def _same_owned_file(current: FileIdentity, expected: FileIdentity) -> bool:
+    return (
+        current.device == expected.device
+        and current.inode == expected.inode
+        and current.size == expected.size
     )
