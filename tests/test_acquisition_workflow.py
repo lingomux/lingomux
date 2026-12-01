@@ -7,6 +7,7 @@ from pytest import MonkeyPatch
 from lingomux.acquisition.provider import (
     AcquisitionProviderCapabilities,
     AcquisitionProviderIdentity,
+    AcquisitionRequestLimits,
     ProviderAttribution,
     SubtitleCandidate,
     SubtitleDownloadResult,
@@ -109,6 +110,22 @@ def test_acquire_media_subtitle_downloads_ranked_match(tmp_path: Path) -> None:
     assert report.candidate_id == "file:501"
     assert report.media_hash_match is True
     assert report.synchronized is False
+
+
+def test_acquire_media_subtitle_rechecks_provider_size(tmp_path: Path) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(b"fixture")
+    output = tmp_path / "Example.Film.2026.fa.srt"
+
+    with pytest.raises(InvalidInputError, match="byte limit"):
+        acquire_media_subtitle(
+            FixtureProvider(),
+            media,
+            language="fa",
+            limits=AcquisitionRequestLimits(max_download_bytes=10),
+        )
+
+    assert not output.exists()
 
 
 def test_acquire_media_subtitle_can_use_an_output_directory(tmp_path: Path) -> None:

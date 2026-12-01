@@ -82,7 +82,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ACQ-001 | P1 | Complete | Define media identity fields | None | A typed record covers title, year, season, episode, duration, file size, hashes, release group, frame rate, and edition evidence |
 | ACQ-002 | P1 | Complete | Define a subtitle acquisition provider protocol | `ACQ-001` | Search and download contracts expose provider IDs, candidate metadata, limits, attribution, and a terms URL |
 | ACQ-003 | P1 | Complete | Rank acquisition candidates | `ACQ-001`, `ACQ-002`, `LANG-001` | Each score is explained and penalizes duration, frame-rate, episode, edition, subtype, and release mismatches |
-| ACQ-004 | P0 | In progress | Quarantine downloaded files and archives | `ACQ-002` | Size, nesting, extension, path traversal, decompression ratio, encoding, and cue-count limits reject hostile input |
+| ACQ-004 | P0 | Complete | Quarantine downloaded files and archives | `ACQ-002` | Size, nesting, extension, path traversal, decompression ratio, encoding, and cue-count limits reject hostile input |
 | ACQ-005 | P1 | Complete | Handle credentials and network consent | `ACQ-002` | Secrets come only from documented settings, logs redact them, and every search or download requires explicit consent |
 | ACQ-006 | P2 | In progress | Add the first official subtitle API adapter | `ACQ-002`, `ACQ-004`, `ACQ-005` | The adapter uses a documented API, has mocked contract tests, records rate limits and terms, and supports attribution |
 | ACQ-007 | P1 | Blocked | Record acquisition and removal provenance | `ACQ-002`, `MAN-003` | Manifests store provider, candidate ID, release evidence, attribution, retrieval time, terms reference, and removal reason |

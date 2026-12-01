@@ -8,7 +8,11 @@ from lingomux.acquisition.archive import (
     inspect_subtitle_archive,
     select_subtitle_archive_entry,
 )
-from lingomux.acquisition.download import PreparedSubtitleDownload, prepare_subtitle_download
+from lingomux.acquisition.download import (
+    PreparedSubtitleDownload,
+    SubtitleDownloadPolicy,
+    prepare_subtitle_download,
+)
 from lingomux.acquisition.fingerprint import opensubtitles_movie_hash
 from lingomux.acquisition.models import (
     FrameRate,
@@ -69,6 +73,7 @@ __all__ = [
     "SubtitleCandidate",
     "SubtitleCandidateRanking",
     "SubtitleDownloadResult",
+    "SubtitleDownloadPolicy",
     "SubtitleSearchRequest",
     "SubtitleSearchResult",
     "extract_inspected_subtitle_archive",

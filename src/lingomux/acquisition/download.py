@@ -3,7 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from lingomux.acquisition.archive import (
+    ArchivePolicy,
     extract_inspected_subtitle_archive,
     inspect_subtitle_archive,
     select_subtitle_archive_entry,
@@ -23,6 +26,13 @@ DOWNLOAD_MEDIA_TYPES = {
 }
 
 
+class SubtitleDownloadPolicy(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    maximum_download_bytes: int = Field(default=20_000_000, gt=0)
+    maximum_cues: int = Field(default=100_000, gt=0, le=1_000_000)
+
+
 @dataclass(frozen=True, slots=True)
 class PreparedSubtitleDownload:
     result: SubtitleDownloadResult
@@ -34,7 +44,10 @@ def prepare_subtitle_download(
     working_directory: Path,
     *,
     archive_member: str | None = None,
+    policy: SubtitleDownloadPolicy | None = None,
 ) -> PreparedSubtitleDownload:
+    rules = policy or SubtitleDownloadPolicy()
+    _validate_download_size(result, rules)
     suffix = Path(result.file_name).suffix.casefold()
     if suffix != ".zip":
         if archive_member is not None:
@@ -47,8 +60,15 @@ def prepare_subtitle_download(
         raise InvalidInputError(
             f"Cannot create subtitle download directory: {working_directory}"
         ) from error
-    archive_path = write_subtitle_download(result, working_directory / result.file_name)
-    inspection = inspect_subtitle_archive(archive_path)
+    archive_path = write_subtitle_download(
+        result,
+        working_directory / result.file_name,
+        policy=rules,
+    )
+    inspection = inspect_subtitle_archive(
+        archive_path,
+        policy=ArchivePolicy(maximum_archive_bytes=rules.maximum_download_bytes),
+    )
     selected = select_subtitle_archive_entry(inspection, member_path=archive_member)
     extraction = extract_inspected_subtitle_archive(
         inspection,
@@ -59,12 +79,14 @@ def prepare_subtitle_download(
         for item in extraction.entries
         if item.archive_path.casefold() == selected.path.casefold()
     )
+    extracted_path = Path(extracted.output_path)
     try:
-        content = Path(extracted.output_path).read_bytes()
+        content = extracted_path.read_bytes()
     except OSError as error:
         raise InvalidInputError(
             f"Cannot read selected subtitle archive member: {selected.path}"
         ) from error
+    _validate_text_subtitle(extracted_path, rules, content=content)
     prepared = result.model_copy(
         update={
             "file_name": Path(selected.path).name,
@@ -80,7 +102,10 @@ def write_subtitle_download(
     output: Path,
     *,
     overwrite: bool = False,
+    policy: SubtitleDownloadPolicy | None = None,
 ) -> Path:
+    rules = policy or SubtitleDownloadPolicy()
+    _validate_download_size(result, rules)
     source_suffix = Path(result.file_name).suffix.casefold()
     output_suffix = output.suffix.casefold()
     if output_suffix not in SUPPORTED_DOWNLOAD_SUFFIXES:
@@ -94,7 +119,7 @@ def write_subtitle_download(
     staged = temporary_sibling(target)
     try:
         staged.write_bytes(result.content)
-        _validate_staged_download(staged)
+        _validate_staged_download(staged, rules)
         promote_outputs(((staged, target),), overwrite=overwrite)
     except OSError as error:
         raise InvalidInputError(f"Cannot write downloaded subtitle: {target}") from error
@@ -103,13 +128,44 @@ def write_subtitle_download(
     return target
 
 
-def _validate_staged_download(path: Path) -> None:
+def _validate_download_size(
+    result: SubtitleDownloadResult,
+    policy: SubtitleDownloadPolicy,
+) -> None:
+    if result.size_bytes > policy.maximum_download_bytes:
+        raise InvalidInputError(
+            f"Downloaded subtitle exceeds the {policy.maximum_download_bytes} byte limit"
+        )
+
+
+def _validate_staged_download(path: Path, policy: SubtitleDownloadPolicy) -> None:
     suffix = path.suffix.casefold()
     if suffix == ".zip":
-        inspect_subtitle_archive(path)
+        inspect_subtitle_archive(
+            path,
+            policy=ArchivePolicy(maximum_archive_bytes=policy.maximum_download_bytes),
+        )
         return
     if suffix not in PARSEABLE_DOWNLOAD_SUFFIXES:
         return
+    _validate_text_subtitle(path, policy)
+
+
+def _validate_text_subtitle(
+    path: Path,
+    policy: SubtitleDownloadPolicy,
+    *,
+    content: bytes | None = None,
+) -> None:
+    try:
+        raw_content = path.read_bytes() if content is None else content
+        raw_content.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise InvalidInputError(f"Downloaded subtitle is not valid UTF-8: {path.name}") from error
+    except OSError as error:
+        raise InvalidInputError(f"Cannot read downloaded subtitle: {path}") from error
     document = read_subtitle(path)
     if not document.cues:
         raise InvalidInputError("Downloaded subtitle contains no cues")
+    if len(document.cues) > policy.maximum_cues:
+        raise InvalidInputError(f"Downloaded subtitle exceeds the {policy.maximum_cues} cue limit")

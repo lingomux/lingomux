@@ -4,7 +4,11 @@ from pathlib import Path
 import pytest
 from pytest import MonkeyPatch
 
-from lingomux.acquisition.download import prepare_subtitle_download, write_subtitle_download
+from lingomux.acquisition.download import (
+    SubtitleDownloadPolicy,
+    prepare_subtitle_download,
+    write_subtitle_download,
+)
 from lingomux.acquisition.provider import ProviderAttribution, SubtitleDownloadResult
 from lingomux.errors import InvalidInputError
 
@@ -82,6 +86,53 @@ def test_write_subtitle_download_rejects_empty_srt(tmp_path: Path) -> None:
         write_subtitle_download(result, tmp_path / "Example.fa.srt")
 
 
+def test_write_subtitle_download_enforces_post_download_size(tmp_path: Path) -> None:
+    result = download_result()
+    output = tmp_path / "Example.fa.srt"
+
+    with pytest.raises(InvalidInputError, match="byte limit"):
+        write_subtitle_download(
+            result,
+            output,
+            policy=SubtitleDownloadPolicy(maximum_download_bytes=result.size_bytes - 1),
+        )
+
+    assert not output.exists()
+
+
+def test_write_subtitle_download_rejects_non_utf8_ass(tmp_path: Path) -> None:
+    result = download_result().model_copy(
+        update={
+            "file_name": "Example.fa.ass",
+            "media_type": "text/x-ssa",
+            "content": b"[Script Info]\n\xff",
+        }
+    )
+    output = tmp_path / "Example.fa.ass"
+
+    with pytest.raises(InvalidInputError, match="not valid UTF-8"):
+        write_subtitle_download(result, output)
+
+    assert not output.exists()
+
+
+def test_write_subtitle_download_enforces_cue_limit(tmp_path: Path) -> None:
+    content = (
+        b"1\n00:00:00,000 --> 00:00:01,000\nFirst\n\n2\n00:00:02,000 --> 00:00:03,000\nSecond\n"
+    )
+    result = download_result().model_copy(update={"content": content})
+    output = tmp_path / "Example.fa.srt"
+
+    with pytest.raises(InvalidInputError, match="1 cue limit"):
+        write_subtitle_download(
+            result,
+            output,
+            policy=SubtitleDownloadPolicy(maximum_cues=1),
+        )
+
+    assert not output.exists()
+
+
 def test_write_subtitle_download_rejects_invalid_zip(tmp_path: Path) -> None:
     result = download_result().model_copy(
         update={
@@ -130,6 +181,22 @@ def test_prepare_subtitle_download_rejects_member_for_plain_file(tmp_path: Path)
             tmp_path,
             archive_member="Example.fa.srt",
         )
+
+
+def test_prepare_subtitle_download_rejects_non_utf8_archive_member(tmp_path: Path) -> None:
+    archive = tmp_path / "source.zip"
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as package:
+        package.writestr("Example.fa.srt", b"\xff")
+    result = download_result().model_copy(
+        update={
+            "file_name": "Example.zip",
+            "media_type": "application/zip",
+            "content": archive.read_bytes(),
+        }
+    )
+
+    with pytest.raises(InvalidInputError, match="not valid UTF-8"):
+        prepare_subtitle_download(result, tmp_path / "work")
 
 
 def test_prepare_subtitle_download_reports_directory_failure(

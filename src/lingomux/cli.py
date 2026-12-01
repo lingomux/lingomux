@@ -17,7 +17,7 @@ from lingomux.acquisition import (
     SubtitleAcquisitionProvider,
     acquire_media_subtitle,
 )
-from lingomux.acquisition.download import write_subtitle_download
+from lingomux.acquisition.download import SubtitleDownloadPolicy, write_subtitle_download
 from lingomux.acquisition.opensubtitles import opensubtitles_from_environment
 from lingomux.acquisition.search import search_media_subtitles, search_named_subtitles
 from lingomux.acquisition.selection import select_download_candidate
@@ -252,7 +252,12 @@ def fetch_subtitle(
         )
         candidate = select_download_candidate(report.ranking, candidate_id=candidate_id)
         downloaded = provider.download(candidate, limits=limits)
-        written = write_subtitle_download(downloaded, output, overwrite=overwrite)
+        written = write_subtitle_download(
+            downloaded,
+            output,
+            overwrite=overwrite,
+            policy=SubtitleDownloadPolicy(maximum_download_bytes=max_bytes),
+        )
     except LingoMuxError as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
@@ -362,7 +367,12 @@ def fetch_title(
         )
         candidate = select_download_candidate(report.ranking, candidate_id=candidate_id)
         downloaded = provider.download(candidate, limits=limits)
-        written = write_subtitle_download(downloaded, output, overwrite=overwrite)
+        written = write_subtitle_download(
+            downloaded,
+            output,
+            overwrite=overwrite,
+            policy=SubtitleDownloadPolicy(maximum_download_bytes=max_bytes),
+        )
     except (LingoMuxError, ValueError) as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error

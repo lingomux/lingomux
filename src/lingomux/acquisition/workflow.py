@@ -5,7 +5,11 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from lingomux.acquisition.download import prepare_subtitle_download, write_subtitle_download
+from lingomux.acquisition.download import (
+    SubtitleDownloadPolicy,
+    prepare_subtitle_download,
+    write_subtitle_download,
+)
 from lingomux.acquisition.provider import (
     AcquisitionRequestLimits,
     SubtitleAcquisitionProvider,
@@ -81,6 +85,9 @@ def acquire_media_subtitle(
         allow_tied_best=allow_tied_best,
     )
     downloaded = provider.download(candidate, limits=request_limits)
+    download_policy = SubtitleDownloadPolicy(
+        maximum_download_bytes=request_limits.max_download_bytes
+    )
     sync_report: AudioSyncReport | None = None
 
     with tempfile.TemporaryDirectory(prefix="lingomux-acquire-") as temporary_directory:
@@ -88,6 +95,7 @@ def acquire_media_subtitle(
             downloaded,
             Path(temporary_directory),
             archive_member=archive_member,
+            policy=download_policy,
         )
         selected_download = prepared.result
         source_suffix = Path(selected_download.file_name).suffix.casefold()
@@ -103,7 +111,11 @@ def acquire_media_subtitle(
             if target.suffix.casefold() != ".srt":
                 raise InvalidInputError("Audio-synchronized output must use the .srt extension")
             staged_download = Path(temporary_directory) / selected_download.file_name
-            written_download = write_subtitle_download(selected_download, staged_download)
+            written_download = write_subtitle_download(
+                selected_download,
+                staged_download,
+                policy=download_policy,
+            )
             sync_report = synchronize_subtitle_to_audio(
                 media,
                 written_download,
@@ -117,7 +129,12 @@ def acquire_media_subtitle(
             )
             written = Path(sync_report.output)
         else:
-            written = write_subtitle_download(selected_download, target, overwrite=overwrite)
+            written = write_subtitle_download(
+                selected_download,
+                target,
+                overwrite=overwrite,
+                policy=download_policy,
+            )
 
     return SubtitleAcquisitionReport(
         output=str(written),
