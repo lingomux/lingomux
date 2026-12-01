@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pytest import MonkeyPatch, raises
+from pytest import MonkeyPatch, mark, raises
 
 from lingomux.acquisition.identity import media_identity_from_name, media_identity_from_path
 from lingomux.errors import InvalidInputError
@@ -13,6 +13,28 @@ def test_media_identity_reads_common_episode_filename() -> None:
     assert identity.season == 2
     assert identity.episode == 3
     assert identity.year is None
+
+
+@mark.parametrize(
+    ("file_name", "title", "season", "episode"),
+    [
+        ("Example.Show.2x03.1080p.WEB.mkv", "Example Show", 2, 3),
+        ("Example Show - 02x003 - Episode Title.mp4", "Example Show", 2, 3),
+        ("Example.Show.Season.2.Episode.3.WEB.mkv", "Example Show", 2, 3),
+        ("Example_Show_Season_02_Ep_003.mkv", "Example Show", 2, 3),
+    ],
+)
+def test_media_identity_reads_alternate_episode_filenames(
+    file_name: str,
+    title: str,
+    season: int,
+    episode: int,
+) -> None:
+    identity = media_identity_from_path(Path(file_name))
+
+    assert identity.title == title
+    assert identity.season == season
+    assert identity.episode == episode
 
 
 def test_media_identity_reads_film_year() -> None:

@@ -10,7 +10,14 @@ from lingomux.acquisition.fingerprint import (
 from lingomux.acquisition.models import MediaIdentity, MediaIdentityEvidence
 from lingomux.errors import InvalidInputError
 
-EPISODE_TOKEN = re.compile(r"(?i)(?:^|[ ._-])S(?P<season>\d{1,2})E(?P<episode>\d{1,3})(?:$|[ ._-])")
+EPISODE_TOKENS = (
+    re.compile(r"(?i)(?:^|[ ._-])S(?P<season>\d{1,2})E(?P<episode>\d{1,3})(?:$|[ ._-])"),
+    re.compile(r"(?i)(?:^|[ ._-])(?P<season>\d{1,2})x(?P<episode>\d{1,3})(?:$|[ ._-])"),
+    re.compile(
+        r"(?i)(?:^|[ ._-])Season[ ._-]*(?P<season>\d{1,2})"
+        r"[ ._-]*(?:Episode|Ep|E)[ ._-]*(?P<episode>\d{1,3})(?:$|[ ._-])"
+    ),
+)
 YEAR_TOKEN = re.compile(r"(?:^|[ ._(\[])(?P<year>18[789]\d|19\d{2}|20\d{2}|21\d{2})(?:$|[ ._)\]])")
 TITLE_SEPARATOR = re.compile(r"[._]+")
 SPACE_RUN = re.compile(r"\s+")
@@ -26,7 +33,7 @@ def media_identity_from_path(
     include_fingerprint: bool = False,
 ) -> MediaIdentity:
     stem = path.stem.strip()
-    episode_match = EPISODE_TOKEN.search(stem)
+    episode_match = _find_episode_token(stem)
     year_match = YEAR_TOKEN.search(stem)
     inferred_year = int(year_match.group("year")) if year_match is not None else None
     inferred_season = int(episode_match.group("season")) if episode_match is not None else None
@@ -74,6 +81,15 @@ def media_identity_from_path(
         file_size_bytes=file_size_bytes or None,
         hashes=hashes,
         evidence=evidence,
+    )
+
+
+def _find_episode_token(stem: str) -> re.Match[str] | None:
+    matches = (pattern.search(stem) for pattern in EPISODE_TOKENS)
+    return min(
+        (match for match in matches if match is not None),
+        key=lambda item: item.start(),
+        default=None,
     )
 
 
