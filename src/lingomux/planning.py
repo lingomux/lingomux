@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict, field_serializer
 
 from lingomux.errors import InvalidInputError
 from lingomux.languages import languages_match, normalize_language_tag, normalize_translation_target
@@ -26,6 +27,13 @@ class PlanStep(BaseModel):
     encodes_media: bool = False
 
 
+def _freeze_plan_steps(value: Sequence[PlanStep]) -> Sequence[PlanStep]:
+    return tuple(value)
+
+
+ImmutablePlanSteps = Annotated[Sequence[PlanStep], AfterValidator(_freeze_plan_steps)]
+
+
 class PipelinePlan(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -39,7 +47,11 @@ class PipelinePlan(BaseModel):
     output: str | None = None
     already_present: bool = False
     ready_to_run: bool
-    steps: list[PlanStep]
+    steps: ImmutablePlanSteps
+
+    @field_serializer("steps")
+    def serialize_steps(self, value: Sequence[PlanStep]) -> list[PlanStep]:
+        return list(value)
 
 
 def plan_pipeline(

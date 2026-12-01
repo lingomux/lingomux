@@ -1,10 +1,60 @@
 from __future__ import annotations
 
+from collections.abc import Iterator, Mapping
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
+from typing import Annotated, cast
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, field_serializer
+
+
+class _FrozenJsonMapping(Mapping[str, JsonValue]):
+    __slots__ = ("_values",)
+
+    def __init__(self, values: Mapping[str, JsonValue]) -> None:
+        self._values = dict(values)
+
+    def __getitem__(self, key: str) -> JsonValue:
+        return self._values[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._values)
+
+    def __len__(self) -> int:
+        return len(self._values)
+
+
+def _freeze_json_value(value: JsonValue) -> JsonValue:
+    if isinstance(value, dict):
+        frozen = _FrozenJsonMapping({key: _freeze_json_value(item) for key, item in value.items()})
+        return cast(JsonValue, frozen)
+    if isinstance(value, list):
+        return cast(JsonValue, tuple(_freeze_json_value(item) for item in value))
+    return value
+
+
+def _freeze_json_mapping(value: Mapping[str, JsonValue]) -> Mapping[str, JsonValue]:
+    return _FrozenJsonMapping({key: _freeze_json_value(item) for key, item in value.items()})
+
+
+def _serialize_json_value(value: JsonValue) -> JsonValue:
+    if isinstance(value, Mapping):
+        serialized = {
+            str(key): _serialize_json_value(item)
+            for key, item in cast(Mapping[object, JsonValue], value).items()
+        }
+        return cast(JsonValue, serialized)
+    if isinstance(value, tuple):
+        return cast(
+            JsonValue,
+            [_serialize_json_value(item) for item in cast(tuple[JsonValue, ...], value)],
+        )
+    return value
+
+
+ImmutableJsonValue = Annotated[JsonValue, AfterValidator(_freeze_json_value)]
+ImmutableJsonMapping = Annotated[Mapping[str, JsonValue], AfterValidator(_freeze_json_mapping)]
 
 
 class CommandFieldKind(StrEnum):
@@ -42,7 +92,11 @@ class CommandRisk(BaseModel):
     title: str = Field(min_length=1, max_length=100)
     detail: str = Field(min_length=1, max_length=500)
     trigger_field: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]*$")
-    trigger_value: JsonValue = True
+    trigger_value: ImmutableJsonValue = True
+
+    @field_serializer("trigger_value")
+    def serialize_trigger_value(self, value: JsonValue) -> JsonValue:
+        return _serialize_json_value(value)
 
 
 class CommandField(BaseModel):
@@ -54,7 +108,7 @@ class CommandField(BaseModel):
     value_kind: CommandValueKind
     help: str = Field(default="", max_length=2_000)
     required: bool = False
-    default: JsonValue = None
+    default: ImmutableJsonValue = None
     choices: tuple[str, ...] = ()
     minimum: int | float | None = None
     maximum: int | float | None = None
@@ -71,6 +125,10 @@ class CommandField(BaseModel):
     path_exists: bool = False
     suffixes: tuple[str, ...] = ()
 
+    @field_serializer("default")
+    def serialize_default(self, value: JsonValue) -> JsonValue:
+        return _serialize_json_value(value)
+
 
 class CommandDefinition(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -86,8 +144,12 @@ class CommandRequest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     command: str = Field(pattern=r"^[a-z][a-z0-9-]*$")
-    values: dict[str, JsonValue] = Field(default_factory=dict)
+    values: ImmutableJsonMapping = Field(default_factory=dict, validate_default=True)
     shell: ShellKind = ShellKind.POWERSHELL
+
+    @field_serializer("values")
+    def serialize_values(self, value: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
+        return {key: _serialize_json_value(item) for key, item in value.items()}
 
 
 class CommandPreview(BaseModel):
@@ -156,4 +218,8 @@ class StudioStatus(BaseModel):
 
     version: str = Field(min_length=1, max_length=100)
     workspace: Path
-    capabilities: tuple[JsonValue, ...] = ()
+    capabilities: tuple[ImmutableJsonValue, ...] = ()
+
+    @field_serializer("capabilities")
+    def serialize_capabilities(self, value: tuple[JsonValue, ...]) -> list[JsonValue]:
+        return [_serialize_json_value(item) for item in value]

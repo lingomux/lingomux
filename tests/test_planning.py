@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import cast
 
 import pytest
 from pytest import MonkeyPatch
@@ -39,6 +40,19 @@ def test_plan_stops_when_target_track_exists(monkeypatch: MonkeyPatch) -> None:
     assert not plan.ready_to_run
     assert plan.steps[1].status == "planned"
     assert plan.steps[-1].status == "skipped"
+
+
+def test_plan_steps_are_immutable(monkeypatch: MonkeyPatch) -> None:
+    def fake_probe(_path: Path) -> MediaReport:
+        return report_with_subtitles()
+
+    monkeypatch.setattr("lingomux.planning.probe_media", fake_probe)
+
+    plan = plan_pipeline(Path("film.mkv"), target_language="fa")
+
+    assert isinstance(plan.steps, tuple)
+    with pytest.raises(AttributeError):
+        cast(list[object], plan.steps).append(plan.steps[0])
 
 
 @pytest.mark.parametrize("codec", ["hdmv_pgs_subtitle", "dvd_subtitle"])

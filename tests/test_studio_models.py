@@ -1,5 +1,7 @@
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import cast
 
 import pytest
 from pydantic import ValidationError
@@ -62,6 +64,28 @@ def test_command_field_keeps_numeric_bounds() -> None:
 def test_command_request_rejects_unknown_fields() -> None:
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         CommandRequest(command="inspect", values={}, unexpected=True)  # type: ignore[call-arg]
+
+
+def test_command_request_values_are_deeply_immutable() -> None:
+    request = CommandRequest(
+        command="inspect",
+        values={
+            "options": {"language": "fa"},
+            "tracks": [1, 2],
+        },
+    )
+
+    assert isinstance(request.values, Mapping)
+    with pytest.raises(TypeError):
+        cast(dict[str, object], request.values)["changed"] = True
+    with pytest.raises(TypeError):
+        cast(dict[str, object], request.values["options"])["language"] = "en"
+    with pytest.raises(AttributeError):
+        cast(list[object], request.values["tracks"]).append(3)
+    assert request.model_dump(mode="json")["values"] == {
+        "options": {"language": "fa"},
+        "tracks": [1, 2],
+    }
 
 
 def test_command_names_reject_shell_syntax() -> None:
@@ -148,3 +172,34 @@ def test_command_risk_records_conditional_consent() -> None:
         "allow_model_download"
     )
     assert request.acknowledged_risks == (StudioRiskKind.MODEL_DOWNLOAD,)
+
+
+def test_studio_json_fields_are_deeply_immutable() -> None:
+    field = CommandField(
+        name="tracks",
+        label="Tracks",
+        field_kind=CommandFieldKind.OPTION,
+        value_kind=CommandValueKind.TEXT,
+        default={"indexes": [1, 2]},
+    )
+    risk = CommandRisk(
+        kind=StudioRiskKind.NETWORK_ACCESS,
+        title="Network access",
+        detail="The command contacts a subtitle provider.",
+        trigger_value={"providers": ["opensubtitles"]},
+    )
+    status = StudioStatus(
+        version="0.1.0a1",
+        workspace=Path("C:/Films"),
+        capabilities=({"tools": ["ffmpeg"]},),
+    )
+
+    for value in (field.default, risk.trigger_value, status.capabilities[0]):
+        with pytest.raises(TypeError):
+            cast(dict[str, object], value)["changed"] = True
+
+    with pytest.raises(AttributeError):
+        cast(list[object], cast(Mapping[str, object], field.default)["indexes"]).append(3)
+    assert field.model_dump(mode="json")["default"] == {"indexes": [1, 2]}
+    assert risk.model_dump(mode="json")["trigger_value"] == {"providers": ["opensubtitles"]}
+    assert status.model_dump(mode="json")["capabilities"] == [{"tools": ["ffmpeg"]}]

@@ -70,7 +70,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | CORE-005 | P1 | Blocked | Save resumable job state | `CORE-004`, `MAN-002` | An interrupted job resumes after the last verified stage without repeating provider or media work |
 | CORE-006 | P1 | Complete | Publish a versioned manifest JSON Schema | None | Schema files validate generated manifests in tests and state their compatibility rules |
 | CORE-007 | P1 | Blocked | Add manifest migrations | `CORE-006` | A command upgrades every supported old manifest and preserves fields that remain valid |
-| CORE-008 | P1 | Ready, GFI | Make frozen models deeply immutable | None | Lists and mappings inside frozen public models cannot be changed after validation; regression tests cover each contract |
+| CORE-008 | P1 | Complete | Make frozen models deeply immutable | None | Lists and mappings inside frozen public models cannot be changed after validation; regression tests cover each contract |
 | CORE-009 | P2 | In progress | Emit structured progress events | `CORE-004` | Callers receive stage start, progress, warning, completion, and failure events without parsing CLI prose |
 | CORE-010 | P2 | Blocked | Add cooperative cancellation | `CORE-004`, `CORE-009` | Provider and subprocess work stops cleanly, temporary artifacts are removed, and saved job state remains valid |
 | CORE-011 | P1 | Complete | Reuse accepted automatic target sidecars | `ACQ-015` | Provider, translated, and transcribed targets use content-addressed names and a later run selects them without repeating the expensive stage |
