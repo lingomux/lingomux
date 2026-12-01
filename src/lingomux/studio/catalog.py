@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 from enum import Enum
-from pathlib import Path
-from typing import Protocol, cast
+from pathlib import Path, PurePath
+from typing import Literal, Protocol, cast, get_args, get_origin
 
 from pydantic import JsonValue
-from typer._types import TyperChoice
 from typer.core import TyperGroup, TyperOption
-from typer.models import TyperPath
 
 from lingomux.studio.models import (
     CommandDefinition,
@@ -45,7 +43,6 @@ COMMAND_CAPABILITIES: dict[str, tuple[str, ...]] = {
 
 class CatalogParameter(Protocol):
     name: str | None
-    type: object
     required: bool
     default: object
     metavar: str | None
@@ -121,20 +118,9 @@ def _command_field(command_name: str, parameter: CatalogParameter) -> CommandFie
     options = parameter.opts if is_option else []
     negative_options = parameter.secondary_opts if is_option else []
     option = _preferred_option(options)
-    parameter_type = parameter.type
-    minimum = _numeric_bound(parameter_type, "min")
-    maximum = _numeric_bound(parameter_type, "max")
-    path_type = parameter_type if isinstance(parameter_type, TyperPath) else None
-    choice_type = (
-        cast(TyperChoice[object], parameter_type)
-        if isinstance(parameter_type, TyperChoice)
-        else None
-    )
-    choices = (
-        tuple(_display_value(choice) for choice in choice_type.choices)
-        if choice_type is not None
-        else ()
-    )
+    minimum = _numeric_bound(parameter, "min")
+    maximum = _numeric_bound(parameter, "max")
+    choices = tuple(_display_value(choice) for choice in _choice_values(parameter))
     name = parameter.name or "value"
     return CommandField(
         name=name,
@@ -152,9 +138,9 @@ def _command_field(command_name: str, parameter: CatalogParameter) -> CommandFie
         aliases=tuple(item for item in options if item != option),
         negative_option=_preferred_option(negative_options),
         multiple=parameter.multiple,
-        file_okay=path_type.file_okay if path_type is not None else True,
-        directory_okay=path_type.dir_okay if path_type is not None else False,
-        path_exists=path_type.exists if path_type is not None else False,
+        file_okay=_path_setting(parameter, "file_okay", True),
+        directory_okay=_path_setting(parameter, "dir_okay", False),
+        path_exists=_path_setting(parameter, "exists", False),
         suffixes=FIELD_SUFFIXES.get((command_name, name), ()),
     )
 
@@ -162,11 +148,16 @@ def _command_field(command_name: str, parameter: CatalogParameter) -> CommandFie
 def _value_kind(parameter: CatalogParameter) -> CommandValueKind:
     if isinstance(parameter, TyperOption) and parameter.is_bool_flag:
         return CommandValueKind.BOOLEAN
-    parameter_type = parameter.type
-    if isinstance(parameter_type, TyperPath):
+    if _is_path_parameter(parameter):
         return CommandValueKind.PATH
-    if isinstance(parameter_type, TyperChoice):
+    if _choice_values(parameter):
         return CommandValueKind.CHOICE
+    annotation = _base_annotation(_parameter_annotation(parameter))
+    if annotation is int:
+        return CommandValueKind.INTEGER
+    if annotation is float:
+        return CommandValueKind.FLOAT
+    parameter_type = _parameter_type(parameter)
     if type(parameter_type).__name__ in {"IntParamType", "IntRange"}:
         return CommandValueKind.INTEGER
     if type(parameter_type).__name__ in {"FloatParamType", "FloatRange"}:
@@ -206,11 +197,73 @@ def _display_value(value: object) -> str:
     return str(value)
 
 
-def _numeric_bound(parameter_type: object, name: str) -> int | float | None:
+def _numeric_bound(parameter: CatalogParameter, name: str) -> int | float | None:
+    annotation = _base_annotation(_parameter_annotation(parameter))
+    if annotation is int or annotation is float:
+        value = getattr(parameter, name, None)
+        if isinstance(value, int | float):
+            return value
+    parameter_type = _parameter_type(parameter)
     if type(parameter_type).__name__ not in {"IntRange", "FloatRange"}:
         return None
     value = getattr(parameter_type, name, None)
     return value if isinstance(value, int | float) else None
+
+
+def _parameter_type(parameter: CatalogParameter) -> object | None:
+    return getattr(parameter, "type", None)
+
+
+def _parameter_annotation(parameter: CatalogParameter) -> object | None:
+    descriptor = getattr(parameter, "type_descriptor", None)
+    return getattr(descriptor, "annotation", None)
+
+
+def _parameter_info(parameter: CatalogParameter) -> object | None:
+    descriptor = getattr(parameter, "type_descriptor", None)
+    return getattr(descriptor, "parameter_info", None)
+
+
+def _base_annotation(annotation: object | None) -> object | None:
+    arguments = get_args(annotation)
+    if arguments and type(None) in arguments:
+        non_null = tuple(argument for argument in arguments if argument is not type(None))
+        if len(non_null) == 1:
+            return non_null[0]
+    return annotation
+
+
+def _choice_values(parameter: CatalogParameter) -> tuple[object, ...]:
+    parameter_type = _parameter_type(parameter)
+    values = getattr(parameter_type, "choices", None)
+    if isinstance(values, list | tuple):
+        return tuple(cast(list[object] | tuple[object, ...], values))
+
+    annotation = _base_annotation(_parameter_annotation(parameter))
+    if get_origin(annotation) is Literal:
+        return get_args(annotation)
+    if isinstance(annotation, type) and issubclass(annotation, Enum):
+        return tuple(annotation)
+    return ()
+
+
+def _is_path_parameter(parameter: CatalogParameter) -> bool:
+    parameter_type = _parameter_type(parameter)
+    if type(parameter_type).__name__ == "TyperPath":
+        return True
+    annotation = _base_annotation(_parameter_annotation(parameter))
+    return isinstance(annotation, type) and issubclass(annotation, PurePath)
+
+
+def _path_setting(parameter: CatalogParameter, name: str, default: bool) -> bool:
+    if not _is_path_parameter(parameter):
+        return default
+    parameter_type = _parameter_type(parameter)
+    value = getattr(parameter_type, name, None)
+    if isinstance(value, bool):
+        return value
+    value = getattr(_parameter_info(parameter), name, None)
+    return value if isinstance(value, bool) else default
 
 
 def _command_risks(

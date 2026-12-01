@@ -598,8 +598,9 @@ def test_verify_rejects_nonfinite_decode_seconds(tmp_path: Path) -> None:
         ],
     )
 
-    assert result.exit_code == 1
-    assert "finite nonnegative" in result.stderr
+    assert result.exit_code == 2
+    assert "--decode-seconds" in result.stderr
+    assert "greater than or equal" in result.stderr
 
 
 def test_run_rejects_nonfinite_decode_seconds(tmp_path: Path) -> None:
@@ -627,8 +628,9 @@ def test_run_rejects_nonfinite_decode_seconds(tmp_path: Path) -> None:
         ],
     )
 
-    assert result.exit_code == 1
-    assert "finite nonnegative" in result.stderr
+    assert result.exit_code == 2
+    assert "--decode-seconds" in result.stderr
+    assert "greater than or equal" in result.stderr
 
 
 def test_sync_rejects_nonfinite_minimum_coverage(tmp_path: Path) -> None:
@@ -650,8 +652,9 @@ def test_sync_rejects_nonfinite_minimum_coverage(tmp_path: Path) -> None:
         ],
     )
 
-    assert result.exit_code == 1
-    assert "finite number from 0 to 1" in result.stderr
+    assert result.exit_code == 2
+    assert "--minimum-coverage" in result.stderr
+    assert "less than or equal" in result.stderr
 
 
 def test_sync_json_can_include_sampled_anchors(tmp_path: Path) -> None:

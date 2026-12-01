@@ -51,6 +51,15 @@ def test_catalog_records_boolean_pairs() -> None:
     assert open_browser.negative_option == "--no-open"
 
 
+def test_catalog_records_literal_choices() -> None:
+    catalog = build_command_catalog(cli_group())
+    translate = next(command for command in catalog if command.name == "translate")
+    provider = next(field for field in translate.fields if field.name == "provider_name")
+
+    assert provider.value_kind is CommandValueKind.CHOICE
+    assert provider.choices == ("argos", "ollama")
+
+
 def test_catalog_can_hide_recursive_ui_commands() -> None:
     catalog = build_command_catalog(cli_group(), excluded=frozenset({"review"}))
 
