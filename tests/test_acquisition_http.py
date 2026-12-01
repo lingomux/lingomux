@@ -4,7 +4,7 @@ import pytest
 
 from lingomux.acquisition.http import HttpPayload, ProviderHttpClient
 from lingomux.acquisition.network import ProviderNetworkPolicy
-from lingomux.errors import ExternalToolError, InvalidInputError
+from lingomux.errors import ExternalToolError, InvalidInputError, RetryableProviderError
 
 
 def test_provider_http_client_reads_bounded_json() -> None:
@@ -129,3 +129,76 @@ def test_provider_http_client_redacts_error_secret() -> None:
 
     assert secret not in str(captured.value)
     assert "[redacted]" in str(captured.value)
+
+
+def test_provider_http_client_marks_connection_failures_retryable() -> None:
+    def transport(
+        request: urllib.request.Request,
+        *,
+        timeout: float,
+        maximum_bytes: int,
+    ) -> HttpPayload:
+        raise OSError("temporary connection failure")
+
+    client = ProviderHttpClient(
+        provider_name="Example",
+        policy=ProviderNetworkPolicy(allow_network=True),
+        allowed_hosts=frozenset({"api.example.com"}),
+        transport=transport,
+    )
+
+    with pytest.raises(RetryableProviderError, match="temporary connection failure"):
+        client.request_json("GET", "https://api.example.com/search", headers={})
+
+
+@pytest.mark.parametrize("status", [408, 425, 429, 500, 502, 503, 504])
+def test_provider_http_client_marks_temporary_statuses_retryable(status: int) -> None:
+    def transport(
+        request: urllib.request.Request,
+        *,
+        timeout: float,
+        maximum_bytes: int,
+    ) -> HttpPayload:
+        return HttpPayload(
+            status=status,
+            final_url=request.full_url,
+            headers={},
+            content=b"try later",
+        )
+
+    client = ProviderHttpClient(
+        provider_name="Example",
+        policy=ProviderNetworkPolicy(allow_network=True),
+        allowed_hosts=frozenset({"api.example.com"}),
+        transport=transport,
+    )
+
+    with pytest.raises(RetryableProviderError, match=f"HTTP {status}"):
+        client.request_json("GET", "https://api.example.com/search", headers={})
+
+
+def test_provider_http_client_keeps_client_errors_permanent() -> None:
+    def transport(
+        request: urllib.request.Request,
+        *,
+        timeout: float,
+        maximum_bytes: int,
+    ) -> HttpPayload:
+        return HttpPayload(
+            status=400,
+            final_url=request.full_url,
+            headers={},
+            content=b"bad request",
+        )
+
+    client = ProviderHttpClient(
+        provider_name="Example",
+        policy=ProviderNetworkPolicy(allow_network=True),
+        allowed_hosts=frozenset({"api.example.com"}),
+        transport=transport,
+    )
+
+    with pytest.raises(ExternalToolError) as captured:
+        client.request_json("GET", "https://api.example.com/search", headers={})
+
+    assert not isinstance(captured.value, RetryableProviderError)

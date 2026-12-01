@@ -9,7 +9,14 @@ from typing import Protocol
 from urllib.parse import urlsplit
 
 from lingomux.acquisition.network import ProviderNetworkPolicy, redact_secret
-from lingomux.errors import ExternalToolError, InvalidInputError, sanitize_external_text
+from lingomux.errors import (
+    ExternalToolError,
+    InvalidInputError,
+    RetryableProviderError,
+    sanitize_external_text,
+)
+
+RETRYABLE_HTTP_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,13 +103,20 @@ class ProviderHttpClient:
             )
         except (OSError, urllib.error.URLError) as error:
             detail = redact_secret(sanitize_external_text(str(error)), self.secret)
-            raise ExternalToolError(f"{self.provider_name} request failed: {detail}") from error
+            raise RetryableProviderError(
+                f"{self.provider_name} request failed: {detail}"
+            ) from error
         self._validate_url(response.final_url)
         if not 200 <= response.status < 300:
             detail = sanitize_external_text(response.content, limit=500)
             detail = redact_secret(detail, self.secret)
             response_detail = detail or "empty response"
-            raise ExternalToolError(
+            error_type = (
+                RetryableProviderError
+                if response.status in RETRYABLE_HTTP_STATUSES
+                else ExternalToolError
+            )
+            raise error_type(
                 f"{self.provider_name} returned HTTP {response.status}: {response_detail}"
             )
         if len(response.content) > self.policy.maximum_response_bytes:
