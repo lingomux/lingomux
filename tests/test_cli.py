@@ -696,8 +696,16 @@ def test_sync_json_can_include_sampled_anchors(tmp_path: Path) -> None:
     assert included.exit_code == 0
     assert "sampled_anchors" not in json.loads(hidden.stdout)
     anchors = json.loads(included.stdout)["sampled_anchors"]
-    assert [anchor["candidate_cue_id"] for anchor in anchors] == ["1", "2", "3"]
-    assert "text" not in anchors[0]
+    assert anchors == [
+        {
+            "candidate_cue_id": cue_id,
+            "reference_cue_id": cue_id,
+            "candidate_time_us": timestamp,
+            "reference_time_us": timestamp,
+        }
+        for cue_id, timestamp in (("1", 1_500_000), ("2", 3_500_000), ("3", 5_500_000))
+    ]
+    assert all("text" not in anchor for anchor in anchors)
 
 
 def test_transcribe_reports_audio_selection(

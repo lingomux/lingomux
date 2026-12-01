@@ -133,7 +133,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | SYNC-004 | P1 | Blocked | Detect edition mismatches | `SYNC-001`, `SYNC-002` | Missing scenes, reordered regions, weak coverage, and inconsistent offsets stop automatic synchronization |
 | SYNC-005 | P1 | Blocked | Record synchronization evidence | `SYNC-001`, `MAN-003` | Anchor coverage, residual distribution, dropped cues, clipped cues, transform segments, and rejection reason are stored |
 | SYNC-006 | P2 | Blocked | Build a synchronization benchmark | `SYNC-001`, `SYNC-003` | Reports include median, p95, and worst boundary error for offset, frame-rate, alternate-cut, and false-match fixtures |
-| SYNC-007 | P1 | Ready, GFI | Export sampled text anchors for review | None | `sync --json` can include cue IDs and source and reference times without subtitle text by default |
+| SYNC-007 | P1 | Complete | Export sampled text anchors for review | None | `sync --json` can include cue IDs and source and reference times without subtitle text by default |
 
 ## Language, subtype, and format modeling
 
