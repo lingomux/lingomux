@@ -8,6 +8,12 @@ from lingomux.acquisition.archive import (
     inspect_subtitle_archive,
     select_subtitle_archive_entry,
 )
+from lingomux.acquisition.batch import (
+    SUPPORTED_BATCH_MEDIA_SUFFIXES,
+    BatchAcquisitionItem,
+    BatchAcquisitionPlan,
+    plan_directory_acquisition,
+)
 from lingomux.acquisition.download import (
     PreparedSubtitleDownload,
     SubtitleDownloadPolicy,
@@ -60,6 +66,8 @@ __all__ = [
     "ArchiveExtractionResult",
     "ArchiveInspection",
     "ArchivePolicy",
+    "BatchAcquisitionItem",
+    "BatchAcquisitionPlan",
     "ExtractedArchiveEntry",
     "FrameRate",
     "CandidateScoreReason",
@@ -79,6 +87,7 @@ __all__ = [
     "ProviderId",
     "ProviderNetworkPolicy",
     "ProviderAttribution",
+    "SUPPORTED_BATCH_MEDIA_SUFFIXES",
     "PreparedSubtitleDownload",
     "RankedSubtitleCandidate",
     "SubtitleAcquisitionProvider",
@@ -97,6 +106,7 @@ __all__ = [
     "opensubtitles_from_environment",
     "opensubtitles_identity",
     "opensubtitles_movie_hash",
+    "plan_directory_acquisition",
     "rank_subtitle_candidates",
     "unique_best_candidate",
 ]

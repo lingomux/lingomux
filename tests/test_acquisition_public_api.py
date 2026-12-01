@@ -85,3 +85,16 @@ def test_acquisition_exports_provider_registry_api() -> None:
         "AcquisitionQuotaPolicy",
         "AcquisitionRetryPolicy",
     } <= set(acquisition.__all__)
+
+
+def test_acquisition_exports_batch_planning_api() -> None:
+    assert acquisition.BatchAcquisitionItem.__name__ == "BatchAcquisitionItem"
+    assert acquisition.BatchAcquisitionPlan.__name__ == "BatchAcquisitionPlan"
+    assert callable(acquisition.plan_directory_acquisition)
+    assert ".mkv" in acquisition.SUPPORTED_BATCH_MEDIA_SUFFIXES
+    assert {
+        "BatchAcquisitionItem",
+        "BatchAcquisitionPlan",
+        "SUPPORTED_BATCH_MEDIA_SUFFIXES",
+        "plan_directory_acquisition",
+    } <= set(acquisition.__all__)
