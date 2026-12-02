@@ -12,9 +12,12 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationErr
 
 from lingomux.manifest import (
     ArtifactRecord,
+    JobManifest,
+    JobStatus,
     ManifestPathMode,
     PipelineManifest,
     file_sha256,
+    read_job_manifest_schema,
     read_manifest_schema,
 )
 
@@ -77,20 +80,27 @@ def verify_manifest(
     schema_version = parsed.get("schema_version")
     rendered_version = schema_version if isinstance(schema_version, str) else None
     try:
+        if schema_version == "3":
+            schema = read_manifest_schema()
+            manifest: PipelineManifest | JobManifest = PipelineManifest.model_validate(parsed)
+        elif schema_version == "4":
+            schema = read_job_manifest_schema()
+            manifest = JobManifest.model_validate(parsed)
+        else:
+            raise ValueError("unsupported manifest schema version")
         jsonschema.validate(
             parsed,
-            read_manifest_schema(),
+            schema,
             cls=jsonschema.Draft202012Validator,
         )
-        manifest = PipelineManifest.model_validate(parsed)
-    except (jsonschema.SchemaError, jsonschema.ValidationError, ValidationError):
+    except (jsonschema.SchemaError, jsonschema.ValidationError, ValidationError, ValueError):
         return ManifestVerificationReport(
             manifest_path=str(resolved),
             schema_version=rendered_version,
             issues=[
                 ManifestVerificationIssue(
                     code="manifest-schema",
-                    message="Manifest does not match the published version 3 schema",
+                    message="Manifest does not match a supported published schema",
                 )
             ],
         )
@@ -150,7 +160,9 @@ def _read_manifest_document(path: Path) -> dict[str, object] | ManifestVerificat
     return cast(dict[str, object], value)
 
 
-def _internal_issues(manifest: PipelineManifest) -> list[ManifestVerificationIssue]:
+def _internal_issues(
+    manifest: PipelineManifest | JobManifest,
+) -> list[ManifestVerificationIssue]:
     issues: list[ManifestVerificationIssue] = []
     artifact_roles = [artifact.role for artifact in (*manifest.inputs, *manifest.outputs)]
     duplicate_roles = sorted(role for role, count in Counter(artifact_roles).items() if count > 1)
@@ -180,38 +192,52 @@ def _internal_issues(manifest: PipelineManifest) -> list[ManifestVerificationIss
                 message=f"Completed job lists unavailable required tools: {', '.join(unavailable)}",
             )
         )
-    if manifest.status == "complete" and not manifest.verification.passed:
+    if isinstance(manifest, PipelineManifest) and not manifest.verification.passed:
         issues.append(
             ManifestVerificationIssue(
                 code="manifest-status",
                 message="Completed job contains failed media verification",
             )
         )
-    if len(manifest.steps) != len(set(manifest.steps)):
-        issues.append(
-            ManifestVerificationIssue(
-                code="manifest-steps",
-                message="Manifest stage names must be unique",
-            )
-        )
-    for count_name in (
-        "lint_error_count",
-        "lint_warning_count",
-        "translation_error_count",
-        "translation_warning_count",
-    ):
-        if cast(int, getattr(manifest, count_name)) < 0:
+    if isinstance(manifest, PipelineManifest):
+        if len(manifest.steps) != len(set(manifest.steps)):
             issues.append(
                 ManifestVerificationIssue(
-                    code="manifest-count",
-                    message=f"Manifest count {count_name} cannot be negative",
+                    code="manifest-steps",
+                    message="Manifest stage names must be unique",
                 )
             )
+        for count_name in (
+            "lint_error_count",
+            "lint_warning_count",
+            "translation_error_count",
+            "translation_warning_count",
+        ):
+            if cast(int, getattr(manifest, count_name)) < 0:
+                issues.append(
+                    ManifestVerificationIssue(
+                        code="manifest-count",
+                        message=f"Manifest count {count_name} cannot be negative",
+                    )
+                )
+    elif (
+        manifest.status is JobStatus.COMPLETE
+        and manifest.verification is not None
+        and not manifest.verification.passed
+    ):
+        issues.append(
+            ManifestVerificationIssue(
+                code="manifest-status",
+                message="Completed job contains failed media verification",
+            )
+        )
     issues.extend(_path_mode_issues(manifest))
     return issues
 
 
-def _path_mode_issues(manifest: PipelineManifest) -> list[ManifestVerificationIssue]:
+def _path_mode_issues(
+    manifest: PipelineManifest | JobManifest,
+) -> list[ManifestVerificationIssue]:
     issues: list[ManifestVerificationIssue] = []
     for artifact in (*manifest.inputs, *manifest.outputs):
         valid = True

@@ -6,14 +6,24 @@ from typer.testing import CliRunner
 
 from lingomux.cli import app
 from lingomux.manifest import (
+    JobManifest,
+    JobStatus,
     ManifestPathMode,
     PipelineManifest,
     ToolRecord,
     artifact_record,
+    write_job_manifest,
     write_manifest,
 )
 from lingomux.manifest_validation import verify_manifest
 from lingomux.media.verify import VerificationIssue, VerificationReport
+from lingomux.stages import (
+    StageFailure,
+    StageFailureKind,
+    StageKind,
+    StageRecord,
+    StageState,
+)
 
 runner = CliRunner()
 
@@ -154,6 +164,65 @@ def test_verify_manifest_rejects_schema_changes(tmp_path: Path) -> None:
     manifest["schema_version"] = "4"
     path = tmp_path / "job.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    report = verify_manifest(path)
+
+    assert {issue.code for issue in report.issues} == {"manifest-schema"}
+
+
+def test_verify_manifest_accepts_failed_version_four_job(tmp_path: Path) -> None:
+    failure = StageFailure(
+        kind=StageFailureKind.EXTERNAL_TOOL,
+        code="external-tool",
+        message="The fixture tool failed",
+        recovery="Run the tool check before starting a new job",
+    )
+    manifest = JobManifest(
+        created_at="2026-12-02T00:00:00+00:00",
+        operation="fixture-job",
+        status=JobStatus.FAILED,
+        tools=[ToolRecord(name="fixture-tool", required=True, available=False)],
+        stages=[
+            StageRecord(
+                stage=StageKind.TRANSCRIBE,
+                state=StageState.FAILED,
+                failure=failure,
+            )
+        ],
+        failure=failure,
+    )
+    path = write_job_manifest(manifest, tmp_path / "failed-job.json")
+
+    report = verify_manifest(path)
+
+    assert report.passed
+    assert report.schema_version == "4"
+    assert report.tool_records_checked == 1
+
+
+def test_verify_manifest_rejects_inconsistent_version_four_status(tmp_path: Path) -> None:
+    failure = StageFailure(
+        kind=StageFailureKind.INVALID_INPUT,
+        code="invalid-input",
+        message="The fixture input failed",
+        recovery="Correct the fixture input before retrying",
+    )
+    payload = JobManifest(
+        created_at="2026-12-02T00:00:00+00:00",
+        operation="fixture-job",
+        status=JobStatus.FAILED,
+        stages=[
+            StageRecord(
+                stage=StageKind.INSPECT,
+                state=StageState.FAILED,
+                failure=failure,
+            )
+        ],
+        failure=failure,
+    ).model_dump(mode="json")
+    payload["status"] = "complete"
+    path = tmp_path / "inconsistent-job.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
 
     report = verify_manifest(path)
 
