@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
+import stat
 import unicodedata
 from collections.abc import Iterable, Sequence
 from importlib.resources import files
 from pathlib import Path
-from typing import Annotated, Literal, TypeVar, cast
+from typing import Annotated, Literal, Protocol, TypeVar, cast
 
 from pydantic import (
     AfterValidator,
@@ -27,8 +30,13 @@ SHA256_DIGEST = re.compile(r"^[0-9a-f]{64}$")
 UNPINNED_REVISIONS = frozenset({"head", "latest", "main", "master", "stable"})
 MISSING_VALUES = frozenset({"n/a", "none", "unknown", "unspecified"})
 MAXIMUM_MODEL_INVENTORY_BYTES = 1_000_000
+MODEL_BUNDLE_DOMAIN = b"lingomux-model-bundle-v1\0"
 
 SequenceItem = TypeVar("SequenceItem")
+
+
+class _HashSink(Protocol):
+    def update(self, value: bytes, /) -> None: ...
 
 
 def _freeze_sequence(value: Sequence[SequenceItem]) -> Sequence[SequenceItem]:
@@ -149,6 +157,105 @@ def read_model_inventory_schema() -> dict[str, object]:
     if not isinstance(document, dict):
         raise RuntimeError("Packaged model inventory schema must be a JSON object")
     return cast(dict[str, object], document)
+
+
+def model_artifact_sha256(path: Path) -> str:
+    candidate = path.absolute()
+    try:
+        if _is_link_like(candidate):
+            raise InvalidInputError(f"Model artifact cannot be a link: {candidate}")
+        artifact = candidate.resolve(strict=True)
+    except OSError as error:
+        raise InvalidInputError(f"Model artifact does not exist: {candidate}") from error
+    if artifact.is_file():
+        return _hash_model_file(artifact)
+    if not artifact.is_dir():
+        raise InvalidInputError(f"Model artifact does not exist: {artifact}")
+
+    files = _model_bundle_files(artifact)
+    if not files:
+        raise InvalidInputError("Model artifact directory cannot be empty")
+    digest = hashlib.sha256(MODEL_BUNDLE_DOMAIN)
+    for model_file in files:
+        relative_bytes = model_file.relative_to(artifact).as_posix().encode("utf-8")
+        digest.update(len(relative_bytes).to_bytes(4, "big"))
+        digest.update(relative_bytes)
+        size = model_file.stat().st_size
+        digest.update(size.to_bytes(8, "big"))
+        _update_file_hash(digest, model_file)
+    if _model_bundle_files(artifact) != files:
+        raise InvalidInputError("Model artifact directory changed while it was hashed")
+    return digest.hexdigest()
+
+
+def build_model_record(
+    artifact: Path,
+    *,
+    role: str,
+    name: str,
+    revision: str,
+    license: str,
+) -> ModelRecord:
+    return ModelRecord(
+        role=role,
+        name=name,
+        revision=revision,
+        sha256=model_artifact_sha256(artifact),
+        license=license,
+    )
+
+
+def _hash_model_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    _update_file_hash(digest, path)
+    return digest.hexdigest()
+
+
+def _update_file_hash(digest: _HashSink, path: Path) -> None:
+    try:
+        before = path.stat()
+        with path.open("rb") as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+        after = path.stat()
+    except OSError as error:
+        raise InvalidInputError(f"Cannot hash model artifact file: {path}") from error
+    if (before.st_size, before.st_mtime_ns, before.st_ino) != (
+        after.st_size,
+        after.st_mtime_ns,
+        after.st_ino,
+    ):
+        raise InvalidInputError(f"Model artifact file changed while it was hashed: {path}")
+
+
+def _model_bundle_files(root: Path) -> tuple[Path, ...]:
+    files: list[Path] = []
+    try:
+        for directory, directory_names, file_names in os.walk(root, followlinks=False):
+            current = Path(directory)
+            for name in directory_names:
+                candidate = current / name
+                if _is_link_like(candidate):
+                    raise InvalidInputError(
+                        f"Model artifact directories cannot contain links: {candidate}"
+                    )
+            for name in file_names:
+                candidate = current / name
+                if _is_link_like(candidate) or not candidate.is_file():
+                    raise InvalidInputError(
+                        f"Model artifact directories require regular files: {candidate}"
+                    )
+                files.append(candidate)
+    except OSError as error:
+        raise InvalidInputError(f"Cannot inspect model artifact directory: {root}") from error
+    return tuple(sorted(files, key=lambda item: item.relative_to(root).as_posix()))
+
+
+def _is_link_like(path: Path) -> bool:
+    metadata = path.lstat()
+    attributes = getattr(metadata, "st_file_attributes", 0)
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    return path.is_symlink() or bool(attributes & reparse_flag)
 
 
 def require_model_records(

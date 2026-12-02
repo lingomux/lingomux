@@ -29,7 +29,12 @@ from lingomux.media import (
     VerificationReport,
 )
 from lingomux.media.models import MediaReport
-from lingomux.model_records import ModelInventory, ModelRecord, write_model_inventory
+from lingomux.model_records import (
+    ModelInventory,
+    ModelRecord,
+    read_model_inventory,
+    write_model_inventory,
+)
 from lingomux.planning import PipelinePlan
 from lingomux.speech_pipeline import SpeechPipelineResult
 from lingomux.subtitles import (
@@ -107,6 +112,94 @@ def test_version() -> None:
 
     assert result.exit_code == 0
     assert result.stdout.startswith("lingomux ")
+
+
+def test_record_model_creates_and_appends_an_inventory(tmp_path: Path) -> None:
+    speech = tmp_path / "speech.bin"
+    translation = tmp_path / "translation"
+    output = tmp_path / "models.json"
+    speech.write_bytes(b"speech model")
+    translation.mkdir()
+    (translation / "model.bin").write_bytes(b"translation model")
+
+    first = runner.invoke(
+        app,
+        [
+            "record-model",
+            str(speech),
+            "--output",
+            str(output),
+            "--role",
+            "speech-recognition",
+            "--name",
+            "small",
+            "--revision",
+            "speech-revision-1",
+            "--license",
+            "MIT",
+            "--json",
+        ],
+    )
+    second = runner.invoke(
+        app,
+        [
+            "record-model",
+            str(translation),
+            "--output",
+            str(output),
+            "--role",
+            "translation",
+            "--name",
+            "argos",
+            "--revision",
+            "translation-revision-1",
+            "--license",
+            "MIT",
+            "--append",
+        ],
+    )
+
+    assert first.exit_code == 0, first.output
+    assert json.loads(first.stdout)["models"][0]["name"] == "small"
+    assert second.exit_code == 0, second.output
+    inventory = read_model_inventory(output)
+    assert [record.role for record in inventory.models] == [
+        "speech-recognition",
+        "translation",
+    ]
+
+
+def test_record_model_rejects_a_duplicate_role_without_replacing_inventory(
+    tmp_path: Path,
+) -> None:
+    artifact = tmp_path / "model.bin"
+    output = tmp_path / "models.json"
+    artifact.write_bytes(b"model")
+    write_model_inventory(ModelInventory(models=speech_model_records()[:1]), output)
+    original = output.read_bytes()
+
+    result = runner.invoke(
+        app,
+        [
+            "record-model",
+            str(artifact),
+            "--output",
+            str(output),
+            "--role",
+            "speech-recognition",
+            "--name",
+            "small",
+            "--revision",
+            "revision-2",
+            "--license",
+            "MIT",
+            "--append",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "roles must be unique" in result.stderr
+    assert output.read_bytes() == original
 
 
 def test_run_help_lists_manifest_path_privacy_modes() -> None:

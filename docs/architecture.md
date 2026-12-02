@@ -135,6 +135,11 @@ size, rejects unknown fields and schema versions, and keeps records immutable af
 writer stages the document before replacing an allowed destination. This gives command-line and
 library callers the same offline input contract.
 
+The model recorder hashes a single file as ordinary SHA-256. A directory uses a domain-separated
+bundle hash over sorted relative paths, file sizes, and file contents. It rejects links and detects
+file or directory membership changes during hashing. Appending a record revalidates role uniqueness
+before the existing inventory is replaced.
+
 The manifest excludes subtitle text, glossary contents, provider request bodies, endpoint URLs, and credentials. The glossary is represented by a canonical content hash. Saved stage state and interrupted-job resumption are planned separately.
 
 ## Trust boundaries

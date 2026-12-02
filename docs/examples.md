@@ -173,6 +173,16 @@ Use `--allow-model-download` only when Whisper may fetch a missing model. `--jso
 selected audio track, model names, transcription report, translation checks, lint report, and media
 verification.
 
+Create the inventory once from the local model artifacts:
+
+```console
+lingomux record-model speech-model.bin -o models.json --role speech-recognition --name small --revision MODEL_REVISION --license MODEL_LICENSE
+lingomux record-model translation-model -o models.json --role translation --name MODEL_NAME --revision MODEL_REVISION --license MODEL_LICENSE --append
+```
+
+`record-model` computes the checksum. Confirm the revision and license at the model source before
+running it. A directory hash includes sorted relative paths, sizes, and contents.
+
 ## Full embedded text run
 
 ```console

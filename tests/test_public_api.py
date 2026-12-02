@@ -26,6 +26,8 @@ from lingomux.media import TrackValidationReport, validate_subtitle_track
 from lingomux.model_records import (
     ModelInventory,
     ModelRecord,
+    build_model_record,
+    model_artifact_sha256,
     read_model_inventory,
     read_model_inventory_schema,
     require_model_records,
@@ -73,6 +75,8 @@ def test_top_level_exports_supported_workflows() -> None:
     assert lingomux.ManifestVerificationReport is ManifestVerificationReport
     assert lingomux.ModelRecord is ModelRecord
     assert lingomux.ModelInventory is ModelInventory
+    assert lingomux.build_model_record is build_model_record
+    assert lingomux.model_artifact_sha256 is model_artifact_sha256
     assert lingomux.plan_pipeline is plan_pipeline
     assert lingomux.PipelineStage is PipelineStage
     assert lingomux.ProgressCallback is ProgressCallback
@@ -109,6 +113,7 @@ def test_top_level_exports_supported_workflows() -> None:
         "ManifestVerificationReport",
         "ModelRecord",
         "ModelInventory",
+        "build_model_record",
         "PipelineStage",
         "ProgressCallback",
         "ProgressEvent",
@@ -130,6 +135,7 @@ def test_top_level_exports_supported_workflows() -> None:
         "__version__",
         "burn_automatically",
         "find_local_subtitle",
+        "model_artifact_sha256",
         "plan_pipeline",
         "read_manifest_schema",
         "read_job_manifest_schema",

@@ -1,3 +1,4 @@
+import hashlib
 from pathlib import Path
 
 import jsonschema
@@ -9,6 +10,8 @@ from lingomux.model_records import (
     MAXIMUM_MODEL_INVENTORY_BYTES,
     ModelInventory,
     ModelRecord,
+    build_model_record,
+    model_artifact_sha256,
     read_model_inventory,
     read_model_inventory_schema,
     require_model_records,
@@ -173,3 +176,50 @@ def test_model_inventory_preserves_existing_output(tmp_path: Path) -> None:
         write_model_inventory(ModelInventory(models=[model_record()]), output)
 
     assert output.read_text(encoding="utf-8") == "existing"
+
+
+def test_model_artifact_hashes_a_file_with_sha256(tmp_path: Path) -> None:
+    artifact = tmp_path / "model.bin"
+    artifact.write_bytes(b"model content")
+
+    checksum = model_artifact_sha256(artifact)
+
+    assert checksum == hashlib.sha256(b"model content").hexdigest()
+
+
+def test_model_bundle_hash_is_independent_of_creation_order(tmp_path: Path) -> None:
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    (first / "nested").mkdir(parents=True)
+    (second / "nested").mkdir(parents=True)
+    (first / "config.json").write_text("{}", encoding="utf-8")
+    (first / "nested" / "model.bin").write_bytes(b"weights")
+    (second / "nested" / "model.bin").write_bytes(b"weights")
+    (second / "config.json").write_text("{}", encoding="utf-8")
+
+    first_hash = model_artifact_sha256(first)
+    second_hash = model_artifact_sha256(second)
+    (second / "nested" / "model.bin").write_bytes(b"changed")
+
+    assert first_hash == second_hash
+    assert model_artifact_sha256(second) != first_hash
+
+
+def test_model_bundle_rejects_an_empty_directory(tmp_path: Path) -> None:
+    with pytest.raises(InvalidInputError, match="cannot be empty"):
+        model_artifact_sha256(tmp_path)
+
+
+def test_build_model_record_hashes_the_selected_artifact(tmp_path: Path) -> None:
+    artifact = tmp_path / "model.bin"
+    artifact.write_bytes(b"model content")
+
+    record = build_model_record(
+        artifact,
+        role="speech-recognition",
+        name="small",
+        revision="revision-1",
+        license="MIT",
+    )
+
+    assert record.sha256 == hashlib.sha256(b"model content").hexdigest()

@@ -41,7 +41,12 @@ from lingomux.media import (
     validate_subtitle_track,
     verify_muxed_media,
 )
-from lingomux.model_records import read_model_inventory
+from lingomux.model_records import (
+    ModelInventory,
+    build_model_record,
+    read_model_inventory,
+    write_model_inventory,
+)
 from lingomux.ocr import OcrPreprocessSettings, transcribe_bitmap_subtitles
 from lingomux.paths import prepare_output
 from lingomux.pipeline import run_embedded_subtitle_pipeline
@@ -152,6 +157,63 @@ def doctor(
 
     if any(item.required and not item.available for item in statuses):
         raise typer.Exit(code=1)
+
+
+@app.command("record-model")
+def record_model(
+    artifact: Annotated[
+        Path,
+        typer.Argument(exists=True, readable=True, resolve_path=True),
+    ],
+    output: OutputFile,
+    role: Annotated[str, typer.Option(help="Stable model role used by an automated job.")],
+    name: Annotated[str, typer.Option(help="Model name passed to the selected adapter.")],
+    revision: Annotated[str, typer.Option(help="Immutable model revision or package version.")],
+    license_name: Annotated[
+        str,
+        typer.Option("--license", help="Model license identifier or LicenseRef value."),
+    ],
+    append: Annotated[
+        bool,
+        typer.Option(help="Append a new role to an existing model inventory."),
+    ] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Hash a local model artifact and record its identity."""
+    try:
+        source = artifact.resolve()
+        target = output.resolve()
+        if source == target or (source.is_dir() and target.is_relative_to(source)):
+            raise InvalidInputError("Model inventory cannot be written inside its artifact")
+        record = build_model_record(
+            source,
+            role=role,
+            name=name,
+            revision=revision,
+            license=license_name,
+        )
+        if append:
+            if not target.is_file():
+                raise InvalidInputError("Append requires an existing model inventory")
+            existing = read_model_inventory(target)
+            inventory = ModelInventory(models=(*existing.models, record))
+            write_model_inventory(inventory, target, overwrite=True)
+        else:
+            inventory = ModelInventory(models=(record,))
+            write_model_inventory(inventory, target)
+    except (LingoMuxError, ValueError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(inventory.model_dump_json(indent=2))
+        return
+    typer.echo(f"inventory {target}")
+    typer.echo(f"role      {record.role}")
+    typer.echo(f"model     {record.name}")
+    typer.echo(f"revision  {record.revision}")
+    typer.echo(f"sha256    {record.sha256}")
+    typer.echo(f"license   {record.license}")
 
 
 @app.command("subtitle-providers")

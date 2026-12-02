@@ -360,6 +360,18 @@ do not fit the file. The model inventory must contain `speech-recognition` and `
 records whose names match the selected models. Whisper model downloads still require
 `--allow-model-download`.
 
+Create the inventory from the exact local artifacts used by each adapter. The command hashes a
+single file directly. For a model directory, it hashes sorted relative paths, file sizes, and file
+contents. Check the revision and license against the model source before recording them:
+
+```powershell
+lingomux record-model C:\models\small.pt -o models.json --role speech-recognition --name small --revision MODEL_REVISION --license MODEL_LICENSE
+lingomux record-model C:\models\translator -o models.json --role translation --name MODEL_NAME --revision MODEL_REVISION --license MODEL_LICENSE --append
+```
+
+Appending a duplicate role fails without replacing the existing inventory. Linked files and
+directories are rejected so a checksum cannot silently include data outside the selected artifact.
+
 ## Staged workflow
 
 Use the stage commands when you want to review or replace one part of the pipeline.
