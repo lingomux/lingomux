@@ -30,6 +30,7 @@ from lingomux.progress import (
     pipeline_stage_kind,
 )
 from lingomux.speech_pipeline import run_speech_subtitle_pipeline
+from lingomux.stage_journal import StageJournal, StageRecordCallback
 from lingomux.stages import (
     StageEvidence,
     StageEvidenceValue,
@@ -58,8 +59,10 @@ __all__ = [
     "StageFailure",
     "StageFailureKind",
     "StageKind",
+    "StageJournal",
     "StageProgress",
     "StageRecord",
+    "StageRecordCallback",
     "StageResource",
     "StageResourceKind",
     "StageState",

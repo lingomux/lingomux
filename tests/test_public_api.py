@@ -27,6 +27,7 @@ from lingomux.progress import (
     pipeline_stage_kind,
 )
 from lingomux.speech_pipeline import run_speech_subtitle_pipeline
+from lingomux.stage_journal import StageJournal, StageRecordCallback
 from lingomux.stages import (
     StageFailure,
     StageKind,
@@ -60,7 +61,9 @@ def test_top_level_exports_supported_workflows() -> None:
     assert lingomux.ProgressState is ProgressState
     assert lingomux.StageFailure is StageFailure
     assert lingomux.StageKind is StageKind
+    assert lingomux.StageJournal is StageJournal
     assert lingomux.StageRecord is StageRecord
+    assert lingomux.StageRecordCallback is StageRecordCallback
     assert lingomux.StageResource is StageResource
     assert lingomux.StageState is StageState
     assert lingomux.failure_from_exception is failure_from_exception
@@ -85,8 +88,10 @@ def test_top_level_exports_supported_workflows() -> None:
         "StageFailure",
         "StageFailureKind",
         "StageKind",
+        "StageJournal",
         "StageProgress",
         "StageRecord",
+        "StageRecordCallback",
         "StageResource",
         "StageResourceKind",
         "StageState",

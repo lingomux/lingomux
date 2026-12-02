@@ -60,7 +60,9 @@ text, credentials, request bodies, and arbitrary nested provider data do not bel
 contract.
 
 The contract is independent of CLI prose. Current pipelines still emit the older progress callback
-while their execution paths are moved onto these records.
+while their execution paths are moved onto these records. `StageJournal` assigns attempt numbers,
+rejects overlapping stages, checks monotonic progress, and returns an immutable snapshot containing
+the latest active record. Observer failures do not interrupt the media job.
 
 ### Translation provider
 
