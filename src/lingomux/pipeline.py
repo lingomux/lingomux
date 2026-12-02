@@ -18,17 +18,16 @@ from lingomux.manifest import (
     JobManifest,
     JobStatus,
     ManifestPathMode,
-    PipelineManifest,
     artifact_record,
     glossary_sha256,
     new_manifest_timestamp,
     tool_record,
     write_job_manifest,
-    write_manifest,
 )
 from lingomux.media import extract_subtitle, mux_subtitle, verify_muxed_media
 from lingomux.media.mux import validate_subtitle_title
 from lingomux.media.verify import VerificationReport
+from lingomux.model_records import ModelRecord, require_selected_model
 from lingomux.paths import (
     FileIdentity,
     file_identity,
@@ -47,6 +46,7 @@ from lingomux.stages import (
     StageRecord,
     StageResource,
     StageResourceKind,
+    StageState,
     failure_from_exception,
 )
 from lingomux.subtitles import LintReport, lint_document, read_srt, write_srt
@@ -70,6 +70,7 @@ class PipelineResult(BaseModel):
     translation_quality: TranslationQualityReport
     lint: LintReport
     verification: VerificationReport
+    models: tuple[ModelRecord, ...]
     stages: tuple[StageRecord, ...] = ()
 
 
@@ -85,6 +86,7 @@ def run_embedded_subtitle_pipeline(
     provider: TranslationProvider,
     model_name: str,
     settings: TranslationSettings,
+    model_records: Sequence[ModelRecord] = (),
     overwrite: bool = False,
     hash_media_streams: bool = True,
     hash_artifacts: bool = True,
@@ -97,6 +99,7 @@ def run_embedded_subtitle_pipeline(
     progress_callback: ProgressCallback | None = None,
     stage_callback: StageRecordCallback | None = None,
 ) -> PipelineResult:
+    selected_models: tuple[ModelRecord, ...] = ()
     normalized_path_privacy: ManifestPathMode | None = None
     path_salt: bytes | None = None
     journal = StageJournal(stage_callback)
@@ -149,6 +152,19 @@ def run_embedded_subtitle_pipeline(
             ) from error
         path_salt = _manifest_path_salt(normalized_path_privacy, manifest_path_salt)
         prompt_version, response_schema_version = provider_contract_versions(provider)
+        glossary_digest = glossary_sha256(settings.glossary)
+        normalized_model_name = model_name.strip()
+        if not normalized_model_name:
+            raise InvalidInputError("Translation model name cannot be empty")
+        configured_model = getattr(provider, "model", None)
+        if isinstance(configured_model, str) and configured_model.strip() != normalized_model_name:
+            raise InvalidInputError("Translation model name does not match the configured provider")
+        model_record = require_selected_model(
+            model_records,
+            role="translation",
+            name=normalized_model_name,
+        )
+        selected_models = (model_record,)
 
         source = media.resolve()
         plan = plan_pipeline(
@@ -205,6 +221,7 @@ def run_embedded_subtitle_pipeline(
             source=media,
             path_mode=normalized_path_privacy or ManifestPathMode.RELATIVE,
             path_salt=path_salt,
+            models=selected_models,
             forbidden_paths=[media],
         )
         _emit_stage(
@@ -234,6 +251,30 @@ def run_embedded_subtitle_pipeline(
                     StageEvidenceValue(
                         name="target-language",
                         value=normalized_target_language,
+                    ),
+                    StageEvidenceValue(
+                        name="model-revision",
+                        value=model_record.revision,
+                    ),
+                    StageEvidenceValue(
+                        name="model-sha256",
+                        value=model_record.sha256,
+                    ),
+                    StageEvidenceValue(
+                        name="model-license",
+                        value=model_record.license,
+                    ),
+                    StageEvidenceValue(
+                        name="lingomux-version",
+                        value=__version__,
+                    ),
+                    StageEvidenceValue(
+                        name="python-version",
+                        value=platform.python_version(),
+                    ),
+                    StageEvidenceValue(
+                        name="operating-system",
+                        value=f"{platform.system()} {platform.release()}",
                     ),
                 ],
             )
@@ -333,6 +374,66 @@ def run_embedded_subtitle_pipeline(
                 translation_report.warning_count,
                 label="Translation checks",
             )
+            translation_values = [
+                StageEvidenceValue(
+                    name="provider",
+                    value=sanitize_external_text(provider.name, limit=2_000) or "unnamed-provider",
+                ),
+                StageEvidenceValue(
+                    name="prompt-version",
+                    value=prompt_version,
+                ),
+                StageEvidenceValue(
+                    name="response-schema-version",
+                    value=response_schema_version,
+                ),
+                StageEvidenceValue(
+                    name="dialogue-register",
+                    value=settings.dialogue_register,
+                ),
+                StageEvidenceValue(
+                    name="max-batch-cues",
+                    value=settings.max_batch_cues,
+                    unit="cues",
+                ),
+                StageEvidenceValue(
+                    name="max-batch-characters",
+                    value=settings.max_batch_characters,
+                    unit="characters",
+                ),
+                StageEvidenceValue(
+                    name="max-batch-bytes",
+                    value=settings.max_batch_bytes,
+                    unit="bytes",
+                ),
+                StageEvidenceValue(
+                    name="context-cues",
+                    value=settings.context_cues,
+                    unit="cues",
+                ),
+                StageEvidenceValue(
+                    name="scene-gap-us",
+                    value=settings.scene_gap_us,
+                    unit="microseconds",
+                ),
+                StageEvidenceValue(
+                    name="cue-count",
+                    value=len(translated.cues),
+                    unit="cues",
+                ),
+                StageEvidenceValue(
+                    name="warning-count",
+                    value=translation_report.warning_count,
+                    unit="warnings",
+                ),
+            ]
+            if glossary_digest is not None:
+                translation_values.append(
+                    StageEvidenceValue(
+                        name="glossary-sha256",
+                        value=glossary_digest,
+                    )
+                )
             journal.complete(
                 outputs=[target_subtitle_resource],
                 evidence=[
@@ -341,23 +442,7 @@ def run_embedded_subtitle_pipeline(
                         source="translation checker",
                         summary="Translated cues retained source identity and timing",
                         resource_id="target-subtitle",
-                        values=[
-                            StageEvidenceValue(
-                                name="provider",
-                                value=sanitize_external_text(provider.name, limit=2_000)
-                                or "unnamed-provider",
-                            ),
-                            StageEvidenceValue(
-                                name="cue-count",
-                                value=len(translated.cues),
-                                unit="cues",
-                            ),
-                            StageEvidenceValue(
-                                name="warning-count",
-                                value=translation_report.warning_count,
-                                unit="warnings",
-                            ),
-                        ],
+                        values=translation_values,
                     )
                 ],
             )
@@ -425,6 +510,20 @@ def run_embedded_subtitle_pipeline(
                         source="media muxer",
                         summary="Translated subtitle was packaged into Matroska media",
                         resource_id="staged-media",
+                        values=[
+                            StageEvidenceValue(
+                                name="subtitle-title",
+                                value=normalized_title,
+                            ),
+                            StageEvidenceValue(
+                                name="subtitle-default",
+                                value=default,
+                            ),
+                            StageEvidenceValue(
+                                name="subtitle-forced",
+                                value=forced,
+                            ),
+                        ],
                     )
                 ],
             )
@@ -462,7 +561,16 @@ def run_embedded_subtitle_pipeline(
                                 name="issue-count",
                                 value=len(verification.issues),
                                 unit="issues",
-                            )
+                            ),
+                            StageEvidenceValue(
+                                name="hash-media-streams",
+                                value=hash_media_streams,
+                            ),
+                            StageEvidenceValue(
+                                name="decode-seconds",
+                                value=decode_seconds,
+                                unit="seconds",
+                            ),
                         ],
                     )
                 ]
@@ -477,71 +585,31 @@ def run_embedded_subtitle_pipeline(
             write_srt(translated, subtitle_temporary)
             source_record = artifact_record(
                 source,
-                role="media",
+                role="source-media",
                 include_hash=hash_artifacts,
                 path_mode=normalized_path_privacy,
                 path_salt=path_salt,
             )
             _require_unchanged_source(source, source_identity)
 
-            manifest = PipelineManifest(
-                created_at=new_manifest_timestamp(),
-                operation="embedded-subtitle-pipeline",
-                status="complete",
-                source_kind=plan.source_kind,
-                source_stream_index=plan.source_stream_index,
-                source_language=normalized_source_language,
-                target_language=normalized_target_language,
-                subtitle_title=normalized_title,
-                subtitle_default=default,
-                subtitle_forced=forced,
-                provider=provider.name,
-                model=model_name,
-                prompt_version=prompt_version,
-                response_schema_version=response_schema_version,
-                dialogue_register=settings.dialogue_register,
-                max_batch_cues=settings.max_batch_cues,
-                max_batch_characters=settings.max_batch_characters,
-                max_batch_bytes=settings.max_batch_bytes,
-                context_cues=settings.context_cues,
-                scene_gap_us=settings.scene_gap_us,
-                hash_media_streams=hash_media_streams,
-                hash_artifacts=hash_artifacts,
-                path_privacy_mode=normalized_path_privacy,
-                decode_seconds=decode_seconds,
-                lingomux_version=__version__,
-                python_version=platform.python_version(),
-                operating_system=f"{platform.system()} {platform.release()}",
-                glossary_sha256=glossary_sha256(settings.glossary),
-                lint_error_count=lint_report.error_count,
-                lint_warning_count=lint_report.warning_count,
-                translation_error_count=translation_report.error_count,
-                translation_warning_count=translation_report.warning_count,
-                inputs=[source_record],
-                outputs=[
-                    artifact_record(
-                        media_temporary,
-                        role="media",
-                        include_hash=hash_artifacts,
-                        recorded_path=media_target,
-                        path_mode=normalized_path_privacy,
-                        path_salt=path_salt,
-                    ),
-                    artifact_record(
-                        subtitle_temporary,
-                        role="subtitle",
-                        include_hash=hash_artifacts,
-                        recorded_path=subtitle_target,
-                        path_mode=normalized_path_privacy,
-                        path_salt=path_salt,
-                    ),
-                ],
-                tools=[tool_record(status) for status in collect_tool_status()],
-                verification=verification,
-                steps=["inspect", "extract", "translate", "lint", "mux", "verify"],
-            )
-            write_manifest(manifest, manifest_temporary)
-            _require_unchanged_source(source, source_identity)
+            output_records = [
+                artifact_record(
+                    media_temporary,
+                    role="media-output",
+                    include_hash=hash_artifacts,
+                    recorded_path=media_target,
+                    path_mode=normalized_path_privacy,
+                    path_salt=path_salt,
+                ),
+                artifact_record(
+                    subtitle_temporary,
+                    role="subtitle-output",
+                    include_hash=hash_artifacts,
+                    recorded_path=subtitle_target,
+                    path_mode=normalized_path_privacy,
+                    path_salt=path_salt,
+                ),
+            ]
             published_resources = [
                 StageResource(
                     resource_id="published-media",
@@ -562,9 +630,34 @@ def run_embedded_subtitle_pipeline(
                     role="manifest-output",
                     kind=StageResourceKind.MANIFEST,
                     media_type="application/json",
-                    size_bytes=manifest_temporary.stat().st_size,
                 ),
             ]
+            active_publish = journal.active
+            if active_publish is None:
+                raise RuntimeError("Publish stage is not active")
+            completed_publish = StageRecord(
+                stage=active_publish.stage,
+                attempt=active_publish.attempt,
+                state=StageState.COMPLETED,
+                inputs=active_publish.inputs,
+                outputs=published_resources,
+                evidence=active_publish.evidence,
+                progress=active_publish.progress,
+            )
+            manifest = JobManifest(
+                created_at=new_manifest_timestamp(),
+                operation="embedded-subtitle-pipeline",
+                status=JobStatus.COMPLETE,
+                path_privacy_mode=normalized_path_privacy,
+                inputs=[source_record],
+                outputs=output_records,
+                tools=[tool_record(status) for status in collect_tool_status()],
+                models=selected_models,
+                stages=(*journal.records[:-1], completed_publish),
+                verification=verification,
+            )
+            write_job_manifest(manifest, manifest_temporary)
+            _require_unchanged_source(source, source_identity)
             promote_outputs(
                 (
                     (media_temporary, media_target),
@@ -586,6 +679,7 @@ def run_embedded_subtitle_pipeline(
             source=source,
             path_mode=normalized_path_privacy,
             path_salt=path_salt,
+            models=selected_models,
             forbidden_paths=[source, media_target, subtitle_target],
         )
         _emit_stage(
@@ -608,6 +702,7 @@ def run_embedded_subtitle_pipeline(
         translation_quality=translation_report,
         lint=lint_report,
         verification=verification,
+        models=selected_models,
         stages=journal.records,
     )
 
@@ -639,6 +734,7 @@ def _write_failure_job_manifest(
     source: Path,
     path_mode: ManifestPathMode,
     path_salt: bytes | None,
+    models: Sequence[ModelRecord] = (),
     forbidden_paths: Sequence[Path] = (),
 ) -> None:
     try:
@@ -672,6 +768,7 @@ def _write_failure_job_manifest(
             path_privacy_mode=path_mode,
             inputs=inputs,
             tools=[tool_record(status) for status in collect_tool_status()],
+            models=models,
             stages=stages,
             failure=failure,
         )

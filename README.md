@@ -326,6 +326,7 @@ uv run lingomux run film.mkv \
   --to fa \
   --title Persian \
   --model MODEL_NAME \
+  --model-inventory models.json \
   --glossary glossary.json \
   --allow-network \
   --output film.fa.mkv
@@ -334,7 +335,7 @@ uv run lingomux run film.mkv \
 On PowerShell, run the same command on one line:
 
 ```powershell
-uv run lingomux run film.mkv --from en --to fa --title Persian --model MODEL_NAME --glossary glossary.json --allow-network --output film.fa.mkv
+uv run lingomux run film.mkv --from en --to fa --title Persian --model MODEL_NAME --model-inventory models.json --glossary glossary.json --allow-network --output film.fa.mkv
 ```
 
 The command creates:
@@ -823,7 +824,7 @@ new salt for each salted manifest and never records that salt. Library callers c
 salt when they need repeatable identities across their own records.
 
 ```console
-lingomux run film.mkv -o film.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --allow-network --manifest-path-privacy relative
+lingomux run film.mkv -o film.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --model-inventory models.json --allow-network --manifest-path-privacy relative
 ```
 
 ## Network and privacy behavior

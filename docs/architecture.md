@@ -111,7 +111,9 @@ Before replacing the destination, the hard-sub verifier checks that one video st
 
 ### Job manifest
 
-The embedded text pipeline writes a versioned JSON record after verification. It stores artifact paths, sizes, optional SHA-256 hashes, selected source stream, language tags, provider and model names, tool versions, translation and lint counts, and verification results.
+The embedded text pipeline writes a version 4 job manifest after verification. It stores artifact
+paths, sizes, optional SHA-256 hashes, selected source stream, language tags, model records, tool
+versions, stage evidence, translation and lint counts, and verification results.
 
 Schema version 3 is published as `lingomux/schemas/manifest-v3.schema.json` in the wheel and
 at the project schema URL recorded in `$id`. It uses JSON Schema 2020-12, rejects unknown
@@ -119,11 +121,11 @@ fields, and requires the exact `schema_version` value `3`. Version 3 is frozen: 
 removing, renaming, or changing the type of a field requires a new schema version. Readers
 should select a schema by `schema_version` and reject versions they do not support.
 
-Schema version 4 is a separate terminal-job contract. It records immutable stage results,
+Schema version 4 is the terminal-job contract used by new automated runs. It records immutable stage results,
 surviving artifacts, staged resource evidence, tool status, optional verification, and a safe
 terminal failure. Failed and cancelled records require recovery instructions and a matching final
-stage. Active stages cannot be serialized as terminal state. Version 3 remains available for
-existing complete embedded-pipeline manifests.
+stage. Active stages cannot be serialized as terminal state. The frozen version 3 schema and reader remain
+available for existing complete embedded-pipeline manifests.
 
 Each selected model can be recorded by role with its name, immutable revision, SHA-256 checksum,
 and license identifier. Automated services validate the roles they need before work starts. Mutable

@@ -111,7 +111,7 @@ When language metadata is missing or wrong, inspect the file and choose an absol
 
 ```console
 uv run lingomux plan film.mkv --from en --to fa --source-track 2
-uv run lingomux run film.mkv --from en --to fa --source-track 2 --title Persian --model MODEL_NAME --allow-network --output film.fa.mkv
+uv run lingomux run film.mkv --from en --to fa --source-track 2 --title Persian --model MODEL_NAME --model-inventory models.json --allow-network --output film.fa.mkv
 ```
 
 The second command is also a copy-ready PowerShell form because it is on one line.
@@ -194,6 +194,7 @@ uv run lingomux run film.mkv \
   --to fa \
   --title Persian \
   --model MODEL_NAME \
+  --model-inventory models.json \
   --allow-network \
   --output film.fa.mkv \
   --json
@@ -207,6 +208,7 @@ uv run lingomux run film.mkv \
   --to fa \
   --title Persian \
   --model MODEL_NAME \
+  --model-inventory models.json \
   --allow-network \
   --no-hash-artifacts \
   --no-hash-media \
@@ -219,7 +221,7 @@ This reduces verification work. It should not be used as the release check for a
 Use a salted manifest when the original path must not appear in the audit record:
 
 ```console
-lingomux run film.mkv -o film.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --allow-network --manifest-path-privacy salted
+lingomux run film.mkv -o film.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --model-inventory models.json --allow-network --manifest-path-privacy salted
 ```
 
 The manifest stores neither the original directories nor the salt. Two separate CLI runs

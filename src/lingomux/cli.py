@@ -2922,6 +2922,18 @@ def run_pipeline(
         bool,
         typer.Option(help="Permit the request to the configured Ollama endpoint."),
     ] = False,
+    model_inventory: Annotated[
+        Path | None,
+        typer.Option(
+            "--model-inventory",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            readable=True,
+            resolve_path=True,
+            help="Versioned record for the selected translation model.",
+        ),
+    ] = None,
     subtitle_output: Annotated[
         Path | None,
         typer.Option(
@@ -3015,6 +3027,9 @@ def run_pipeline(
     subtitle_target = subtitle_output or output.with_suffix(".srt")
     manifest_target = manifest_output or output.with_suffix(".lingomux.json")
     try:
+        if model_inventory is None:
+            raise InvalidInputError("The run command requires --model-inventory")
+        inventory = read_model_inventory(model_inventory)
         protected_inputs = (media,) + ((glossary_file,) if glossary_file else ())
         prepare_output(output, inputs=protected_inputs, overwrite=overwrite, suffix=".mkv")
         prepare_output(
@@ -3055,6 +3070,7 @@ def run_pipeline(
                 max_batch_bytes=batch_bytes,
                 context_cues=context_cues,
             ),
+            model_records=inventory.models,
             source_stream_index=source_track,
             overwrite=overwrite,
             hash_media_streams=hash_media,

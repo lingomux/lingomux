@@ -9,7 +9,9 @@ import pytest
 
 from lingomux.errors import InvalidInputError
 from lingomux.manifest import JobManifest, JobStatus, ManifestPathMode, artifact_record
+from lingomux.manifest_validation import verify_manifest
 from lingomux.media import extract_subtitle, mux_subtitle, probe_media, verify_muxed_media
+from lingomux.model_records import ModelRecord
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
 from lingomux.stages import StageKind, StageState
@@ -42,6 +44,16 @@ class WrongLanguageProvider:
                 for cue in batch.cues
             ]
         )
+
+
+def translation_model_record(name: str = "fixture-model") -> ModelRecord:
+    return ModelRecord(
+        role="translation",
+        name=name,
+        revision="translation-revision-1",
+        sha256="a" * 64,
+        license="LicenseRef-Fixture-Translation",
+    )
 
 
 @pytest.fixture()
@@ -716,6 +728,7 @@ def test_run_embedded_pipeline_writes_manifest(sample_media: Path, tmp_path: Pat
             target_language="fa",
             glossary={"Test": "آزمایش"},
         ),
+        model_records=(translation_model_record(),),
         decode_seconds=1,
         forced=True,
     )
@@ -725,15 +738,32 @@ def test_run_embedded_pipeline_writes_manifest(sample_media: Path, tmp_path: Pat
     assert media_output.is_file()
     assert subtitle_output.is_file()
     manifest_text = manifest_output.read_text(encoding="utf-8")
+    manifest = JobManifest.model_validate_json(manifest_text)
     assert '"status": "complete"' in manifest_text
     assert '"sha256":' in manifest_text
-    assert '"subtitle_title": "Persian"' in manifest_text
-    assert '"subtitle_forced": true' in manifest_text
-    assert '"max_batch_cues": 16' in manifest_text
-    assert '"decode_seconds": 1.0' in manifest_text
-    assert '"path"' not in manifest_text.split('"tools":', maxsplit=1)[1]
+    assert manifest.schema_version == "4"
+    assert manifest.status is JobStatus.COMPLETE
+    assert manifest.models == (translation_model_record(),)
+    assert result.models == manifest.models
+    assert [item.role for item in manifest.outputs] == ["media-output", "subtitle-output"]
+    assert manifest.stages[-1].stage is StageKind.PUBLISH
+    assert manifest.stages[-1].state is StageState.COMPLETED
+    evidence_values = {
+        value.name: value.value
+        for stage in manifest.stages
+        for evidence in stage.evidence
+        for value in evidence.values
+    }
+    assert evidence_values["subtitle-title"] == "Persian"
+    assert evidence_values["subtitle-default"] is False
+    assert evidence_values["subtitle-forced"] is True
+    assert evidence_values["hash-media-streams"] is True
+    assert evidence_values["decode-seconds"] == 1
+    assert evidence_values["dialogue-register"] == "natural dialogue"
+    assert len(str(evidence_values["glossary-sha256"])) == 64
     assert "fixture-model" in manifest_text
     assert "Test" not in manifest_text
+    assert verify_manifest(manifest_output).passed
 
 
 def test_run_embedded_pipeline_salts_manifest_paths(sample_media: Path, tmp_path: Path) -> None:
@@ -753,6 +783,7 @@ def test_run_embedded_pipeline_salts_manifest_paths(sample_media: Path, tmp_path
         provider=PersianProvider(),
         model_name="fixture-model",
         settings=TranslationSettings(source_language="en", target_language="fa"),
+        model_records=(translation_model_record(),),
         decode_seconds=0,
         manifest_path_privacy=ManifestPathMode.SALTED,
         manifest_path_salt=path_salt,
@@ -792,12 +823,14 @@ def test_pipeline_rejects_wrong_target_script(sample_media: Path, tmp_path: Path
             provider=WrongLanguageProvider(),
             model_name="fixture-model",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=(translation_model_record(),),
         )
 
     assert not media_output.exists()
     assert not subtitle_output.exists()
     manifest = JobManifest.model_validate_json(manifest_output.read_text(encoding="utf-8"))
     assert manifest.status is JobStatus.FAILED
+    assert manifest.models == (translation_model_record(),)
     assert manifest.stages[-1].stage is StageKind.LINT
     assert manifest.stages[-1].state is StageState.FAILED
 
@@ -837,6 +870,7 @@ def test_pipeline_keeps_old_artifacts_after_late_failure(
             provider=PersianProvider(),
             model_name="fixture-model",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=(translation_model_record(),),
             overwrite=True,
             decode_seconds=0,
         )
@@ -848,6 +882,7 @@ def test_pipeline_keeps_old_artifacts_after_late_failure(
         (tmp_path / "existing.failed.json").read_text(encoding="utf-8")
     )
     assert failure_manifest.status is JobStatus.FAILED
+    assert failure_manifest.models == (translation_model_record(),)
     assert failure_manifest.stages[-1].stage is StageKind.PUBLISH
     assert failure_manifest.outputs == ()
     assert not list(tmp_path.glob(".*.lingomux.tmp.*"))

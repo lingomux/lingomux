@@ -268,6 +268,7 @@ def test_run_passes_request_size_limits(
 ) -> None:
     media = tmp_path / "film.mkv"
     media.write_bytes(b"media")
+    inventory = speech_model_inventory(tmp_path, translation_model="local-model")
 
     def fake_pipeline(*_args: object, **kwargs: object) -> None:
         settings = cast(TranslationSettings, kwargs["settings"])
@@ -293,6 +294,8 @@ def test_run_passes_request_size_limits(
             "--model",
             "local-model",
             "--allow-network",
+            "--model-inventory",
+            str(inventory),
             "--max-batch-characters",
             "700",
             "--max-batch-bytes",
@@ -310,6 +313,7 @@ def test_run_passes_manifest_path_privacy_to_the_pipeline(
 ) -> None:
     media = tmp_path / "film.mkv"
     media.write_bytes(b"media")
+    inventory = speech_model_inventory(tmp_path, translation_model="local-model")
 
     def fake_pipeline(*_args: object, **kwargs: object) -> None:
         assert kwargs["manifest_path_privacy"] is ManifestPathMode.RELATIVE
@@ -333,6 +337,8 @@ def test_run_passes_manifest_path_privacy_to_the_pipeline(
             "--model",
             "local-model",
             "--allow-network",
+            "--model-inventory",
+            str(inventory),
             "--manifest-path-privacy",
             "relative",
         ],
@@ -738,6 +744,7 @@ def test_run_cannot_replace_its_glossary(tmp_path: Path) -> None:
     glossary = tmp_path / "terms.json"
     media.write_bytes(b"media")
     glossary.write_text("{}", encoding="utf-8")
+    inventory = speech_model_inventory(tmp_path, translation_model="unused")
 
     result = runner.invoke(
         app,
@@ -755,6 +762,8 @@ def test_run_cannot_replace_its_glossary(tmp_path: Path) -> None:
             "--model",
             "unused",
             "--allow-network",
+            "--model-inventory",
+            str(inventory),
             "--glossary",
             str(glossary),
             "--manifest-output",

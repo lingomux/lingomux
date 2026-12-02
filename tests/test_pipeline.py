@@ -6,6 +6,7 @@ from pytest import MonkeyPatch
 from lingomux.errors import InvalidInputError
 from lingomux.manifest import JobManifest, JobStatus, ManifestPathMode
 from lingomux.manifest_validation import verify_manifest
+from lingomux.model_records import ModelRecord
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import PipelinePlan, PlanStep
 from lingomux.stages import StageKind, StageState
@@ -42,6 +43,18 @@ class ReplacingProvider:
         )
 
 
+def model_records(name: str) -> tuple[ModelRecord, ...]:
+    return (
+        ModelRecord(
+            role="translation",
+            name=name,
+            revision="translation-revision-1",
+            sha256="a" * 64,
+            license="LicenseRef-Fixture-Translation",
+        ),
+    )
+
+
 def test_provider_contract_versions_read_optional_metadata() -> None:
     class VersionedProvider(UnusedProvider):
         prompt_version = " prompt-v2 "
@@ -64,6 +77,7 @@ def test_pipeline_rejects_an_empty_manifest_path_salt(tmp_path: Path) -> None:
             provider=UnusedProvider(),
             model_name="unused",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=model_records("unused"),
             manifest_path_privacy=ManifestPathMode.SALTED,
             manifest_path_salt=b"",
         )
@@ -82,6 +96,7 @@ def test_pipeline_rejects_a_salt_for_nonsalted_paths(tmp_path: Path) -> None:
             provider=UnusedProvider(),
             model_name="unused",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=model_records("unused"),
             manifest_path_salt=b"not used",
         )
 
@@ -103,6 +118,7 @@ def test_pipeline_rejects_invalid_decode_seconds(
             provider=UnusedProvider(),
             model_name="unused",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=model_records("unused"),
             decode_seconds=decode_seconds,
         )
 
@@ -143,6 +159,7 @@ def test_pipeline_rejects_language_setting_mismatch(
             provider=UnusedProvider(),
             model_name="unused",
             settings=settings,
+            model_records=model_records("unused"),
         )
 
 
@@ -159,6 +176,7 @@ def test_pipeline_rejects_an_empty_title_before_media_work(tmp_path: Path) -> No
             provider=UnusedProvider(),
             model_name="unused",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=model_records("unused"),
         )
 
 
@@ -175,6 +193,7 @@ def test_pipeline_rejects_a_control_character_in_title(tmp_path: Path) -> None:
             provider=UnusedProvider(),
             model_name="unused",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=model_records("unused"),
         )
 
 
@@ -224,7 +243,33 @@ def test_pipeline_rejects_a_nonrunnable_media_plan(
             provider=UnusedProvider(),
             model_name="unused",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=model_records("unused"),
         )
+
+
+def test_pipeline_stops_when_translation_model_record_is_missing(tmp_path: Path) -> None:
+    source = tmp_path / "source.mkv"
+    manifest_path = tmp_path / "output.json"
+    source.write_bytes(b"media")
+
+    with pytest.raises(InvalidInputError, match="Missing model records for roles: translation"):
+        run_embedded_subtitle_pipeline(
+            source,
+            output=tmp_path / "output.mkv",
+            subtitle_output=tmp_path / "output.srt",
+            manifest_output=manifest_path,
+            source_language="en",
+            target_language="fa",
+            title="Persian",
+            provider=UnusedProvider(),
+            model_name="unused",
+            settings=TranslationSettings(source_language="en", target_language="fa"),
+        )
+
+    manifest = JobManifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
+    assert manifest.status is JobStatus.FAILED
+    assert manifest.models == ()
+    assert manifest.stages[-1].stage is StageKind.INSPECT
 
 
 def test_pipeline_lints_source_before_provider_work(
@@ -280,11 +325,13 @@ def test_pipeline_lints_source_before_provider_work(
             provider=UnusedProvider(),
             model_name="unused",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=model_records("unused"),
         )
 
     manifest_path = tmp_path / "output.json"
     manifest = JobManifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
     assert manifest.status is JobStatus.FAILED
+    assert manifest.models == model_records("unused")
     assert [stage.stage for stage in manifest.stages] == [StageKind.INSPECT, StageKind.EXTRACT]
     assert manifest.stages[-1].state is StageState.FAILED
     assert manifest.failure == manifest.stages[-1].failure
@@ -349,6 +396,7 @@ def test_pipeline_rejects_source_replacement_after_extraction(
             provider=ReplacingProvider(source, replacement),
             model_name="test",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=model_records("test"),
             manifest_path_privacy=ManifestPathMode.SALTED,
             manifest_path_salt=b"failure manifest salt",
         )
@@ -359,5 +407,6 @@ def test_pipeline_rejects_source_replacement_after_extraction(
         (tmp_path / "output.json").read_text(encoding="utf-8")
     )
     assert manifest.path_privacy_mode is ManifestPathMode.SALTED
+    assert manifest.models == model_records("test")
     assert manifest.inputs[0].path.startswith("sha256:")
     assert source.name not in manifest.inputs[0].path

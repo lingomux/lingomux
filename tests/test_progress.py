@@ -12,6 +12,7 @@ from lingomux.errors import ProviderResponseError
 from lingomux.manifest import JobManifest, JobStatus
 from lingomux.media import MuxResult
 from lingomux.media.verify import VerificationReport
+from lingomux.model_records import ModelRecord
 from lingomux.pipeline import PipelineResult, run_embedded_subtitle_pipeline
 from lingomux.planning import PipelinePlan
 from lingomux.progress import (
@@ -142,6 +143,15 @@ def run_fixture_pipeline(
         provider=provider,
         model_name="fixture-model",
         settings=TranslationSettings(source_language="en", target_language="fa"),
+        model_records=(
+            ModelRecord(
+                role="translation",
+                name="fixture-model",
+                revision="translation-revision-1",
+                sha256="a" * 64,
+                license="LicenseRef-Fixture-Translation",
+            ),
+        ),
         hash_artifacts=False,
         decode_seconds=0,
         progress_callback=progress_callback,
