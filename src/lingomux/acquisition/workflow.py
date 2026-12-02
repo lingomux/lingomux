@@ -17,7 +17,24 @@ from lingomux.acquisition.provider import (
 from lingomux.acquisition.search import search_media_subtitles
 from lingomux.acquisition.selection import select_download_candidate
 from lingomux.alignment import AudioSyncReport, synchronize_subtitle_to_audio
-from lingomux.errors import InvalidInputError
+from lingomux.errors import InvalidInputError, sanitize_external_text
+from lingomux.paths import (
+    FileIdentity,
+    file_identity,
+    prepare_output,
+    promote_outputs,
+    temporary_sibling,
+)
+from lingomux.stage_journal import StageJournal, StageRecordCallback
+from lingomux.stages import (
+    StageEvidence,
+    StageEvidenceValue,
+    StageKind,
+    StageRecord,
+    StageResource,
+    StageResourceKind,
+    failure_from_exception,
+)
 from lingomux.subtitles import SubtitleSubtype
 
 
@@ -35,6 +52,7 @@ class SubtitleAcquisitionReport(BaseModel):
     media_hash_match: bool
     synchronized: bool
     sync_report: AudioSyncReport | None = None
+    stages: tuple[StageRecord, ...] = ()
 
 
 def acquire_media_subtitle(
@@ -59,85 +77,258 @@ def acquire_media_subtitle(
     minimum_sync_score: float = 0.45,
     minimum_sync_margin: float = 0.05,
     overwrite: bool = False,
+    stage_callback: StageRecordCallback | None = None,
 ) -> SubtitleAcquisitionReport:
-    if output is not None and output_directory is not None:
-        raise InvalidInputError("Pass either output or output_directory, not both")
-    target_directory: Path | None = None
-    if output_directory is not None:
-        target_directory = output_directory.resolve()
-        if not target_directory.is_dir():
-            raise InvalidInputError(f"Subtitle output directory does not exist: {target_directory}")
-    request_limits = limits or AcquisitionRequestLimits()
-    search = search_media_subtitles(
-        provider,
-        media,
-        language=language,
-        title=title,
-        year=year,
-        season=season,
-        episode=episode,
-        subtype=subtype,
-        limits=request_limits,
+    journal = StageJournal(stage_callback)
+    source_resource = StageResource(
+        resource_id="source-media",
+        role="source",
+        kind=StageResourceKind.MEDIA,
     )
-    candidate = select_download_candidate(
-        search.ranking,
-        candidate_id=candidate_id,
-        allow_tied_best=allow_tied_best,
+    journal.start(StageKind.INSPECT, inputs=[source_resource])
+    try:
+        if output is not None and output_directory is not None:
+            raise InvalidInputError("Pass either output or output_directory, not both")
+        target_directory: Path | None = None
+        if output_directory is not None:
+            target_directory = output_directory.resolve()
+            if not target_directory.is_dir():
+                raise InvalidInputError(
+                    f"Subtitle output directory does not exist: {target_directory}"
+                )
+        source = media.resolve()
+        source_identity = file_identity(source)
+        request_limits = limits or AcquisitionRequestLimits()
+    except Exception as error:
+        journal.fail(failure_from_exception(error))
+        raise
+    journal.complete(
+        evidence=[
+            StageEvidence(
+                code="acquisition-request",
+                source="acquisition workflow",
+                summary="Subtitle acquisition inputs were accepted",
+                resource_id="source-media",
+                values=[
+                    StageEvidenceValue(name="sync-audio", value=sync_audio),
+                ],
+            )
+        ]
     )
-    downloaded = provider.download(candidate, limits=request_limits)
-    download_policy = SubtitleDownloadPolicy(
-        maximum_download_bytes=request_limits.max_download_bytes
-    )
+
+    acquired_resource: StageResource | None = None
+    aligned_resource: StageResource | None = None
+    staged_target: Path | None = None
     sync_report: AudioSyncReport | None = None
-
-    with tempfile.TemporaryDirectory(prefix="lingomux-acquire-") as temporary_directory:
-        prepared = prepare_subtitle_download(
-            downloaded,
-            Path(temporary_directory),
-            archive_member=archive_member,
-            policy=download_policy,
-        )
-        selected_download = prepared.result
-        source_suffix = Path(selected_download.file_name).suffix.casefold()
-        default_name = f"{media.stem}.{search.request.language}{source_suffix}"
-        target = output or (
-            target_directory / default_name
-            if target_directory is not None
-            else media.with_name(default_name)
-        )
-        if sync_audio:
-            if source_suffix != ".srt":
+    journal.start(StageKind.ACQUIRE, inputs=[source_resource])
+    try:
+        with tempfile.TemporaryDirectory(prefix="lingomux-acquire-") as temporary_directory:
+            work = Path(temporary_directory)
+            search = search_media_subtitles(
+                provider,
+                source,
+                language=language,
+                title=title,
+                year=year,
+                season=season,
+                episode=episode,
+                subtype=subtype,
+                limits=request_limits,
+            )
+            candidate = select_download_candidate(
+                search.ranking,
+                candidate_id=candidate_id,
+                allow_tied_best=allow_tied_best,
+            )
+            downloaded = provider.download(candidate, limits=request_limits)
+            download_policy = SubtitleDownloadPolicy(
+                maximum_download_bytes=request_limits.max_download_bytes
+            )
+            prepared = prepare_subtitle_download(
+                downloaded,
+                work,
+                archive_member=archive_member,
+                policy=download_policy,
+            )
+            selected_download = prepared.result
+            source_suffix = Path(selected_download.file_name).suffix.casefold()
+            default_name = f"{source.stem}.{search.request.language}{source_suffix}"
+            requested_target = output or (
+                target_directory / default_name
+                if target_directory is not None
+                else source.with_name(default_name)
+            )
+            if sync_audio and source_suffix != ".srt":
                 raise InvalidInputError("Audio synchronization requires a downloaded SRT file")
-            if target.suffix.casefold() != ".srt":
+            if sync_audio and requested_target.suffix.casefold() != ".srt":
                 raise InvalidInputError("Audio-synchronized output must use the .srt extension")
-            staged_download = Path(temporary_directory) / selected_download.file_name
-            written_download = write_subtitle_download(
-                selected_download,
-                staged_download,
-                policy=download_policy,
-            )
-            sync_report = synchronize_subtitle_to_audio(
-                media,
-                written_download,
-                output=target,
-                language=search.request.language,
-                audio_stream_index=audio_stream_index,
-                search_us=audio_search_us,
-                minimum_score=minimum_sync_score,
-                minimum_margin=minimum_sync_margin,
+            target = prepare_output(
+                requested_target,
+                inputs=(source,),
                 overwrite=overwrite,
             )
-            written = Path(sync_report.output)
-        else:
-            written = write_subtitle_download(
+            staged_target = temporary_sibling(target)
+            staged_download = write_subtitle_download(
                 selected_download,
-                target,
-                overwrite=overwrite,
+                work / f"downloaded{source_suffix}",
                 policy=download_policy,
+            )
+            _require_source_identity(source, source_identity)
+            acquired_resource = StageResource(
+                resource_id="acquired-subtitle",
+                role="acquired-subtitle",
+                kind=StageResourceKind.SUBTITLE,
+                media_type=selected_download.media_type,
+                size_bytes=staged_download.stat().st_size,
+            )
+            journal.complete(
+                outputs=[acquired_resource],
+                evidence=[
+                    StageEvidence(
+                        code="candidate-selection",
+                        source="subtitle acquisition",
+                        summary="The selected provider candidate passed download checks",
+                        resource_id="acquired-subtitle",
+                        values=[
+                            StageEvidenceValue(
+                                name="provider-id",
+                                value=search.result.provider.provider_id,
+                            ),
+                            StageEvidenceValue(
+                                name="provider-name",
+                                value=sanitize_external_text(
+                                    search.result.provider.display_name,
+                                    limit=2_000,
+                                )
+                                or "unnamed-provider",
+                            ),
+                            StageEvidenceValue(
+                                name="candidate-id",
+                                value=candidate.candidate_id,
+                            ),
+                            StageEvidenceValue(
+                                name="candidate-count",
+                                value=len(search.ranking.ranked),
+                                unit="candidates",
+                            ),
+                            StageEvidenceValue(
+                                name="media-hash-match",
+                                value=candidate.media_hash_match,
+                            ),
+                            StageEvidenceValue(
+                                name="downloaded-bytes",
+                                value=downloaded.size_bytes,
+                                unit="bytes",
+                            ),
+                        ],
+                    )
+                ],
             )
 
+            if sync_audio:
+                journal.start(
+                    StageKind.ALIGN,
+                    inputs=[source_resource, acquired_resource],
+                )
+                sync_report = synchronize_subtitle_to_audio(
+                    source,
+                    staged_download,
+                    output=staged_target,
+                    language=search.request.language,
+                    audio_stream_index=audio_stream_index,
+                    search_us=audio_search_us,
+                    minimum_score=minimum_sync_score,
+                    minimum_margin=minimum_sync_margin,
+                )
+                _require_source_identity(source, source_identity)
+                aligned_resource = StageResource(
+                    resource_id="aligned-subtitle",
+                    role="aligned-subtitle",
+                    kind=StageResourceKind.SUBTITLE,
+                    media_type="application/x-subrip",
+                    size_bytes=staged_target.stat().st_size,
+                )
+                journal.complete(
+                    outputs=[aligned_resource],
+                    evidence=[
+                        StageEvidence(
+                            code="audio-alignment",
+                            source="audio synchronizer",
+                            summary="Downloaded subtitle passed audio synchronization checks",
+                            resource_id="aligned-subtitle",
+                            values=[
+                                StageEvidenceValue(
+                                    name="audio-stream-index",
+                                    value=sync_report.audio_stream_index,
+                                ),
+                                StageEvidenceValue(
+                                    name="offset",
+                                    value=sync_report.alignment.offset_us,
+                                    unit="microseconds",
+                                ),
+                                StageEvidenceValue(
+                                    name="score",
+                                    value=sync_report.alignment.score,
+                                ),
+                                StageEvidenceValue(
+                                    name="confidence-margin",
+                                    value=sync_report.alignment.confidence_margin,
+                                ),
+                                StageEvidenceValue(
+                                    name="warning-count",
+                                    value=sync_report.warning_count,
+                                    unit="warnings",
+                                ),
+                            ],
+                        )
+                    ],
+                )
+                publish_input = aligned_resource
+            else:
+                journal.skip(
+                    StageKind.ALIGN,
+                    inputs=[acquired_resource],
+                    evidence=[
+                        StageEvidence(
+                            code="alignment-not-requested",
+                            source="acquisition workflow",
+                            summary="Audio synchronization was not requested",
+                            resource_id="acquired-subtitle",
+                        )
+                    ],
+                )
+                publish_input = acquired_resource
+
+            journal.start(StageKind.PUBLISH, inputs=[publish_input])
+            if sync_report is None:
+                write_subtitle_download(
+                    selected_download,
+                    staged_target,
+                    policy=download_policy,
+                )
+            _require_source_identity(source, source_identity)
+            published_resource = StageResource(
+                resource_id="published-subtitle",
+                role="subtitle-output",
+                kind=StageResourceKind.SUBTITLE,
+                media_type=selected_download.media_type,
+                size_bytes=staged_target.stat().st_size,
+            )
+            promote_outputs(((staged_target, target),), overwrite=overwrite)
+            journal.complete(outputs=[published_resource])
+    except Exception as error:
+        if journal.active is not None:
+            journal.fail(failure_from_exception(error))
+        raise
+    finally:
+        if staged_target is not None:
+            staged_target.unlink(missing_ok=True)
+
+    final_sync_report = (
+        sync_report.model_copy(update={"output": str(target)}) if sync_report is not None else None
+    )
     return SubtitleAcquisitionReport(
-        output=str(written),
+        output=str(target),
         provider_id=search.result.provider.provider_id,
         provider_name=search.result.provider.display_name,
         candidate_id=candidate.candidate_id,
@@ -146,6 +337,16 @@ def acquire_media_subtitle(
         downloaded_bytes=downloaded.size_bytes,
         candidate_count=len(search.ranking.ranked),
         media_hash_match=candidate.media_hash_match,
-        synchronized=sync_report is not None,
-        sync_report=sync_report,
+        synchronized=final_sync_report is not None,
+        sync_report=final_sync_report,
+        stages=journal.records,
     )
+
+
+def _require_source_identity(source: Path, expected: FileIdentity) -> None:
+    try:
+        current = file_identity(source)
+    except InvalidInputError as error:
+        raise InvalidInputError("Source media changed during subtitle acquisition") from error
+    if current != expected:
+        raise InvalidInputError("Source media changed during subtitle acquisition")

@@ -60,11 +60,11 @@ text, credentials, request bodies, and arbitrary nested provider data do not bel
 contract.
 
 The contract is independent of CLI prose. Pipelines retain the older progress callback while their
-execution paths move onto these records. The embedded text and speech pipelines record their
-inspect, source production, translate, lint, package, verify, and publish results. `StageJournal`
-assigns attempt numbers, rejects overlapping stages, checks monotonic progress, and returns an
-immutable snapshot containing the latest active record. Observer failures do not interrupt the
-media job.
+execution paths move onto these records. The embedded text, speech, and subtitle acquisition paths
+record their inspect, source production, translate, align, lint, package, verify, and publish work
+as applicable. `StageJournal` assigns attempt numbers, rejects overlapping stages, checks monotonic
+progress, and returns an immutable snapshot containing the latest active record. Observer failures
+do not interrupt the media job.
 
 ### Translation provider
 

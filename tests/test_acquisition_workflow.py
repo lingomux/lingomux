@@ -17,6 +17,7 @@ from lingomux.acquisition.provider import (
 from lingomux.acquisition.workflow import acquire_media_subtitle
 from lingomux.alignment import ActivityAlignment, AudioSyncReport
 from lingomux.errors import InvalidInputError
+from lingomux.stages import StageFailureKind, StageKind, StageRecord, StageState
 
 
 class FixtureProvider:
@@ -98,11 +99,31 @@ class VttFixtureProvider(FixtureProvider):
         )
 
 
+class ReplacingFixtureProvider(FixtureProvider):
+    def __init__(self, media: Path) -> None:
+        self.media = media
+
+    def download(
+        self,
+        candidate: SubtitleCandidate,
+        **kwargs: object,
+    ) -> SubtitleDownloadResult:
+        result = super().download(candidate, **kwargs)
+        self.media.write_bytes(b"replacement media")
+        return result
+
+
 def test_acquire_media_subtitle_downloads_ranked_match(tmp_path: Path) -> None:
     media = tmp_path / "Example.Film.2026.mkv"
     media.write_bytes(b"fixture")
+    observed: list[StageRecord] = []
 
-    report = acquire_media_subtitle(FixtureProvider(), media, language="fa")
+    report = acquire_media_subtitle(
+        FixtureProvider(),
+        media,
+        language="fa",
+        stage_callback=observed.append,
+    )
 
     output = tmp_path / "Example.Film.2026.fa.srt"
     assert report.output == str(output.resolve())
@@ -110,12 +131,41 @@ def test_acquire_media_subtitle_downloads_ranked_match(tmp_path: Path) -> None:
     assert report.candidate_id == "file:501"
     assert report.media_hash_match is True
     assert report.synchronized is False
+    assert [record.stage for record in report.stages] == [
+        StageKind.INSPECT,
+        StageKind.ACQUIRE,
+        StageKind.ALIGN,
+        StageKind.PUBLISH,
+    ]
+    assert [record.state for record in report.stages] == [
+        StageState.COMPLETED,
+        StageState.COMPLETED,
+        StageState.SKIPPED,
+        StageState.COMPLETED,
+    ]
+    assert observed[-1] == report.stages[-1]
+    assert all(
+        resource.location is None
+        for record in report.stages
+        for resource in (*record.inputs, *record.outputs)
+    )
+    acquisition_values = {value.name: value.value for value in report.stages[1].evidence[0].values}
+    assert acquisition_values == {
+        "provider-id": "fixture",
+        "provider-name": "Fixture Subtitles",
+        "candidate-id": "file:501",
+        "candidate-count": 1,
+        "media-hash-match": True,
+        "downloaded-bytes": report.downloaded_bytes,
+    }
+    assert report.stages[-1].outputs[0].size_bytes == output.stat().st_size
 
 
 def test_acquire_media_subtitle_rechecks_provider_size(tmp_path: Path) -> None:
     media = tmp_path / "Example.Film.2026.mkv"
     media.write_bytes(b"fixture")
     output = tmp_path / "Example.Film.2026.fa.srt"
+    observed: list[StageRecord] = []
 
     with pytest.raises(InvalidInputError, match="byte limit"):
         acquire_media_subtitle(
@@ -123,9 +173,34 @@ def test_acquire_media_subtitle_rechecks_provider_size(tmp_path: Path) -> None:
             media,
             language="fa",
             limits=AcquisitionRequestLimits(max_download_bytes=10),
+            stage_callback=observed.append,
         )
 
     assert not output.exists()
+    assert observed[-1].stage is StageKind.ACQUIRE
+    assert observed[-1].state is StageState.FAILED
+    assert observed[-1].failure is not None
+    assert observed[-1].failure.kind is StageFailureKind.INVALID_INPUT
+
+
+def test_acquire_media_subtitle_rejects_source_replacement(tmp_path: Path) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(b"fixture")
+    output = tmp_path / "Example.Film.2026.fa.srt"
+    observed: list[StageRecord] = []
+
+    with pytest.raises(InvalidInputError, match="Source media changed"):
+        acquire_media_subtitle(
+            ReplacingFixtureProvider(media),
+            media,
+            language="fa",
+            stage_callback=observed.append,
+        )
+
+    assert media.read_bytes() == b"replacement media"
+    assert not output.exists()
+    assert observed[-1].stage is StageKind.ACQUIRE
+    assert observed[-1].state is StageState.FAILED
 
 
 def test_acquire_media_subtitle_can_use_an_output_directory(tmp_path: Path) -> None:
@@ -208,6 +283,8 @@ def test_acquire_media_subtitle_can_sync_before_publish(
         assert subtitle.read_bytes().endswith(b"Salam\n")
         target = options["output"]
         assert isinstance(target, Path)
+        assert target != output.resolve()
+        assert not output.exists()
         target.write_bytes(subtitle.read_bytes())
         return AudioSyncReport(
             output=str(target),
@@ -245,7 +322,11 @@ def test_acquire_media_subtitle_can_sync_before_publish(
     assert output.read_bytes().endswith(b"Salam\n")
     assert report.synchronized is True
     assert report.sync_report is not None
+    assert report.sync_report.output == str(output.resolve())
     assert report.sync_report.alignment.offset_us == 500_000
+    assert report.stages[2].stage is StageKind.ALIGN
+    assert report.stages[2].state is StageState.COMPLETED
+    assert report.stages[-1].stage is StageKind.PUBLISH
 
 
 def test_acquire_media_subtitle_rejects_audio_sync_for_vtt(tmp_path: Path) -> None:
