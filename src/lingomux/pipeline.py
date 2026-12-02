@@ -4,6 +4,7 @@ import math
 import platform
 import secrets
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -13,12 +14,16 @@ from lingomux.doctor import collect_tool_status
 from lingomux.errors import InvalidInputError, sanitize_external_text
 from lingomux.languages import normalize_language_tag, normalize_translation_target
 from lingomux.manifest import (
+    ArtifactRecord,
+    JobManifest,
+    JobStatus,
     ManifestPathMode,
     PipelineManifest,
     artifact_record,
     glossary_sha256,
     new_manifest_timestamp,
     tool_record,
+    write_job_manifest,
     write_manifest,
 )
 from lingomux.media import extract_subtitle, mux_subtitle, verify_muxed_media
@@ -92,6 +97,8 @@ def run_embedded_subtitle_pipeline(
     progress_callback: ProgressCallback | None = None,
     stage_callback: StageRecordCallback | None = None,
 ) -> PipelineResult:
+    normalized_path_privacy: ManifestPathMode | None = None
+    path_salt: bytes | None = None
     journal = StageJournal(stage_callback)
     source_resource = StageResource(
         resource_id="source-media",
@@ -191,6 +198,15 @@ def run_embedded_subtitle_pipeline(
     except Exception as error:
         failure = failure_from_exception(error)
         journal.fail(failure)
+        _write_failure_job_manifest(
+            manifest_output,
+            failure=failure,
+            stages=journal.records,
+            source=media,
+            path_mode=normalized_path_privacy or ManifestPathMode.RELATIVE,
+            path_salt=path_salt,
+            forbidden_paths=[media],
+        )
         _emit_stage(
             progress_callback,
             PipelineStage.INSPECT,
@@ -198,6 +214,7 @@ def run_embedded_subtitle_pipeline(
             failure=failure,
         )
         raise
+    assert normalized_path_privacy is not None
     journal.complete(
         evidence=[
             StageEvidence(
@@ -562,6 +579,15 @@ def run_embedded_subtitle_pipeline(
         failure = failure_from_exception(error)
         if journal.active is not None:
             journal.fail(failure)
+        _write_failure_job_manifest(
+            manifest_target,
+            failure=failure,
+            stages=journal.records,
+            source=source,
+            path_mode=normalized_path_privacy,
+            path_salt=path_salt,
+            forbidden_paths=[source, media_target, subtitle_target],
+        )
         _emit_stage(
             progress_callback,
             active_stage,
@@ -603,6 +629,55 @@ def _manifest_path_salt(mode: ManifestPathMode, supplied: bytes | None) -> bytes
     if supplied is not None:
         raise InvalidInputError("Manifest path salt requires salted path privacy")
     return None
+
+
+def _write_failure_job_manifest(
+    output: Path,
+    *,
+    failure: StageFailure,
+    stages: Sequence[StageRecord],
+    source: Path,
+    path_mode: ManifestPathMode,
+    path_salt: bytes | None,
+    forbidden_paths: Sequence[Path] = (),
+) -> None:
+    try:
+        target = output.resolve()
+        if target in {path.resolve() for path in forbidden_paths}:
+            return
+        failure_target = (
+            target
+            if not target.exists()
+            else target.with_name(f"{target.stem}.failed{target.suffix}")
+        )
+        effective_salt = path_salt
+        if path_mode is ManifestPathMode.SALTED and effective_salt is None:
+            effective_salt = secrets.token_bytes(32)
+        inputs: list[ArtifactRecord] = []
+        resolved_source = source.resolve()
+        if resolved_source.is_file():
+            inputs.append(
+                artifact_record(
+                    resolved_source,
+                    role="source-media",
+                    include_hash=False,
+                    path_mode=path_mode,
+                    path_salt=effective_salt,
+                )
+            )
+        manifest = JobManifest(
+            created_at=new_manifest_timestamp(),
+            operation="embedded-subtitle-pipeline",
+            status=JobStatus.FAILED,
+            path_privacy_mode=path_mode,
+            inputs=inputs,
+            tools=[tool_record(status) for status in collect_tool_status()],
+            stages=stages,
+            failure=failure,
+        )
+        write_job_manifest(manifest, failure_target)
+    except Exception:
+        return
 
 
 def _emit_stage(

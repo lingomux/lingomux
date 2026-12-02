@@ -9,6 +9,7 @@ from pytest import MonkeyPatch
 
 from lingomux.doctor import ToolStatus
 from lingomux.errors import ProviderResponseError
+from lingomux.manifest import JobManifest, JobStatus
 from lingomux.media import MuxResult
 from lingomux.media.verify import VerificationReport
 from lingomux.pipeline import PipelineResult, run_embedded_subtitle_pipeline
@@ -252,7 +253,11 @@ def test_embedded_pipeline_emits_failure_for_active_stage(
     assert stages[-1].failure == events[-1].failure
     assert not (tmp_path / "result.mkv").exists()
     assert not (tmp_path / "result.fa.srt").exists()
-    assert not (tmp_path / "result.json").exists()
+    failure_manifest = JobManifest.model_validate_json(
+        (tmp_path / "result.json").read_text(encoding="utf-8")
+    )
+    assert failure_manifest.status is JobStatus.FAILED
+    assert failure_manifest.failure == events[-1].failure
 
 
 def test_embedded_pipeline_emits_aggregated_warning_events(

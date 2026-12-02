@@ -8,10 +8,11 @@ from pathlib import Path
 import pytest
 
 from lingomux.errors import InvalidInputError
-from lingomux.manifest import ManifestPathMode, artifact_record
+from lingomux.manifest import JobManifest, JobStatus, ManifestPathMode, artifact_record
 from lingomux.media import extract_subtitle, mux_subtitle, probe_media, verify_muxed_media
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
+from lingomux.stages import StageKind, StageState
 from lingomux.translation import (
     TranslationBatch,
     TranslationResult,
@@ -795,7 +796,10 @@ def test_pipeline_rejects_wrong_target_script(sample_media: Path, tmp_path: Path
 
     assert not media_output.exists()
     assert not subtitle_output.exists()
-    assert not manifest_output.exists()
+    manifest = JobManifest.model_validate_json(manifest_output.read_text(encoding="utf-8"))
+    assert manifest.status is JobStatus.FAILED
+    assert manifest.stages[-1].stage is StageKind.LINT
+    assert manifest.stages[-1].state is StageState.FAILED
 
 
 def test_pipeline_keeps_old_artifacts_after_late_failure(
@@ -810,8 +814,14 @@ def test_pipeline_keeps_old_artifacts_after_late_failure(
     subtitle_output.write_text("old subtitle", encoding="utf-8")
     manifest_output.write_text("old manifest", encoding="utf-8")
 
+    tool_collection_calls = 0
+
     def fail_tool_collection() -> list[object]:
-        raise InvalidInputError("fixture manifest failure")
+        nonlocal tool_collection_calls
+        tool_collection_calls += 1
+        if tool_collection_calls == 1:
+            raise InvalidInputError("fixture manifest failure")
+        return []
 
     monkeypatch.setattr("lingomux.pipeline.collect_tool_status", fail_tool_collection)
 
@@ -834,5 +844,11 @@ def test_pipeline_keeps_old_artifacts_after_late_failure(
     assert media_output.read_bytes() == b"old media"
     assert subtitle_output.read_text(encoding="utf-8") == "old subtitle"
     assert manifest_output.read_text(encoding="utf-8") == "old manifest"
+    failure_manifest = JobManifest.model_validate_json(
+        (tmp_path / "existing.failed.json").read_text(encoding="utf-8")
+    )
+    assert failure_manifest.status is JobStatus.FAILED
+    assert failure_manifest.stages[-1].stage is StageKind.PUBLISH
+    assert failure_manifest.outputs == ()
     assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
     assert not list(tmp_path.glob(".*.lingomux.backup.*"))

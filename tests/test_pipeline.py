@@ -4,9 +4,11 @@ import pytest
 from pytest import MonkeyPatch
 
 from lingomux.errors import InvalidInputError
-from lingomux.manifest import ManifestPathMode
+from lingomux.manifest import JobManifest, JobStatus, ManifestPathMode
+from lingomux.manifest_validation import verify_manifest
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import PipelinePlan, PlanStep
+from lingomux.stages import StageKind, StageState
 from lingomux.translation import (
     TranslationBatch,
     TranslationResult,
@@ -280,6 +282,16 @@ def test_pipeline_lints_source_before_provider_work(
             settings=TranslationSettings(source_language="en", target_language="fa"),
         )
 
+    manifest_path = tmp_path / "output.json"
+    manifest = JobManifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
+    assert manifest.status is JobStatus.FAILED
+    assert [stage.stage for stage in manifest.stages] == [StageKind.INSPECT, StageKind.EXTRACT]
+    assert manifest.stages[-1].state is StageState.FAILED
+    assert manifest.failure == manifest.stages[-1].failure
+    assert manifest.failure is not None
+    assert manifest.failure.recovery is not None
+    assert verify_manifest(manifest_path).passed
+
 
 def test_pipeline_rejects_source_replacement_after_extraction(
     tmp_path: Path,
@@ -337,7 +349,15 @@ def test_pipeline_rejects_source_replacement_after_extraction(
             provider=ReplacingProvider(source, replacement),
             model_name="test",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            manifest_path_privacy=ManifestPathMode.SALTED,
+            manifest_path_salt=b"failure manifest salt",
         )
 
     assert source.read_bytes() == b"replacement media"
     assert not (tmp_path / "output.mkv").exists()
+    manifest = JobManifest.model_validate_json(
+        (tmp_path / "output.json").read_text(encoding="utf-8")
+    )
+    assert manifest.path_privacy_mode is ManifestPathMode.SALTED
+    assert manifest.inputs[0].path.startswith("sha256:")
+    assert source.name not in manifest.inputs[0].path
