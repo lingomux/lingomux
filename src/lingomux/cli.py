@@ -45,6 +45,7 @@ from lingomux.model_records import (
     ModelInventory,
     build_model_record,
     read_model_inventory,
+    require_selected_model,
     write_model_inventory,
 )
 from lingomux.ocr import OcrPreprocessSettings, transcribe_bitmap_subtitles
@@ -1847,6 +1848,18 @@ def translate_subtitle(
         bool,
         typer.Option(help="Permit the request to the configured Ollama endpoint."),
     ] = False,
+    model_inventory: Annotated[
+        Path | None,
+        typer.Option(
+            "--model-inventory",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            readable=True,
+            resolve_path=True,
+            help="Versioned record for the selected translation model.",
+        ),
+    ] = None,
     base_url: Annotated[
         str,
         typer.Option(help="Ollama server URL."),
@@ -1911,13 +1924,21 @@ def translate_subtitle(
             raise LingoMuxError(
                 f"Source subtitle has {source_lint.error_count} blocking lint errors"
             )
+        if provider_name == "ollama" and model is None:
+            raise ValueError("Ollama translation requires --model")
+        if model_inventory is None:
+            raise InvalidInputError("Translation requires --model-inventory")
+        selected_model = "argos" if provider_name == "argos" else cast(str, model)
+        model_record = require_selected_model(
+            read_model_inventory(model_inventory).models,
+            role="translation",
+            name=selected_model,
+        )
         if provider_name == "argos":
             provider = ArgosProvider()
         else:
-            if model is None:
-                raise ValueError("Ollama translation requires --model")
             provider = OllamaProvider(
-                model=model,
+                model=selected_model,
                 base_url=base_url,
                 timeout_seconds=timeout,
             )
@@ -1967,6 +1988,9 @@ def translate_subtitle(
         f"integrity found {translation_report.warning_count} warnings; "
         f"lint found {lint_report.warning_count} warnings"
     )
+    typer.echo(
+        f"model       {model_record.revision}, {model_record.sha256}, {model_record.license}"
+    )
 
 
 @app.command("transcribe")
@@ -1989,6 +2013,18 @@ def transcribe_media(
         str,
         typer.Option(help="Installed OpenAI Whisper model name."),
     ] = "turbo",
+    model_inventory: Annotated[
+        Path | None,
+        typer.Option(
+            "--model-inventory",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            readable=True,
+            resolve_path=True,
+            help="Versioned record for the selected speech model.",
+        ),
+    ] = None,
     model_directory: Annotated[
         Path | None,
         typer.Option(
@@ -2024,6 +2060,13 @@ def transcribe_media(
 ) -> None:
     """Create an SRT from a selected audio track with an installed Whisper CLI."""
     try:
+        if model_inventory is None:
+            raise InvalidInputError("Transcription requires --model-inventory")
+        model_record = require_selected_model(
+            read_model_inventory(model_inventory).models,
+            role="speech-recognition",
+            name=model,
+        )
         report = transcribe_media_with_whisper(
             media,
             output=output,
@@ -2043,12 +2086,17 @@ def transcribe_media(
         raise typer.Exit(code=1) from error
 
     if as_json:
-        typer.echo(report.model_dump_json(indent=2))
+        payload = report.model_dump(mode="json")
+        payload["model_record"] = model_record.model_dump(mode="json")
+        typer.echo(json.dumps(payload, indent=2))
         return
     typer.echo(f"output      {report.output}")
     typer.echo(f"language    {report.language}")
     typer.echo(f"audio track {report.audio_stream_index} ({report.audio_track_language})")
     typer.echo(f"model       {report.model} on {report.device}")
+    typer.echo(
+        f"model data  {model_record.revision}, {model_record.sha256}, {model_record.license}"
+    )
     typer.echo(f"cues        {report.cue_count} ({report.warning_count} warnings)")
     for reason in report.selection_reasons:
         typer.echo(f"selection   {reason}")
@@ -2143,6 +2191,18 @@ def transcribe_media_fast(
     model: Annotated[
         str, typer.Option(help="faster-whisper model name or local path.")
     ] = "large-v3",
+    model_inventory: Annotated[
+        Path | None,
+        typer.Option(
+            "--model-inventory",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            readable=True,
+            resolve_path=True,
+            help="Versioned record for the selected speech model.",
+        ),
+    ] = None,
     python_executable: Annotated[
         Path | None,
         typer.Option(
@@ -2189,12 +2249,20 @@ def transcribe_media_fast(
 ) -> None:
     """Create an SRT with an installed faster-whisper Python package."""
     try:
+        if model_inventory is None:
+            raise InvalidInputError("Transcription requires --model-inventory")
+        model_record = require_selected_model(
+            read_model_inventory(model_inventory).models,
+            role="speech-recognition",
+            name=model,
+        )
         report = transcribe_media_with_faster_whisper(
             media,
             output=output,
             language=language,
             audio_stream_index=audio_track,
             model=model,
+            model_revision=model_record.revision,
             model_directory=model_directory,
             python_executable=python_executable,
             device=device,
@@ -2213,12 +2281,17 @@ def transcribe_media_fast(
         raise typer.Exit(code=1) from error
 
     if as_json:
-        typer.echo(report.model_dump_json(indent=2, exclude={"result"}))
+        payload = report.model_dump(mode="json", exclude={"result"})
+        payload["model_record"] = model_record.model_dump(mode="json")
+        typer.echo(json.dumps(payload, indent=2))
         return
     typer.echo(f"output      {report.output}")
     typer.echo(f"language    {report.language} ({report.language_probability or 0:.1%})")
     typer.echo(f"audio track {report.audio_stream_index} ({report.audio_track_language})")
     typer.echo(f"model       {report.model} on {report.device} {report.compute_type}")
+    typer.echo(
+        f"model data  {model_record.revision}, {model_record.sha256}, {model_record.license}"
+    )
     typer.echo(
         f"engine      faster-whisper {report.package_version} on Python {report.python_version}"
     )
@@ -2244,6 +2317,18 @@ def transcribe_media_aligned(
     alignment_model: Annotated[
         str | None,
         typer.Option(help="Phoneme alignment model. Omit for the language default."),
+    ] = None,
+    model_inventory: Annotated[
+        Path | None,
+        typer.Option(
+            "--model-inventory",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            readable=True,
+            resolve_path=True,
+            help="Versioned records for the speech and alignment models.",
+        ),
     ] = None,
     python_executable: Annotated[
         Path | None,
@@ -2288,12 +2373,30 @@ def transcribe_media_aligned(
 ) -> None:
     """Create a word-aligned SRT with an installed WhisperX package."""
     try:
+        if alignment_model is None:
+            raise InvalidInputError(
+                "WhisperX requires --alignment-model for traceable model selection"
+            )
+        if model_inventory is None:
+            raise InvalidInputError("WhisperX requires --model-inventory")
+        inventory = read_model_inventory(model_inventory)
+        model_record = require_selected_model(
+            inventory.models,
+            role="speech-recognition",
+            name=model,
+        )
+        alignment_record = require_selected_model(
+            inventory.models,
+            role="alignment",
+            name=alignment_model,
+        )
         report = transcribe_media_with_whisperx(
             media,
             output=output,
             language=language,
             audio_stream_index=audio_track,
             model=model,
+            model_revision=model_record.revision,
             alignment_model=alignment_model,
             model_directory=model_directory,
             python_executable=python_executable,
@@ -2312,13 +2415,25 @@ def transcribe_media_aligned(
         raise typer.Exit(code=1) from error
 
     if as_json:
-        typer.echo(report.model_dump_json(indent=2, exclude={"result"}))
+        payload = report.model_dump(mode="json", exclude={"result"})
+        payload["model_records"] = [
+            model_record.model_dump(mode="json"),
+            alignment_record.model_dump(mode="json"),
+        ]
+        typer.echo(json.dumps(payload, indent=2))
         return
     typer.echo(f"output      {report.output}")
     typer.echo(f"language    {report.language} ({report.language_probability or 0:.1%})")
     typer.echo(f"audio track {report.audio_stream_index} ({report.audio_track_language})")
     typer.echo(f"model       {report.model} on {report.device} {report.compute_type}")
     typer.echo(f"alignment   {report.alignment_model or 'language default'}")
+    typer.echo(
+        f"model data  {model_record.revision}, {model_record.sha256}, {model_record.license}"
+    )
+    typer.echo(
+        "align data  "
+        f"{alignment_record.revision}, {alignment_record.sha256}, {alignment_record.license}"
+    )
     typer.echo(f"engine      WhisperX {report.package_version} on Python {report.python_version}")
     typer.echo(
         f"cues        {report.cue_count}; words {report.word_count}; "

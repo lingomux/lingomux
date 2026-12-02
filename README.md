@@ -421,6 +421,7 @@ If the media has no text track, create a source SRT from audio with the installe
 uv run lingomux transcribe film.mkv \
   --language en \
   --model small \
+  --model-inventory models.json \
   --output film.en.srt
 ```
 
@@ -429,7 +430,7 @@ Omit `--language` to use Whisper language detection. LingoMux chooses a matching
 Names, invented terms, and place names can be supplied as transcription context:
 
 ```console
-uv run lingomux transcribe episode.mkv --audio-track 1 --model medium --initial-prompt "NAMES_AND_TERMS" --output episode.en.srt
+uv run lingomux transcribe episode.mkv --audio-track 1 --model medium --model-inventory models.json --initial-prompt "NAMES_AND_TERMS" --output episode.en.srt
 ```
 
 If `faster_whisper` is installed in another Python environment, LingoMux can discover that
@@ -437,7 +438,7 @@ interpreter on Windows or accept it directly. Cached models are required unless 
 download:
 
 ```powershell
-lingomux transcribe-fast film.mkv -o film.en.srt -l en --model large-v3 --device cuda --compute-type float16 --initial-prompt "NAMES_AND_TERMS"
+lingomux transcribe-fast film.mkv -o film.en.srt -l en --model large-v3 --model-inventory models.json --device cuda --compute-type float16 --initial-prompt "NAMES_AND_TERMS"
 ```
 
 The report includes word count, language probability, package version, and timed-word coverage.
@@ -449,11 +450,15 @@ WhisperX is a separate optional environment. It adds phoneme alignment and repor
 could not be aligned instead of inventing their times:
 
 ```powershell
-lingomux transcribe-whisperx film.mkv -o film.aligned.en.srt -l en --model large-v3 --device cuda --compute-type float16
+lingomux transcribe-whisperx film.mkv -o film.aligned.en.srt -l en --model large-v3 --alignment-model ALIGNMENT_MODEL --model-inventory models.json --device cuda --compute-type float16
 ```
 
 Model downloads stay disabled by default in both commands. Pass `--allow-model-download` only
 when the selected environment is allowed to contact its model host.
+Standalone transcription commands require a matching model inventory. WhisperX also requires an
+explicit alignment model and an `alignment` record so its language-dependent default cannot change
+without being recorded. faster-whisper and WhisperX receive the recorded revision as their pinned
+model revision.
 
 This stage writes source-language SRT. Use `translate`, `lint`, and `mux` when you want to review
 each stage. Use `speech` to run those stages as one checked command.
@@ -464,8 +469,10 @@ muxed media in one artifact transaction:
 ```python
 from pathlib import Path
 
-from lingomux import run_speech_subtitle_pipeline
+from lingomux import read_model_inventory, run_speech_subtitle_pipeline
 from lingomux.translation import OllamaProvider, TranslationSettings
+
+inventory = read_model_inventory(Path("models.json"))
 
 result = run_speech_subtitle_pipeline(
     Path("film.mkv"),
@@ -479,6 +486,7 @@ result = run_speech_subtitle_pipeline(
     provider_model="qwen2.5:14b",
     whisper_model="small",
     settings=TranslationSettings(source_language="en", target_language="fa"),
+    model_records=inventory.models,
 )
 ```
 
@@ -516,6 +524,7 @@ uv run lingomux translate film.en.srt \
   --from en \
   --to fa \
   --model MODEL_NAME \
+  --model-inventory models.json \
   --register "conversational dialogue" \
   --glossary glossary.json \
   --allow-network \

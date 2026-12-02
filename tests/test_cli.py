@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 
 from pytest import MonkeyPatch
@@ -50,6 +51,7 @@ from lingomux.subtitles.quality import SubtitleIssue
 from lingomux.transcription import (
     FasterWhisperTranscriptionReport,
     WhisperTranscriptionReport,
+    WhisperXTranscriptionReport,
     parse_faster_whisper_payload,
 )
 from lingomux.translation import (
@@ -64,28 +66,56 @@ from lingomux.translation import (
 runner = CliRunner()
 
 
-def speech_model_records() -> tuple[ModelRecord, ...]:
-    return (
+def speech_model_records(
+    *,
+    speech_model: str = "small",
+    translation_model: str = "translator-model",
+    alignment_model: str | None = None,
+) -> tuple[ModelRecord, ...]:
+    records = [
         ModelRecord(
             role="speech-recognition",
-            name="small",
+            name=speech_model,
             revision="speech-revision-1",
             sha256="a" * 64,
             license="LicenseRef-Fixture-Speech",
         ),
         ModelRecord(
             role="translation",
-            name="translator-model",
+            name=translation_model,
             revision="translation-revision-1",
             sha256="b" * 64,
             license="LicenseRef-Fixture-Translation",
         ),
-    )
+    ]
+    if alignment_model is not None:
+        records.append(
+            ModelRecord(
+                role="alignment",
+                name=alignment_model,
+                revision="alignment-revision-1",
+                sha256="c" * 64,
+                license="LicenseRef-Fixture-Alignment",
+            )
+        )
+    return tuple(records)
 
 
-def speech_model_inventory(tmp_path: Path) -> Path:
+def speech_model_inventory(
+    tmp_path: Path,
+    *,
+    speech_model: str = "small",
+    translation_model: str = "translator-model",
+    alignment_model: str | None = None,
+) -> Path:
     return write_model_inventory(
-        ModelInventory(models=speech_model_records()),
+        ModelInventory(
+            models=speech_model_records(
+                speech_model=speech_model,
+                translation_model=translation_model,
+                alignment_model=alignment_model,
+            )
+        ),
         tmp_path / "speech-models.json",
     )
 
@@ -572,6 +602,7 @@ def test_translate_can_use_an_offline_argos_provider(
         "1\n00:00:00,000 --> 00:00:02,000\nHello there\n",
         encoding="utf-8",
     )
+    inventory = speech_model_inventory(tmp_path, translation_model="argos")
 
     class FixtureArgosProvider:
         name = "argos"
@@ -598,12 +629,52 @@ def test_translate_can_use_an_offline_argos_provider(
             "fa",
             "--provider",
             "argos",
+            "--model-inventory",
+            str(inventory),
         ],
     )
 
     assert result.exit_code == 0
     assert "with argos" in result.stdout
+    assert "translation-revision-1" in result.stdout
     assert "سلام به شما" in output.read_text(encoding="utf-8")
+
+
+def test_translate_requires_a_model_inventory_before_provider_work(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    subtitle = tmp_path / "source.srt"
+    output = tmp_path / "translated.srt"
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nHello\n",
+        encoding="utf-8",
+    )
+
+    def reject_provider() -> object:
+        raise AssertionError("provider must not start without a model inventory")
+
+    monkeypatch.setattr("lingomux.cli.ArgosProvider", reject_provider)
+
+    result = runner.invoke(
+        app,
+        [
+            "translate",
+            str(subtitle),
+            "--output",
+            str(output),
+            "--from",
+            "en",
+            "--to",
+            "fa",
+            "--provider",
+            "argos",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "requires --model-inventory" in result.stderr
+    assert not output.exists()
 
 
 def test_translate_cannot_overwrite_media_output(tmp_path: Path) -> None:
@@ -835,6 +906,7 @@ def test_transcribe_reports_audio_selection(
     media = tmp_path / "movie.mkv"
     output = tmp_path / "movie.en.srt"
     media.write_bytes(b"media")
+    inventory = speech_model_inventory(tmp_path)
 
     def fake_transcribe(_media: Path, **_options: object) -> WhisperTranscriptionReport:
         return WhisperTranscriptionReport(
@@ -865,11 +937,14 @@ def test_transcribe_reports_audio_selection(
             "small",
             "--device",
             "cpu",
+            "--model-inventory",
+            str(inventory),
         ],
     )
 
     assert result.exit_code == 0
     assert "audio track 2 (eng)" in result.stdout
+    assert "speech-revision-1" in result.stdout
     assert "12 (1 warnings)" in result.stdout
 
 
@@ -880,6 +955,7 @@ def test_transcribe_json_contract(
     media = tmp_path / "movie.mkv"
     output = tmp_path / "movie.en.srt"
     media.write_bytes(b"media")
+    inventory = speech_model_inventory(tmp_path, speech_model="turbo")
 
     def fake_transcribe(_media: Path, **_options: object) -> WhisperTranscriptionReport:
         return WhisperTranscriptionReport(
@@ -899,13 +975,22 @@ def test_transcribe_json_contract(
 
     result = runner.invoke(
         app,
-        ["transcribe", str(media), "--output", str(output), "--json"],
+        [
+            "transcribe",
+            str(media),
+            "--output",
+            str(output),
+            "--model-inventory",
+            str(inventory),
+            "--json",
+        ],
     )
 
     assert result.exit_code == 0
     payload = json.loads(result.stdout)
     assert payload["audio_stream_index"] == 1
     assert payload["model"] == "turbo"
+    assert payload["model_record"]["revision"] == "speech-revision-1"
 
 
 def test_transcribe_fast_reports_word_timing(
@@ -917,6 +1002,7 @@ def test_transcribe_fast_reports_word_timing(
     python = tmp_path / "python.exe"
     media.write_bytes(b"media")
     python.write_bytes(b"python")
+    inventory = speech_model_inventory(tmp_path, speech_model="base.en")
     faster_result = parse_faster_whisper_payload(
         {
             "model": "base.en",
@@ -929,6 +1015,7 @@ def test_transcribe_fast_reports_word_timing(
     )
 
     def fake_transcribe_fast(_media: Path, **_options: object) -> FasterWhisperTranscriptionReport:
+        assert _options["model_revision"] == "speech-revision-1"
         return FasterWhisperTranscriptionReport(
             output=str(output),
             language="en",
@@ -968,6 +1055,8 @@ def test_transcribe_fast_reports_word_timing(
             "cuda",
             "--compute-type",
             "float16",
+            "--model-inventory",
+            str(inventory),
         ],
     )
 
@@ -988,7 +1077,74 @@ def test_transcribe_whisperx_help_lists_alignment_controls() -> None:
     }
 
     assert result.exit_code == 0
-    assert {"--alignment-model", "--hotwords", "--allow-model-download"} <= registered_options
+    assert {
+        "--alignment-model",
+        "--hotwords",
+        "--allow-model-download",
+        "--model-inventory",
+    } <= registered_options
+
+
+def test_transcribe_whisperx_forwards_pinned_model_revisions(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "movie.mkv"
+    output = tmp_path / "movie.en.srt"
+    media.write_bytes(b"media")
+    inventory = speech_model_inventory(
+        tmp_path,
+        speech_model="large-v3",
+        alignment_model="fixture-align",
+    )
+
+    def fake_transcribe(_media: Path, **options: object) -> WhisperXTranscriptionReport:
+        assert options["model_revision"] == "speech-revision-1"
+        assert options["alignment_model"] == "fixture-align"
+        return cast(
+            WhisperXTranscriptionReport,
+            SimpleNamespace(
+                output=str(output),
+                language="en",
+                language_probability=0.99,
+                audio_stream_index=1,
+                audio_track_language="eng",
+                model="large-v3",
+                alignment_model="fixture-align",
+                device="cpu",
+                compute_type="float32",
+                package_version="3.3.1",
+                python_version="3.12.10",
+                cue_count=1,
+                word_count=2,
+                timed_word_coverage=1.0,
+            ),
+        )
+
+    monkeypatch.setattr("lingomux.cli.transcribe_media_with_whisperx", fake_transcribe)
+
+    result = runner.invoke(
+        app,
+        [
+            "transcribe-whisperx",
+            str(media),
+            "--output",
+            str(output),
+            "--model",
+            "large-v3",
+            "--alignment-model",
+            "fixture-align",
+            "--model-inventory",
+            str(inventory),
+            "--device",
+            "cpu",
+            "--compute-type",
+            "float32",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "align data  alignment-revision-1" in result.stdout
 
 
 def test_sync_audio_reports_offset(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:

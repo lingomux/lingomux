@@ -30,7 +30,7 @@ Choose **Transcribe Fast** when faster-whisper is installed. Set Media to `film.
 `film.en.srt`, Language to `en`, then review the generated command:
 
 ```powershell
-& lingomux transcribe-fast film.mkv --output film.en.srt --language en
+& lingomux transcribe-fast film.mkv --output film.en.srt --language en --model-inventory models.json
 ```
 
 Choose **Burn** to make subtitles permanent. The basic form takes media, subtitle, output, and
@@ -130,17 +130,20 @@ Transcribe a cached model without a network download:
 uv run lingomux transcribe episode-01.mkv \
   --language en \
   --model small \
+  --model-inventory models.json \
   --output episode-01.en.srt \
   --json
 ```
 
-The JSON result records the absolute audio stream index, its container language, the selected model, detected or requested language, cue count, duration, lint warning count, and selection reasons.
+The JSON result records the absolute audio stream index, its container language, the selected model,
+its revision, checksum and license, detected or requested language, cue count, duration, lint warning
+count, and selection reasons.
 
 If the default audio is a dub or the container metadata is unreliable, inspect and select the dialogue stream yourself:
 
 ```console
 uv run lingomux inspect episode-01.mkv
-uv run lingomux transcribe episode-01.mkv --audio-track 3 --language ja --model medium --output episode-01.ja.srt
+uv run lingomux transcribe episode-01.mkv --audio-track 3 --language ja --model medium --model-inventory models.json --output episode-01.ja.srt
 ```
 
 Automatic selection penalizes commentary and audio-description dispositions or titles. An explicit index always wins. The command extracts only the selected stream to temporary 16 kHz mono PCM for Whisper. It does not re-encode the source media.
@@ -148,7 +151,7 @@ Automatic selection penalizes commentary and audio-description dispositions or t
 Whisper can detect the spoken language when `--language` is omitted:
 
 ```console
-uv run lingomux transcribe interview.mov --model turbo --output interview.source.srt
+uv run lingomux transcribe interview.mov --model turbo --model-inventory models.json --output interview.source.srt
 ```
 
 The standard Whisper `turbo` model is intended for transcription, not translation to a target language. LingoMux always asks Whisper for source-language transcription. Translate that SRT in the next stage so glossary, context, and target-language checks still apply.
@@ -478,7 +481,7 @@ The job manifest stores a SHA-256 hash of this mapping, not its contents. This i
 Use the installed `faster_whisper` package without moving it into the project environment:
 
 ```powershell
-lingomux transcribe-fast interview.mp4 -o interview.en.srt -l en --python-executable C:\Python312\python.exe --model base.en --device cuda --compute-type float16 --initial-prompt "LingoMux is the product name."
+lingomux transcribe-fast interview.mp4 -o interview.en.srt -l en --python-executable C:\Python312\python.exe --model base.en --model-inventory models.json --device cuda --compute-type float16 --initial-prompt "LingoMux is the product name."
 ```
 
 Example summary:
