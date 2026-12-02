@@ -769,6 +769,13 @@ def test_run_embedded_pipeline_writes_manifest(sample_media: Path, tmp_path: Pat
     assert evidence_values["decode-seconds"] == 1
     assert evidence_values["dialogue-register"] == "natural dialogue"
     assert len(str(evidence_values["glossary-sha256"])) == 64
+    for stage in manifest.stages:
+        runtime = next(item for item in stage.evidence if item.code == "stage-runtime")
+        runtime_values = {item.name: item.value for item in runtime.values}
+        assert isinstance(runtime_values["duration-us"], int)
+        assert runtime_values["duration-us"] >= 0
+        assert isinstance(runtime_values["device"], str)
+        assert isinstance(runtime_values["cache-hit"], bool)
     assert "fixture-model" in manifest_text
     assert "Test" not in manifest_text
     assert verify_manifest(manifest_output).passed
@@ -842,6 +849,12 @@ def test_run_embedded_pipeline_resumes_verified_publication(
 
     assert result.resumed
     assert second_provider.call_count == 0
+    assert all(stage.state is StageState.SKIPPED for stage in result.stages[1:-1])
+    for stage in result.stages[1:-1]:
+        runtime = next(item for item in stage.evidence if item.code == "stage-runtime")
+        values = {item.name: item.value for item in runtime.values}
+        assert values["cache-hit"] is True
+        assert values["device"] == "checkpoint"
     assert media_output.is_file()
     assert subtitle_output.is_file()
     assert not checkpoint_output.exists()

@@ -211,7 +211,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | MAN-001 | P0 | Complete | Add a path privacy mode | None | Manifests can record relative names or salted identities instead of absolute user paths |
 | MAN-002 | P1 | Complete | Write failure and cancellation manifests | `CORE-004` | Records contain completed steps, safe error code, evidence, staged outputs, and recovery instructions |
 | MAN-003 | P1 | Complete | Record model revision, checksum, and license | None | Every selected model has all three fields or an automated run stops |
-| MAN-004 | P1 | Ready | Record stage timing and resource use | `CORE-004` | Manifests contain duration, device, peak memory when available, and cache hits for each stage |
+| MAN-004 | P1 | Complete | Record stage timing and resource use | `CORE-004` | Manifests contain duration, device, peak memory when available, and cache hits for each stage |
 | MAN-005 | P1 | Blocked | Record alignment and acquisition evidence | `ACQ-007`, `SYNC-005` | Candidate selection and timing decisions can be audited without storing dialogue |
 | MAN-006 | P2 | Complete | Add a manifest verification command | `CORE-006` | The command checks schema, artifact hashes, tool records, and internal consistency |
 | MAN-007 | P3 | Later | Add optional manifest signing | `MAN-006` | Detached signatures verify without network access and do not expose secrets |
@@ -263,7 +263,7 @@ repository only when it has separate credentials, terms review, dependencies, or
 
 The shortest path from the current release to the next product paths is:
 
-1. Add stage timing and resource measurements in `MAN-004` using the completed job records.
+1. Add manifest migrations in `CORE-007` before another public manifest version is needed.
 2. Add the ASR confidence policy in `ASR-005` and finish language detection in `ASR-006`.
 3. Finish audio activity alignment in `SYNC-001`, then build text matching in `SYNC-002`.
 4. Complete the official provider in `ACQ-006`, then record acquisition provenance.

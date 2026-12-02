@@ -148,7 +148,7 @@ def run_embedded_subtitle_pipeline(
         kind=StageResourceKind.MEDIA,
         media_type="video/x-matroska",
     )
-    journal.start(StageKind.INSPECT, inputs=[source_resource])
+    journal.start(StageKind.INSPECT, inputs=[source_resource], device="host")
     _emit_stage(progress_callback, PipelineStage.INSPECT, ProgressState.STARTED)
     try:
         if not math.isfinite(decode_seconds) or decode_seconds < 0:
@@ -384,7 +384,7 @@ def run_embedded_subtitle_pipeline(
         )
 
     active_stage = PipelineStage.EXTRACT
-    journal.start(StageKind.EXTRACT, inputs=[source_resource])
+    journal.start(StageKind.EXTRACT, inputs=[source_resource], device="ffmpeg")
     _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
     try:
         with tempfile.TemporaryDirectory(prefix="lingomux-") as work_directory:
@@ -444,7 +444,11 @@ def run_embedded_subtitle_pipeline(
             )
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
             active_stage = PipelineStage.TRANSLATE
-            journal.start(StageKind.TRANSLATE, inputs=[source_subtitle_resource])
+            journal.start(
+                StageKind.TRANSLATE,
+                inputs=[source_subtitle_resource],
+                device="translation-provider",
+            )
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             translated = translate_document(source_document, provider, settings)
             _require_unchanged_source(source, source_identity)
@@ -549,7 +553,7 @@ def run_embedded_subtitle_pipeline(
             )
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
             active_stage = PipelineStage.LINT
-            journal.start(StageKind.LINT, inputs=[target_subtitle_resource])
+            journal.start(StageKind.LINT, inputs=[target_subtitle_resource], device="host")
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             lint_report = lint_document(translated)
             if lint_report.error_count:
@@ -589,6 +593,7 @@ def run_embedded_subtitle_pipeline(
             journal.start(
                 StageKind.PACKAGE,
                 inputs=[source_resource, target_subtitle_resource],
+                device="ffmpeg",
             )
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             translated_temporary = write_srt(translated, work / "translated.srt")
@@ -633,6 +638,7 @@ def run_embedded_subtitle_pipeline(
             journal.start(
                 StageKind.VERIFY,
                 inputs=[staged_media_resource, target_subtitle_resource],
+                device="ffmpeg",
             )
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             verification = verify_muxed_media(
@@ -706,6 +712,7 @@ def run_embedded_subtitle_pipeline(
             journal.start(
                 StageKind.PUBLISH,
                 inputs=[staged_media_resource, target_subtitle_resource],
+                device="filesystem",
             )
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             source_record = artifact_record(
@@ -766,7 +773,7 @@ def run_embedded_subtitle_pipeline(
                 state=StageState.COMPLETED,
                 inputs=active_publish.inputs,
                 outputs=published_resources,
-                evidence=active_publish.evidence,
+                evidence=(*active_publish.evidence, journal.measure_active()),
                 progress=active_publish.progress,
             )
             manifest = JobManifest(
@@ -868,12 +875,16 @@ def _resume_verified_pipeline(
     resume_manifest_identity: FileIdentity | None,
     overwrite: bool,
 ) -> PipelineResult:
-    restored_records = (inspect_record, *checkpoint.stages[1:])
+    restored_records = (
+        inspect_record,
+        *(_checkpoint_reuse_record(record) for record in checkpoint.stages[1:]),
+    )
     journal = StageJournal(stage_callback, records=restored_records)
     active_stage = PipelineStage.PUBLISH
     journal.start(
         StageKind.PUBLISH,
         inputs=[staged_media_resource, target_subtitle_resource],
+        device="filesystem",
     )
     _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
     try:
@@ -935,7 +946,7 @@ def _resume_verified_pipeline(
             state=StageState.COMPLETED,
             inputs=active_publish.inputs,
             outputs=published_resources,
-            evidence=active_publish.evidence,
+            evidence=(*active_publish.evidence, journal.measure_active()),
             progress=active_publish.progress,
         )
         manifest = JobManifest(
@@ -1000,6 +1011,32 @@ def _resume_verified_pipeline(
         models=models,
         resumed=True,
         stages=journal.records,
+    )
+
+
+def _checkpoint_reuse_record(record: StageRecord) -> StageRecord:
+    retained_evidence = tuple(item for item in record.evidence if item.code != "stage-runtime")
+    runtime = StageEvidence(
+        code="stage-runtime",
+        source="verified job checkpoint",
+        summary="Stage output was reused from a checked local artifact",
+        values=[
+            StageEvidenceValue(
+                name="duration-us",
+                value=0,
+                unit="microseconds",
+            ),
+            StageEvidenceValue(name="device", value="checkpoint"),
+            StageEvidenceValue(name="cache-hit", value=True),
+        ],
+    )
+    return StageRecord(
+        stage=record.stage,
+        attempt=record.attempt,
+        state=StageState.SKIPPED,
+        inputs=record.inputs,
+        outputs=record.outputs,
+        evidence=(*retained_evidence, runtime),
     )
 
 

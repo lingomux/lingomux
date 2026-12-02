@@ -63,8 +63,11 @@ The contract is independent of CLI prose. Pipelines retain the older progress ca
 execution paths move onto these records. The embedded text, speech, bitmap OCR, and subtitle
 acquisition paths record their inspect, source production, translate, align, lint, package, verify,
 and publish work as applicable. `StageJournal` assigns attempt numbers, rejects overlapping stages,
-checks monotonic progress, and returns an immutable snapshot containing the latest active record.
-Observer failures do not interrupt the media job.
+checks monotonic progress, and records monotonic duration, execution device, and cache status for
+every terminal stage. Callers can attach a measured peak-memory value when their runtime exposes
+one. Restored checkpoint stages are marked as zero-duration cache hits. The journal returns an
+immutable snapshot containing the latest active record. Observer failures do not interrupt the
+media job.
 
 ### Translation provider
 

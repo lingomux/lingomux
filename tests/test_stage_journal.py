@@ -207,3 +207,47 @@ def test_stage_journal_rejects_active_restore_records() -> None:
 
     with pytest.raises(ValueError, match="completed or skipped"):
         StageJournal(records=[active])
+
+
+def test_stage_journal_records_execution_measurements() -> None:
+    ticks = iter((1_000_000_000, 1_005_123_999))
+    journal = StageJournal(clock=lambda: next(ticks))
+    journal.start(
+        StageKind.TRANSLATE,
+        inputs=[source_resource()],
+        device="cuda:0",
+    )
+
+    completed = journal.complete(
+        outputs=[output_resource()],
+        cache_hit=True,
+        peak_memory_bytes=65_536,
+    )
+
+    runtime = next(item for item in completed.evidence if item.code == "stage-runtime")
+    values = {item.name: item.value for item in runtime.values}
+    assert values == {
+        "duration-us": 5_123,
+        "device": "cuda:0",
+        "cache-hit": True,
+        "peak-memory-bytes": 65_536,
+    }
+
+
+def test_stage_journal_records_skipped_stage_measurements() -> None:
+    journal = StageJournal()
+
+    skipped = journal.skip(
+        StageKind.ACQUIRE,
+        inputs=[output_resource()],
+        evidence=[completion_evidence()],
+        cache_hit=True,
+    )
+
+    runtime = next(item for item in skipped.evidence if item.code == "stage-runtime")
+    values = {item.name: item.value for item in runtime.values}
+    assert values == {
+        "duration-us": 0,
+        "device": "none",
+        "cache-hit": True,
+    }

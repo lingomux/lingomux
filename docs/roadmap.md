@@ -28,6 +28,7 @@ Status: implemented and under test
 - direct bounded WebVTT parsing and strict loss-aware ASS or SSA parsing
 - manifest JSON Schema and artifact verification command
 - verified-stage checkpoints for interrupted embedded pipeline publication
+- per-stage duration, execution device, cache status, and optional peak memory evidence
 
 Exit gate: generated integration media passes on Windows and GitHub Actions across supported Python versions.
 
