@@ -14,6 +14,11 @@ from lingomux.acquisition.batch import (
     BatchAcquisitionPlan,
     plan_directory_acquisition,
 )
+from lingomux.acquisition.batch_runner import (
+    BatchAcquisitionOutcome,
+    BatchAcquisitionRun,
+    acquire_directory_subtitles,
+)
 from lingomux.acquisition.download import (
     PreparedSubtitleDownload,
     SubtitleDownloadPolicy,
@@ -67,7 +72,9 @@ __all__ = [
     "ArchiveInspection",
     "ArchivePolicy",
     "BatchAcquisitionItem",
+    "BatchAcquisitionOutcome",
     "BatchAcquisitionPlan",
+    "BatchAcquisitionRun",
     "ExtractedArchiveEntry",
     "FrameRate",
     "CandidateScoreReason",
@@ -100,6 +107,7 @@ __all__ = [
     "SubtitleSearchResult",
     "extract_inspected_subtitle_archive",
     "acquire_media_subtitle",
+    "acquire_directory_subtitles",
     "inspect_subtitle_archive",
     "prepare_subtitle_download",
     "select_subtitle_archive_entry",

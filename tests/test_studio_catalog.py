@@ -23,6 +23,7 @@ def test_catalog_describes_all_visible_cli_commands() -> None:
     assert "transcribe-fast" in names
     assert "burn" in names
     assert "auto-burn" in names
+    assert "acquire-batch" in names
     assert "review" in names
 
 
@@ -100,6 +101,7 @@ def test_catalog_describes_supported_path_suffixes() -> None:
     burn_fields = {field.name: field for field in commands["burn"].fields}
     automatic_fields = {field.name: field for field in commands["auto-burn"].fields}
     run_fields = {field.name: field for field in commands["run"].fields}
+    batch_fields = {field.name: field for field in commands["acquire-batch"].fields}
 
     assert burn_fields["subtitle"].suffixes == (".ass", ".srt", ".ssa", ".vtt")
     assert burn_fields["output"].suffixes == (".m4v", ".mkv", ".mov", ".mp4")
@@ -107,4 +109,10 @@ def test_catalog_describes_supported_path_suffixes() -> None:
     assert automatic_fields["output"].suffixes == (".m4v", ".mkv", ".mov", ".mp4")
     assert commands["auto-burn"].capabilities == ("ffmpeg", "ffprobe")
     assert run_fields["manifest_output"].suffixes == (".json",)
+    assert batch_fields["state"].suffixes == (".json",)
+    assert commands["acquire-batch"].capabilities == (
+        "ffmpeg",
+        "ffprobe",
+        "opensubtitles-key",
+    )
     assert burn_fields["media"].suffixes == ()

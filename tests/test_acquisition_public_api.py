@@ -98,3 +98,14 @@ def test_acquisition_exports_batch_planning_api() -> None:
         "SUPPORTED_BATCH_MEDIA_SUFFIXES",
         "plan_directory_acquisition",
     } <= set(acquisition.__all__)
+
+
+def test_acquisition_exports_batch_runner_api() -> None:
+    assert acquisition.BatchAcquisitionOutcome.__name__ == "BatchAcquisitionOutcome"
+    assert acquisition.BatchAcquisitionRun.__name__ == "BatchAcquisitionRun"
+    assert callable(acquisition.acquire_directory_subtitles)
+    assert {
+        "BatchAcquisitionOutcome",
+        "BatchAcquisitionRun",
+        "acquire_directory_subtitles",
+    } <= set(acquisition.__all__)

@@ -17,6 +17,7 @@ from lingomux.acquisition.provider import (
     AcquisitionProviderIdentity,
     AcquisitionQuotaPolicy,
     AcquisitionRequestLimits,
+    AcquisitionRetryPolicy,
     ProviderAttribution,
     SubtitleCandidate,
     SubtitleDownloadResult,
@@ -152,6 +153,11 @@ def opensubtitles_identity() -> AcquisitionProviderIdentity:
                 download_ttl_seconds=0,
             ),
             quota_policy=AcquisitionQuotaPolicy(accounting="provider-managed"),
+            retry_policy=AcquisitionRetryPolicy(
+                max_attempts=3,
+                initial_delay_seconds=1,
+                maximum_delay_seconds=8,
+            ),
         ),
     )
 

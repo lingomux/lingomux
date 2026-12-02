@@ -691,6 +691,20 @@ lingomux acquire film.mkv -l fa --allow-network
 lingomux acquire film.mkv -l fa --sync-audio --allow-network
 ```
 
+Run the same checked path across a film or series directory with one command:
+
+```powershell
+lingomux acquire-batch ".\Example Show" -l fa --allow-network
+lingomux acquire-batch ".\Example Show" -l fa -o ".\Subtitles" --sync-audio --allow-network
+```
+
+The batch keeps nested season folders, validates existing sidecars before skipping them, and
+writes atomic resume state after every item. Duplicate episode identities and invalid existing
+subtitles are reported without a provider request. Static provider limits are checked before the
+first request, and request pacing follows the provider policy. A partial run returns exit code 1;
+rerun the same command after correcting the reported files. Add `--json` for machine-readable
+state and results.
+
 A ZIP with one supported subtitle is selected automatically. If a ZIP has several files, the
 error lists bounded member choices. Retry with the wanted path:
 

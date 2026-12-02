@@ -15,6 +15,7 @@ from lingomux.acquisition import (
     AcquisitionRequestLimits,
     ProviderNetworkPolicy,
     SubtitleAcquisitionProvider,
+    acquire_directory_subtitles,
     acquire_media_subtitle,
 )
 from lingomux.acquisition.download import SubtitleDownloadPolicy, write_subtitle_download
@@ -528,6 +529,126 @@ def acquire_subtitle(
     if report.sync_report is not None:
         typer.echo(f"sync offset {report.sync_report.alignment.offset_us / 1_000:.0f} ms")
         typer.echo(f"sync score  {report.sync_report.alignment.score:.3f}")
+
+
+@app.command("acquire-batch")
+def acquire_subtitle_batch(
+    directory: Annotated[
+        Path,
+        typer.Argument(
+            exists=True,
+            file_okay=False,
+            dir_okay=True,
+            readable=True,
+            resolve_path=True,
+            help="Directory containing films or series episodes.",
+        ),
+    ],
+    language: Annotated[str, typer.Option("--language", "-l", help="Wanted BCP 47 language.")],
+    output_directory: Annotated[
+        Path | None,
+        typer.Option(
+            "--output-dir",
+            "-o",
+            file_okay=False,
+            dir_okay=True,
+            resolve_path=True,
+            help="Output root. Nested source folders are preserved.",
+        ),
+    ] = None,
+    state: Annotated[
+        Path | None,
+        typer.Option(
+            file_okay=True,
+            dir_okay=False,
+            resolve_path=True,
+            help="Resume state JSON. Defaults under the output or source root.",
+        ),
+    ] = None,
+    recursive: Annotated[
+        bool,
+        typer.Option("--recursive/--no-recursive", help="Scan nested directories."),
+    ] = True,
+    max_files: Annotated[int, typer.Option(min=1, max=10_000)] = 10_000,
+    subtype: Annotated[SubtitleSubtype, typer.Option(help="Wanted subtitle type.")] = (
+        SubtitleSubtype.FULL_DIALOGUE
+    ),
+    max_candidates: Annotated[int, typer.Option(min=1, max=1_000)] = 50,
+    max_bytes: Annotated[int, typer.Option(min=1, max=100_000_000)] = 20_000_000,
+    timeout: Annotated[float, typer.Option(min=1, max=300)] = 30.0,
+    allow_network: Annotated[
+        bool,
+        typer.Option(help="Permit OpenSubtitles network requests."),
+    ] = False,
+    sync_audio: Annotated[
+        bool,
+        typer.Option(help="Align each downloaded SRT to its media speech activity."),
+    ] = False,
+    audio_track: Annotated[
+        int | None,
+        typer.Option("--audio-track", min=0, help="Absolute audio stream index."),
+    ] = None,
+    sync_search_seconds: Annotated[
+        float,
+        typer.Option(min=0, help="Maximum absolute audio-sync offset to search."),
+    ] = 30.0,
+    minimum_sync_score: Annotated[
+        float,
+        typer.Option(min=0, max=1, help="Minimum speech activity match score."),
+    ] = 0.45,
+    minimum_sync_margin: Annotated[
+        float,
+        typer.Option(min=0, max=1, help="Minimum margin over another sync offset."),
+    ] = 0.05,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Acquire checked subtitles for a film or series directory."""
+    try:
+        policy = ProviderNetworkPolicy(
+            allow_network=allow_network,
+            timeout_seconds=timeout,
+            maximum_response_bytes=max_bytes,
+        )
+        limits = AcquisitionRequestLimits(
+            max_candidates=max_candidates,
+            max_download_bytes=max_bytes,
+        )
+        provider = opensubtitles_from_environment(policy=policy)
+        report = acquire_directory_subtitles(
+            provider,
+            directory,
+            language=language,
+            output_directory=output_directory,
+            state_path=state,
+            recursive=recursive,
+            maximum_media_files=max_files,
+            subtype=subtype,
+            limits=limits,
+            sync_audio=sync_audio,
+            audio_stream_index=audio_track,
+            audio_search_us=round(sync_search_seconds * 1_000_000),
+            minimum_sync_score=minimum_sync_score,
+            minimum_sync_margin=minimum_sync_margin,
+        )
+    except (LingoMuxError, ValueError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    incomplete = report.failed_count > 0 or report.ambiguous_count > 0
+    if as_json:
+        typer.echo(report.model_dump_json(indent=2))
+    else:
+        accepted = sum(item.status in {"accepted", "resumed"} for item in report.items)
+        typer.echo(f"state       {report.state_path}")
+        typer.echo(f"downloaded  {report.downloaded_count}")
+        typer.echo(f"kept        {accepted}")
+        typer.echo(f"ambiguous   {report.ambiguous_count}")
+        typer.echo(f"failed      {report.failed_count}")
+        for item in report.items:
+            if item.reason is not None:
+                typer.echo(f"{item.status:11} {Path(item.media_path).name}: {item.reason}")
+    if incomplete:
+        raise typer.Exit(code=1)
 
 
 @app.command("review")

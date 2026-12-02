@@ -4,6 +4,10 @@ from pathlib import Path
 from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
+from lingomux.acquisition.batch_runner import (
+    BatchAcquisitionOutcome,
+    BatchAcquisitionRun,
+)
 from lingomux.acquisition.models import MediaIdentity
 from lingomux.acquisition.provider import (
     AcquisitionProviderCapabilities,
@@ -35,7 +39,7 @@ def test_subtitle_providers_reports_job_policies_without_credentials() -> None:
         "search_ttl_seconds": 300,
         "download_ttl_seconds": 0,
     }
-    assert provider["capabilities"]["retry_policy"]["max_attempts"] == 1
+    assert provider["capabilities"]["retry_policy"]["max_attempts"] == 3
     assert provider["capabilities"]["quota_policy"]["accounting"] == "provider-managed"
     assert provider["terms_url"].startswith("https://")
     assert provider["attribution"]["text"]
@@ -338,3 +342,52 @@ def test_acquire_uses_default_output_and_short_options(
     assert invoked.exit_code == 0
     assert str(output) in invoked.stdout
     assert "hash match  yes" in invoked.stdout
+
+
+def test_acquire_batch_runs_a_directory_with_one_command(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "Show.S01E01.mkv"
+    media.write_bytes(b"fixture")
+    state = tmp_path / ".lingomux-acquire-fa.json"
+    output = tmp_path / "Show.S01E01.fa.srt"
+    report = BatchAcquisitionRun(
+        provider_id="fixture",
+        directory=str(tmp_path),
+        state_path=str(state),
+        language="fa",
+        recursive=True,
+        items=[
+            BatchAcquisitionOutcome(
+                media_path=str(media),
+                status="downloaded",
+                output_paths=[str(output)],
+                candidate_id="file:501",
+                attempt_count=1,
+            )
+        ],
+    )
+
+    def fake_provider(**kwargs: object) -> object:
+        return object()
+
+    def fake_batch(*args: object, **kwargs: object) -> BatchAcquisitionRun:
+        assert args[1] == tmp_path
+        assert kwargs["language"] == "fa"
+        assert kwargs["recursive"] is True
+        assert kwargs["sync_audio"] is False
+        return report
+
+    monkeypatch.setattr("lingomux.cli.opensubtitles_from_environment", fake_provider)
+    monkeypatch.setattr("lingomux.cli.acquire_directory_subtitles", fake_batch)
+
+    invoked = runner.invoke(
+        app,
+        ["acquire-batch", str(tmp_path), "-l", "fa", "--allow-network"],
+    )
+
+    assert invoked.exit_code == 0
+    assert f"state       {state}" in invoked.stdout
+    assert "downloaded  1" in invoked.stdout
+    assert "failed      0" in invoked.stdout

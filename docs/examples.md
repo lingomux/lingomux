@@ -516,6 +516,18 @@ To apply coarse speech-activity alignment before publishing the sidecar:
 lingomux acquire "Example.Film.2026.mkv" -l fa --sync-audio --allow-network
 ```
 
+Acquire a full series directory and keep its season folders:
+
+```powershell
+lingomux acquire-batch ".\Example Show" -l fa --allow-network
+lingomux acquire-batch ".\Example Show" -l fa -o ".\Subtitles" --allow-network
+```
+
+The hidden JSON state file is updated after each episode. Rerunning the command validates prior
+outputs and processes only missing work. Use `--no-recursive` for one directory or `--state` to
+choose the state file. Ambiguous episode names stop only those items and make the command return
+exit code 1.
+
 When a provider ZIP contains several supported files, the error prints up to five member paths.
 Retry with the matching language and release member:
 
