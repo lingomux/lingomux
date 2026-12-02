@@ -1,0 +1,665 @@
+{
+  "$defs": {
+    "ArtifactRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "size_bytes": {
+          "title": "Size Bytes",
+          "type": "integer"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "role",
+        "path",
+        "size_bytes"
+      ],
+      "title": "ArtifactRecord",
+      "type": "object"
+    },
+    "JobStatus": {
+      "enum": [
+        "complete",
+        "failed",
+        "cancelled"
+      ],
+      "title": "JobStatus",
+      "type": "string"
+    },
+    "ManifestPathMode": {
+      "enum": [
+        "absolute",
+        "relative",
+        "salted"
+      ],
+      "title": "ManifestPathMode",
+      "type": "string"
+    },
+    "StageEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$",
+          "title": "Code",
+          "type": "string"
+        },
+        "source": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        },
+        "resource_id": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "pattern": "^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resource Id"
+        },
+        "values": {
+          "items": {
+            "$ref": "#/$defs/StageEvidenceValue"
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "code",
+        "source",
+        "summary"
+      ],
+      "title": "StageEvidence",
+      "type": "object"
+    },
+    "StageEvidenceValue": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Value"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "title": "StageEvidenceValue",
+      "type": "object"
+    },
+    "StageFailure": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/StageFailureKind"
+        },
+        "code": {
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "recovery": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recovery"
+        }
+      },
+      "required": [
+        "kind",
+        "code",
+        "message"
+      ],
+      "title": "StageFailure",
+      "type": "object"
+    },
+    "StageFailureKind": {
+      "enum": [
+        "invalid-input",
+        "provider",
+        "external-tool",
+        "cancelled",
+        "internal"
+      ],
+      "title": "StageFailureKind",
+      "type": "string"
+    },
+    "StageKind": {
+      "enum": [
+        "inspect",
+        "acquire",
+        "extract",
+        "transcribe",
+        "align",
+        "translate",
+        "fit",
+        "lint",
+        "package",
+        "verify",
+        "publish"
+      ],
+      "title": "StageKind",
+      "type": "string"
+    },
+    "StageProgress": {
+      "additionalProperties": false,
+      "properties": {
+        "current": {
+          "minimum": 0,
+          "title": "Current",
+          "type": "integer"
+        },
+        "total": {
+          "exclusiveMinimum": 0,
+          "title": "Total",
+          "type": "integer"
+        },
+        "unit": {
+          "maxLength": 50,
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "maxLength": 240,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Message"
+        }
+      },
+      "required": [
+        "current",
+        "total",
+        "unit"
+      ],
+      "title": "StageProgress",
+      "type": "object"
+    },
+    "StageRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "stage": {
+          "$ref": "#/$defs/StageKind"
+        },
+        "attempt": {
+          "default": 1,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/StageState"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/StageResource"
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "outputs": {
+          "items": {
+            "$ref": "#/$defs/StageResource"
+          },
+          "title": "Outputs",
+          "type": "array"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/StageEvidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "progress": {
+          "items": {
+            "$ref": "#/$defs/StageProgress"
+          },
+          "title": "Progress",
+          "type": "array"
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StageFailure"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "stage",
+        "state"
+      ],
+      "title": "StageRecord",
+      "type": "object"
+    },
+    "StageResource": {
+      "additionalProperties": false,
+      "properties": {
+        "resource_id": {
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$",
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "role": {
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$",
+          "title": "Role",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/StageResourceKind"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "maxLength": 32768,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "media_type": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Media Type"
+        },
+        "size_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size Bytes"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "resource_id",
+        "role",
+        "kind"
+      ],
+      "title": "StageResource",
+      "type": "object"
+    },
+    "StageResourceKind": {
+      "enum": [
+        "media",
+        "audio",
+        "subtitle",
+        "image",
+        "metadata",
+        "provider-result",
+        "manifest"
+      ],
+      "title": "StageResourceKind",
+      "type": "string"
+    },
+    "StageState": {
+      "enum": [
+        "pending",
+        "running",
+        "completed",
+        "failed",
+        "cancelled",
+        "skipped"
+      ],
+      "title": "StageState",
+      "type": "string"
+    },
+    "ToolRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "name",
+        "required",
+        "available"
+      ],
+      "title": "ToolRecord",
+      "type": "object"
+    },
+    "VerificationIssue": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "VerificationIssue",
+      "type": "object"
+    },
+    "VerificationReport": {
+      "additionalProperties": false,
+      "properties": {
+        "input_stream_count": {
+          "title": "Input Stream Count",
+          "type": "integer"
+        },
+        "output_stream_count": {
+          "title": "Output Stream Count",
+          "type": "integer"
+        },
+        "subtitle_stream_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subtitle Stream Index"
+        },
+        "subtitle_is_default": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subtitle Is Default"
+        },
+        "subtitle_is_forced": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subtitle Is Forced"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/VerificationIssue"
+          },
+          "title": "Issues",
+          "type": "array"
+        },
+        "media_hashes_checked": {
+          "default": 0,
+          "title": "Media Hashes Checked",
+          "type": "integer"
+        },
+        "decoded_seconds": {
+          "default": 0.0,
+          "title": "Decoded Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "input_stream_count",
+        "output_stream_count"
+      ],
+      "title": "VerificationReport",
+      "type": "object"
+    }
+  },
+  "$id": "https://lingomux.github.io/schemas/manifest-v4.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "4",
+      "default": "4",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "operation": {
+      "title": "Operation",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/JobStatus"
+    },
+    "path_privacy_mode": {
+      "$ref": "#/$defs/ManifestPathMode",
+      "default": "absolute"
+    },
+    "inputs": {
+      "items": {
+        "$ref": "#/$defs/ArtifactRecord"
+      },
+      "title": "Inputs",
+      "type": "array"
+    },
+    "outputs": {
+      "items": {
+        "$ref": "#/$defs/ArtifactRecord"
+      },
+      "title": "Outputs",
+      "type": "array"
+    },
+    "tools": {
+      "items": {
+        "$ref": "#/$defs/ToolRecord"
+      },
+      "title": "Tools",
+      "type": "array"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/$defs/StageRecord"
+      },
+      "title": "Stages",
+      "type": "array"
+    },
+    "failure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StageFailure"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "verification": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VerificationReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "created_at",
+    "operation",
+    "status"
+  ],
+  "title": "JobManifest",
+  "type": "object"
+}

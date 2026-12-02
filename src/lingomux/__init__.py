@@ -14,7 +14,13 @@ from lingomux.automatic import (
     select_embedded_subtitle,
 )
 from lingomux.errors import LingoMuxError
-from lingomux.manifest import read_manifest_schema
+from lingomux.manifest import (
+    JobManifest,
+    JobStatus,
+    read_job_manifest_schema,
+    read_manifest_schema,
+    write_job_manifest,
+)
 from lingomux.manifest_validation import (
     ManifestVerificationIssue,
     ManifestVerificationReport,
@@ -47,6 +53,8 @@ from lingomux.stages import (
 
 __all__ = [
     "LingoMuxError",
+    "JobManifest",
+    "JobStatus",
     "AutomaticBurnResult",
     "AutomaticBurnTimings",
     "AutomaticSubtitleSelection",
@@ -75,8 +83,10 @@ __all__ = [
     "find_local_subtitle",
     "plan_pipeline",
     "read_manifest_schema",
+    "read_job_manifest_schema",
     "run_embedded_subtitle_pipeline",
     "run_speech_subtitle_pipeline",
     "select_embedded_subtitle",
     "verify_manifest",
+    "write_job_manifest",
 ]

@@ -119,6 +119,12 @@ fields, and requires the exact `schema_version` value `3`. Version 3 is frozen: 
 removing, renaming, or changing the type of a field requires a new schema version. Readers
 should select a schema by `schema_version` and reject versions they do not support.
 
+Schema version 4 is a separate terminal-job contract. It records immutable stage results,
+published or staged artifacts, tool status, optional verification, and a safe terminal failure.
+Failed and cancelled records require recovery instructions and a matching final stage. Active
+stages cannot be serialized as terminal state. Version 3 remains available for existing complete
+embedded-pipeline manifests.
+
 The manifest excludes subtitle text, glossary contents, provider request bodies, endpoint URLs, and credentials. The glossary is represented by a canonical content hash. Saved stage state and interrupted-job resumption are planned separately.
 
 ## Trust boundaries

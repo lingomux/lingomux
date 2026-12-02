@@ -11,12 +11,13 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Literal, TypeVar, cast
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, field_serializer
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_serializer, model_validator
 
 from lingomux.doctor import ToolStatus
 from lingomux.errors import InvalidInputError
 from lingomux.media.verify import VerificationReport
 from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
+from lingomux.stages import StageFailure, StageFailureKind, StageRecord, StageState
 
 
 class ManifestPathMode(StrEnum):
@@ -53,6 +54,7 @@ def _freeze_sequence(value: Sequence[SequenceItem]) -> Sequence[SequenceItem]:
 ImmutableArtifacts = Annotated[Sequence[ArtifactRecord], AfterValidator(_freeze_sequence)]
 ImmutableTools = Annotated[Sequence[ToolRecord], AfterValidator(_freeze_sequence)]
 ImmutableSteps = Annotated[Sequence[str], AfterValidator(_freeze_sequence)]
+ImmutableStageRecords = Annotated[Sequence[StageRecord], AfterValidator(_freeze_sequence)]
 
 
 class PipelineManifest(BaseModel):
@@ -109,11 +111,84 @@ class PipelineManifest(BaseModel):
         return list(value)
 
 
+class JobStatus(StrEnum):
+    COMPLETE = "complete"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class JobManifest(BaseModel):
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={
+            "$id": "https://lingomux.github.io/schemas/manifest-v4.schema.json",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+        },
+    )
+
+    schema_version: Literal["4"] = "4"
+    created_at: str
+    operation: str
+    status: JobStatus
+    path_privacy_mode: ManifestPathMode = ManifestPathMode.ABSOLUTE
+    inputs: ImmutableArtifacts = Field(default_factory=tuple, validate_default=True)
+    outputs: ImmutableArtifacts = Field(default_factory=tuple, validate_default=True)
+    tools: ImmutableTools = Field(default_factory=tuple, validate_default=True)
+    stages: ImmutableStageRecords = Field(default_factory=tuple, validate_default=True)
+    failure: StageFailure | None = None
+    verification: VerificationReport | None = None
+
+    @model_validator(mode="after")
+    def validate_terminal_state(self) -> JobManifest:
+        if not self.stages:
+            raise ValueError("job manifest requires at least one stage record")
+        if any(stage.state in {StageState.PENDING, StageState.RUNNING} for stage in self.stages):
+            raise ValueError("terminal job manifest cannot contain active stage records")
+        if self.status is JobStatus.COMPLETE:
+            if self.failure is not None:
+                raise ValueError("completed job manifest cannot contain a failure")
+            if any(
+                stage.state in {StageState.FAILED, StageState.CANCELLED} for stage in self.stages
+            ):
+                raise ValueError("completed job manifest cannot contain failed stages")
+        else:
+            if self.failure is None:
+                raise ValueError("failed or cancelled job manifest requires a failure")
+            if self.failure.recovery is None:
+                raise ValueError("terminal job failure requires recovery instructions")
+            expected_state = (
+                StageState.CANCELLED if self.status is JobStatus.CANCELLED else StageState.FAILED
+            )
+            if self.stages[-1].state is not expected_state:
+                raise ValueError("last stage state must match the terminal job status")
+            if self.stages[-1].failure != self.failure:
+                raise ValueError("last stage failure must match the job failure")
+            if self.status is JobStatus.CANCELLED:
+                if self.failure.kind is not StageFailureKind.CANCELLED:
+                    raise ValueError("cancelled job requires a cancellation failure")
+            elif self.failure.kind is StageFailureKind.CANCELLED:
+                raise ValueError("failed job cannot contain a cancellation failure")
+        return self
+
+    @field_serializer("inputs", "outputs", "tools", "stages")
+    def serialize_job_sequences(self, value: Sequence[object]) -> list[object]:
+        return list(value)
+
+
 def read_manifest_schema() -> dict[str, object]:
     resource = files("lingomux.schemas").joinpath("manifest-v3.schema.json")
     value = json.loads(resource.read_text(encoding="utf-8"))
     if not isinstance(value, dict):
         raise RuntimeError("Packaged manifest schema must be a JSON object")
+    return cast(dict[str, object], value)
+
+
+def read_job_manifest_schema() -> dict[str, object]:
+    resource = files("lingomux.schemas").joinpath("manifest-v4.schema.json")
+    value = json.loads(resource.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise RuntimeError("Packaged job manifest schema must be a JSON object")
     return cast(dict[str, object], value)
 
 
@@ -193,6 +268,24 @@ def write_manifest(
     path: Path,
     *,
     overwrite: bool = False,
+) -> Path:
+    return _write_manifest_document(manifest, path, overwrite=overwrite)
+
+
+def write_job_manifest(
+    manifest: JobManifest,
+    path: Path,
+    *,
+    overwrite: bool = False,
+) -> Path:
+    return _write_manifest_document(manifest, path, overwrite=overwrite)
+
+
+def _write_manifest_document(
+    manifest: BaseModel,
+    path: Path,
+    *,
+    overwrite: bool,
 ) -> Path:
     target = prepare_output(path, overwrite=overwrite, suffix=".json")
     temporary = temporary_sibling(target)

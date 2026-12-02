@@ -10,16 +10,27 @@ from pytest import MonkeyPatch
 from lingomux.errors import InvalidInputError
 from lingomux.manifest import (
     ArtifactRecord,
+    JobManifest,
+    JobStatus,
     ManifestPathMode,
     PipelineManifest,
     ToolRecord,
     artifact_record,
     file_sha256,
     glossary_sha256,
+    write_job_manifest,
     write_manifest,
 )
 from lingomux.media.verify import VerificationReport
 from lingomux.paths import promote_outputs
+from lingomux.stages import (
+    StageEvidence,
+    StageFailure,
+    StageFailureKind,
+    StageKind,
+    StageRecord,
+    StageState,
+)
 
 
 def test_artifact_and_glossary_hashes(tmp_path: Path) -> None:
@@ -35,7 +46,7 @@ def test_artifact_and_glossary_hashes(tmp_path: Path) -> None:
     assert glossary_sha256({}) is None
 
 
-@pytest.mark.parametrize("model", [ArtifactRecord, ToolRecord, PipelineManifest])
+@pytest.mark.parametrize("model", [ArtifactRecord, ToolRecord, PipelineManifest, JobManifest])
 def test_manifest_models_reject_unknown_fields(model: type[BaseModel]) -> None:
     with pytest.raises(ValidationError, match="extra_field"):
         model.model_validate({"extra_field": True})
@@ -77,6 +88,104 @@ def test_pipeline_manifest_keeps_json_array_shapes(tmp_path: Path) -> None:
     assert isinstance(payload["tools"], list)
     assert isinstance(payload["steps"], list)
     assert isinstance(python_payload["inputs"], list)
+
+
+def test_job_manifest_requires_matching_terminal_failure() -> None:
+    failure = StageFailure(
+        kind=StageFailureKind.INVALID_INPUT,
+        code="invalid-input",
+        message="Fixture input was rejected",
+        recovery="Correct the fixture input and start a new run",
+    )
+    failed_stage = StageRecord(
+        stage=StageKind.INSPECT,
+        state=StageState.FAILED,
+        failure=failure,
+    )
+
+    manifest = JobManifest(
+        created_at="2026-12-02T00:00:00+00:00",
+        operation="fixture",
+        status=JobStatus.FAILED,
+        stages=[failed_stage],
+        failure=failure,
+    )
+
+    assert manifest.stages == (failed_stage,)
+    with pytest.raises(ValidationError, match="recovery instructions"):
+        JobManifest(
+            created_at="2026-12-02T00:00:00+00:00",
+            operation="fixture",
+            status=JobStatus.FAILED,
+            stages=[
+                StageRecord(
+                    stage=StageKind.INSPECT,
+                    state=StageState.FAILED,
+                    failure=StageFailure(
+                        kind=StageFailureKind.INVALID_INPUT,
+                        code="invalid-input",
+                        message="Fixture input was rejected",
+                    ),
+                )
+            ],
+            failure=StageFailure(
+                kind=StageFailureKind.INVALID_INPUT,
+                code="invalid-input",
+                message="Fixture input was rejected",
+            ),
+        )
+
+
+def test_job_manifest_accepts_cancelled_stage_with_recovery() -> None:
+    failure = StageFailure(
+        kind=StageFailureKind.CANCELLED,
+        code="user-cancelled",
+        message="The fixture job was cancelled",
+        recovery="Start a new run when the input is ready",
+    )
+    cancelled_stage = StageRecord(
+        stage=StageKind.TRANSLATE,
+        state=StageState.CANCELLED,
+        failure=failure,
+    )
+
+    manifest = JobManifest(
+        created_at="2026-12-02T00:00:00+00:00",
+        operation="fixture",
+        status=JobStatus.CANCELLED,
+        stages=[cancelled_stage],
+        failure=failure,
+    )
+
+    assert manifest.status is JobStatus.CANCELLED
+    assert manifest.failure == failure
+
+
+def test_job_manifest_writes_version_four_document(tmp_path: Path) -> None:
+    manifest = JobManifest(
+        created_at="2026-12-02T00:00:00+00:00",
+        operation="fixture",
+        status=JobStatus.COMPLETE,
+        stages=[
+            StageRecord(
+                stage=StageKind.INSPECT,
+                state=StageState.COMPLETED,
+                evidence=[
+                    StageEvidence(
+                        code="fixture-check",
+                        source="fixture",
+                        summary="Fixture input passed",
+                    )
+                ],
+            )
+        ],
+    )
+
+    output = write_job_manifest(manifest, tmp_path / "job.json")
+
+    document = output.read_text(encoding="utf-8")
+    assert '"schema_version": "4"' in document
+    assert '"status": "complete"' in document
 
 
 def test_artifact_can_record_a_final_path_for_staged_content(tmp_path: Path) -> None:

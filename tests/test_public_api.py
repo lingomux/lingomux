@@ -10,7 +10,13 @@ from lingomux.automatic import (
     select_embedded_subtitle,
 )
 from lingomux.errors import LingoMuxError
-from lingomux.manifest import read_manifest_schema
+from lingomux.manifest import (
+    JobManifest,
+    JobStatus,
+    read_job_manifest_schema,
+    read_manifest_schema,
+    write_job_manifest,
+)
 from lingomux.manifest_validation import (
     ManifestVerificationIssue,
     ManifestVerificationReport,
@@ -52,6 +58,8 @@ def test_top_level_exports_supported_workflows() -> None:
     assert lingomux.find_local_subtitle is find_local_subtitle
     assert lingomux.select_embedded_subtitle is select_embedded_subtitle
     assert lingomux.LingoMuxError is LingoMuxError
+    assert lingomux.JobManifest is JobManifest
+    assert lingomux.JobStatus is JobStatus
     assert lingomux.ManifestVerificationIssue is ManifestVerificationIssue
     assert lingomux.ManifestVerificationReport is ManifestVerificationReport
     assert lingomux.plan_pipeline is plan_pipeline
@@ -72,8 +80,12 @@ def test_top_level_exports_supported_workflows() -> None:
     assert lingomux.run_speech_subtitle_pipeline is run_speech_subtitle_pipeline
     assert lingomux.verify_manifest is verify_manifest
     assert lingomux.read_manifest_schema is read_manifest_schema
+    assert lingomux.read_job_manifest_schema is read_job_manifest_schema
+    assert lingomux.write_job_manifest is write_job_manifest
     assert set(lingomux.__all__) == {
         "LingoMuxError",
+        "JobManifest",
+        "JobStatus",
         "AutomaticBurnResult",
         "AutomaticBurnTimings",
         "AutomaticSubtitleSelection",
@@ -102,10 +114,12 @@ def test_top_level_exports_supported_workflows() -> None:
         "find_local_subtitle",
         "plan_pipeline",
         "read_manifest_schema",
+        "read_job_manifest_schema",
         "run_embedded_subtitle_pipeline",
         "run_speech_subtitle_pipeline",
         "select_embedded_subtitle",
         "verify_manifest",
+        "write_job_manifest",
     }
 
 
