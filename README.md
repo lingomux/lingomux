@@ -752,11 +752,13 @@ For PGS, DVB, VobSub, or XSUB tracks, install Tesseract plus the language data y
 uses the `fas` trained data:
 
 ```powershell
-lingomux ocr film.mkv -o film.bitmap.fa.srt -l fa --stream 3 --ocr-language fas
+lingomux record-model path/to/tessdata/fas.traineddata -o ocr-models.json --role ocr --name fas --revision TESSDATA_REVISION --license LICENSE_ID
+lingomux ocr film.mkv -o film.bitmap.fa.srt -l fa --stream 3 --ocr-language fas --model-inventory ocr-models.json
 ```
 
 The OCR path keeps packet timing, prepares PNG cue images, records word confidence, rejects low
-confidence text, and joins repeated frames. If packet and image counts disagree, it stops. OCR
+confidence text, and joins repeated frames. The model record identifies the exact trained data by
+revision, checksum, and license. If packet and image counts disagree, the command stops. OCR
 cannot prove reading order or spelling, so inspect the output beside the video:
 
 ```powershell
@@ -770,7 +772,7 @@ currently writes SRT only.
 
 ## Job manifest
 
-`run` stages the media, sidecar, and manifest before replacing any final artifact. A failed late check leaves existing files in place. The manifest contains input and output SHA-256 hashes by default, tool versions, runtime details, source selection, track flags, effective translation settings, provider and model names, glossary hash, quality counts, and verification settings.
+`run` stages the media, sidecar, and manifest before replacing any final artifact. A failed late check leaves existing files in place. The manifest contains input and output SHA-256 hashes by default, tool versions, runtime details, source selection, track flags, effective translation settings, provider identity, selected model records, glossary hash, quality counts, and verification settings.
 
 It does not contain subtitle text, glossary contents, provider request bodies, secrets, or credentials. File hashing can be disabled with `--no-hash-artifacts` when the extra full-file read is not acceptable.
 

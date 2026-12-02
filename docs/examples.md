@@ -565,12 +565,14 @@ List media tracks, find the absolute PGS or VobSub stream index, then run Tesser
 
 ```powershell
 lingomux inspect disc-rip.mkv
-lingomux ocr disc-rip.mkv -o disc-rip.fa.srt -l fa --stream 4 --ocr-language fas --minimum-confidence 0.45
+lingomux record-model path/to/tessdata/fas.traineddata -o ocr-models.json --role ocr --name fas --revision TESSDATA_REVISION --license LICENSE_ID
+lingomux ocr disc-rip.mkv -o disc-rip.fa.srt -l fa --stream 4 --ocr-language fas --model-inventory ocr-models.json --minimum-confidence 0.45
 ```
 
 Use `--no-preprocess` when the source palette already produces clean high-resolution glyphs. Use
 `--scale 3 --contrast 1.7` for a small DVD bitmap. Low-confidence images are counted as rejected,
-not emitted as empty subtitle cues.
+not emitted as empty subtitle cues. The inventory record name must match the selected Tesseract
+language code.
 
 ## Browser review
 

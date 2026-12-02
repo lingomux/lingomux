@@ -2118,6 +2118,18 @@ def transcribe_bitmap_track(
         str | None,
         typer.Option(help="Installed Tesseract language code, such as fas or eng."),
     ] = None,
+    model_inventory: Annotated[
+        Path | None,
+        typer.Option(
+            "--model-inventory",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            readable=True,
+            resolve_path=True,
+            help="Versioned record for the selected Tesseract language data.",
+        ),
+    ] = None,
     tesseract: Annotated[
         Path | None,
         typer.Option(
@@ -2150,12 +2162,16 @@ def transcribe_bitmap_track(
 ) -> None:
     """Convert a bitmap subtitle track to an editable SRT."""
     try:
+        if model_inventory is None:
+            raise InvalidInputError("The ocr command requires --model-inventory")
+        inventory = read_model_inventory(model_inventory)
         report = transcribe_bitmap_subtitles(
             media,
             output=output,
             language=language,
             stream_index=stream,
             ocr_language=ocr_language,
+            model_records=inventory.models,
             tesseract=tesseract,
             minimum_confidence=minimum_confidence,
             page_segmentation_mode=page_segmentation_mode,
@@ -2173,6 +2189,10 @@ def transcribe_bitmap_track(
     typer.echo(f"stream      {report.stream_index} ({report.codec})")
     typer.echo(f"language    {report.language} ({report.ocr_language})")
     typer.echo(f"engine      {report.tesseract_version}")
+    model_record = report.models[0]
+    typer.echo(
+        f"model data  {model_record.revision}, {model_record.sha256}, {model_record.license}"
+    )
     typer.echo(f"cues        {report.cue_count} ({report.rejected_count} rejected)")
 
 

@@ -5,6 +5,7 @@ from pytest import MonkeyPatch
 
 from lingomux.errors import InvalidInputError
 from lingomux.media.models import MediaReport, StreamInfo
+from lingomux.model_records import ModelRecord
 from lingomux.ocr import (
     BitmapCueImage,
     BitmapOcrReport,
@@ -15,6 +16,16 @@ from lingomux.ocr import (
 )
 from lingomux.stages import StageKind, StageRecord, StageState
 from lingomux.subtitles import read_srt
+
+
+def ocr_model_record(name: str = "fas") -> ModelRecord:
+    return ModelRecord(
+        role="ocr",
+        name=name,
+        revision="tessdata-4.1.0",
+        sha256="a" * 64,
+        license="Apache-2.0",
+    )
 
 
 def test_transcribe_bitmap_subtitles_writes_srt(
@@ -88,11 +99,13 @@ def test_transcribe_bitmap_subtitles_writes_srt(
         media,
         output=output,
         language="fa",
+        model_records=(ocr_model_record(),),
         preprocess=False,
         stage_callback=stage_callback,
     )
 
     assert report.cue_count == 1
+    assert report.models == (ocr_model_record(),)
     assert read_srt(output, language="fa").cues[0].text == "Hello"
     assert [record.stage for record in report.stages] == [
         StageKind.INSPECT,
@@ -157,6 +170,7 @@ def test_transcribe_bitmap_subtitles_rejects_source_replacement(
             media,
             output=output,
             language="fa",
+            model_records=(ocr_model_record(),),
             preprocess=False,
             stage_callback=observed.append,
         )
@@ -164,3 +178,30 @@ def test_transcribe_bitmap_subtitles_rejects_source_replacement(
     assert not output.exists()
     assert observed[-1].stage is StageKind.EXTRACT
     assert observed[-1].state is StageState.FAILED
+
+
+def test_transcribe_bitmap_subtitles_rejects_wrong_model_record(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"fixture")
+    stream = StreamInfo(
+        index=2,
+        kind="subtitle",
+        codec="hdmv_pgs_subtitle",
+        language="fas",
+    )
+
+    def fake_probe(path: Path) -> MediaReport:
+        return MediaReport(path=str(path), format_name="matroska", streams=[stream])
+
+    monkeypatch.setattr("lingomux.ocr.runner.probe_media", fake_probe)
+
+    with pytest.raises(InvalidInputError, match="not selected model 'fas'"):
+        transcribe_bitmap_subtitles(
+            media,
+            output=tmp_path / "film.fa.srt",
+            language="fa",
+            model_records=(ocr_model_record("eng"),),
+        )

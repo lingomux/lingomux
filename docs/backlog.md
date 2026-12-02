@@ -79,7 +79,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ACQ-004 | P0 | Complete | Quarantine downloaded files and archives | `ACQ-002` | Size, nesting, extension, path traversal, decompression ratio, encoding, and cue-count limits reject hostile input |
 | ACQ-005 | P1 | Complete | Handle credentials and network consent | `ACQ-002` | Secrets come only from documented settings, logs redact them, and every search or download requires explicit consent |
 | ACQ-006 | P2 | In progress | Add the first official subtitle API adapter | `ACQ-002`, `ACQ-004`, `ACQ-005` | The adapter uses a documented API, has mocked contract tests, records rate limits and terms, and supports attribution |
-| ACQ-007 | P1 | Blocked | Record acquisition and removal provenance | `ACQ-002`, `MAN-003` | Manifests store provider, candidate ID, release evidence, attribution, retrieval time, terms reference, and removal reason |
+| ACQ-007 | P1 | Ready | Record acquisition and removal provenance | `ACQ-002`, `MAN-003` | Manifests store provider, candidate ID, release evidence, attribution, retrieval time, terms reference, and removal reason |
 | ACQ-008 | P2 | Ready, GFI | Add synthetic acquisition fixtures | `ACQ-002` | Fixtures cover ranking, archives, encodings, rate limits, and rejected metadata without copyrighted dialogue |
 | ACQ-009 | P1 | Complete | Search by local fingerprint or title | `ACQ-001`, `ACQ-006` | A local file searches by movie hash and byte size before name fallback; a name-only request supports film, season, and episode fields |
 | ACQ-010 | P1 | Complete | Add a checked one-line acquisition job | `ACQ-003`, `ACQ-004` | One command selects an untied result, validates the download, can apply audio sync, and publishes only the accepted output |
@@ -210,7 +210,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | --- | --- | --- | --- | --- | --- |
 | MAN-001 | P0 | Complete | Add a path privacy mode | None | Manifests can record relative names or salted identities instead of absolute user paths |
 | MAN-002 | P1 | Complete | Write failure and cancellation manifests | `CORE-004` | Records contain completed steps, safe error code, evidence, staged outputs, and recovery instructions |
-| MAN-003 | P1 | In progress | Record model revision, checksum, and license | None | Every selected model has all three fields or an automated run stops |
+| MAN-003 | P1 | Complete | Record model revision, checksum, and license | None | Every selected model has all three fields or an automated run stops |
 | MAN-004 | P1 | Ready | Record stage timing and resource use | `CORE-004` | Manifests contain duration, device, peak memory when available, and cache hits for each stage |
 | MAN-005 | P1 | Blocked | Record alignment and acquisition evidence | `ACQ-007`, `SYNC-005` | Candidate selection and timing decisions can be audited without storing dialogue |
 | MAN-006 | P2 | Complete | Add a manifest verification command | `CORE-006` | The command checks schema, artifact hashes, tool records, and internal consistency |
@@ -263,7 +263,7 @@ repository only when it has separate credentials, terms review, dependencies, or
 
 The shortest path from the current release to the next product paths is:
 
-1. Add model records in `MAN-003`, then implement resumable state in `CORE-005`.
+1. Implement resumable state in `CORE-005` using the completed model and failure records.
 2. Add the ASR confidence policy in `ASR-005` and finish language detection in `ASR-006`.
 3. Finish audio activity alignment in `SYNC-001`, then build text matching in `SYNC-002`.
 4. Complete the official provider in `ACQ-006`, then record acquisition provenance.

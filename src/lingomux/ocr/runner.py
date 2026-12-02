@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from lingomux.errors import InvalidInputError, sanitize_external_text
 from lingomux.media import probe_media
+from lingomux.model_records import ModelRecord, require_selected_model
 from lingomux.ocr.document import merge_duplicate_ocr_cues, ocr_report_to_document
 from lingomux.ocr.languages import tesseract_language_code
 from lingomux.ocr.models import BitmapCueImage, BitmapOcrReport, BitmapSubtitleCodec
@@ -47,6 +49,7 @@ class BitmapOcrTranscriptionReport(BaseModel):
     cue_count: int = Field(ge=0)
     rejected_count: int = Field(ge=0)
     tesseract_version: str = Field(min_length=1)
+    models: tuple[ModelRecord, ...]
     result: BitmapOcrReport
     stages: tuple[StageRecord, ...] = ()
 
@@ -58,6 +61,7 @@ def transcribe_bitmap_subtitles(
     language: str,
     stream_index: int | None = None,
     ocr_language: str | None = None,
+    model_records: Sequence[ModelRecord] = (),
     tesseract: Path | None = None,
     minimum_confidence: float = 0.35,
     page_segmentation_mode: int = 6,
@@ -96,6 +100,11 @@ def transcribe_bitmap_subtitles(
         )
         codec = BitmapSubtitleCodec(stream.codec.casefold())
         model_language = ocr_language or tesseract_language_code(language)
+        model_record = require_selected_model(
+            model_records,
+            role="ocr",
+            name=model_language,
+        )
         installation = inspect_tesseract(tesseract)
         installation.require_language(model_language)
         target = prepare_output(
@@ -127,6 +136,18 @@ def transcribe_bitmap_subtitles(
                         name="tesseract-version",
                         value=sanitize_external_text(installation.version, limit=2_000)
                         or "unknown-version",
+                    ),
+                    StageEvidenceValue(
+                        name="model-revision",
+                        value=model_record.revision,
+                    ),
+                    StageEvidenceValue(
+                        name="model-sha256",
+                        value=model_record.sha256,
+                    ),
+                    StageEvidenceValue(
+                        name="model-license",
+                        value=model_record.license,
                     ),
                 ],
             )
@@ -277,6 +298,7 @@ def transcribe_bitmap_subtitles(
         cue_count=len(document.cues),
         rejected_count=result.rejected_count,
         tesseract_version=installation.version,
+        models=(model_record,),
         result=result,
         stages=journal.records,
     )
