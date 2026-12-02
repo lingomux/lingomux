@@ -24,6 +24,18 @@ from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
 from lingomux.progress import PipelineStage, ProgressCallback, ProgressEvent, ProgressState
 from lingomux.speech_pipeline import run_speech_subtitle_pipeline
+from lingomux.stages import (
+    StageEvidence,
+    StageEvidenceValue,
+    StageFailure,
+    StageFailureKind,
+    StageKind,
+    StageProgress,
+    StageRecord,
+    StageResource,
+    StageResourceKind,
+    StageState,
+)
 
 __all__ = [
     "LingoMuxError",
@@ -34,6 +46,16 @@ __all__ = [
     "ProgressCallback",
     "ProgressEvent",
     "ProgressState",
+    "StageEvidence",
+    "StageEvidenceValue",
+    "StageFailure",
+    "StageFailureKind",
+    "StageKind",
+    "StageProgress",
+    "StageRecord",
+    "StageResource",
+    "StageResourceKind",
+    "StageState",
     "ManifestVerificationIssue",
     "ManifestVerificationReport",
     "__version__",

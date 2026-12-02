@@ -42,6 +42,26 @@ Subtitle stages exchange `TimedDocument`, not SRT strings. A cue contains:
 Document language tags use BCP 47. Bare language tags map to compatible three-letter Matroska
 codes. Qualified tags retain their script or region, so `fa-IR` and `zh-Hant` are not collapsed.
 
+### Stage record
+
+Pipeline work uses one immutable record shape for inspect, acquire, extract, transcribe, align,
+translate, fit, lint, package, verify, and publish stages. A record contains:
+
+- typed input and output resources with stable IDs
+- bounded evidence codes and scalar measurements
+- monotonic progress samples on one declared unit
+- a safe failure code, category, retry flag, and recovery text
+- the stage attempt and current state
+
+Resource locations are optional so a caller can omit private paths. Evidence can reference only a
+resource declared by that stage. Completed stages must produce output or evidence. Failed and
+cancelled stages must carry a failure record, while pending records cannot claim results. Subtitle
+text, credentials, request bodies, and arbitrary nested provider data do not belong in this
+contract.
+
+The contract is independent of CLI prose. Current pipelines still emit the older progress callback
+while their execution paths are moved onto these records.
+
 ### Translation provider
 
 A provider receives:
