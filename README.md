@@ -152,17 +152,20 @@ environment as LingoMux. Package installation uses the network once; translation
 uv pip install argostranslate
 uv run argospm update
 uv run argospm install translate-en_fa
-lingomux auto-burn "Example.Show.S03E05.mkv" -l fa --from en
+lingomux auto-burn "Example.Show.S03E05.mkv" -l fa --from en --model-inventory models.json
 ```
 
 If the video has no text subtitle, opt in to cached local Whisper transcription on the same line:
 
 ```powershell
-lingomux auto-burn "Example.Show.S03E05.mkv" -l fa --from en --whisper
+lingomux auto-burn "Example.Show.S03E05.mkv" -l fa --from en --whisper --model-inventory models.json
 ```
 
 The default `--speech-engine auto` selects a discovered faster-whisper installation first, then
 OpenAI Whisper. Use `--speech-engine whisper` or `--speech-engine faster-whisper` to require one.
+Automatic translation requires a `translation` record. Speech fallback also requires a
+`speech-recognition` record. Retrieval, local subtitle selection, and embedded target selection do
+not require model records.
 The command does not download a model by default. Cache the model first, or add
 `--allow-model-download` for the initial run. Speech transcription and Argos translation are model
 outputs. The timing, script, number, glossary, and subtitle rules can reject clear failures, but

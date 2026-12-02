@@ -16,12 +16,42 @@ from lingomux.automatic import (
 from lingomux.errors import InvalidInputError
 from lingomux.media import BurnResult, BurnVerification
 from lingomux.media.models import MediaReport, StreamInfo
+from lingomux.model_records import ModelRecord
 from lingomux.subtitles import AssStyle
 from lingomux.transcription import FasterWhisperTranscriptionReport, WhisperTranscriptionReport
 from lingomux.transcription.discovery import PythonModuleRuntime
 from lingomux.translation import TranslationBatch, TranslationResult, TranslationText
 
 VALID_PERSIAN_SRT = "1\n00:00:00,100 --> 00:00:01,500\nاین یک زیرنویس فارسی است.\n"
+
+
+def _model_records(
+    *,
+    speech: str | None = None,
+    translation: str | None = None,
+) -> tuple[ModelRecord, ...]:
+    records: list[ModelRecord] = []
+    if speech is not None:
+        records.append(
+            ModelRecord(
+                role="speech-recognition",
+                name=speech,
+                revision="speech-revision-1",
+                sha256="a" * 64,
+                license="LicenseRef-Fixture-Speech",
+            )
+        )
+    if translation is not None:
+        records.append(
+            ModelRecord(
+                role="translation",
+                name=translation,
+                revision="translation-revision-1",
+                sha256="b" * 64,
+                license="LicenseRef-Fixture-Translation",
+            )
+        )
+    return tuple(records)
 
 
 def _media_report(media: Path, *streams: StreamInfo) -> MediaReport:
@@ -326,6 +356,7 @@ def test_automatic_burn_translates_an_embedded_source_offline(
         language="fa",
         output=output,
         translation_provider_factory=OfflineProvider,
+        model_records=_model_records(translation="fixture-offline"),
     )
 
     assert result.selection.source == "translated"
@@ -400,6 +431,10 @@ def test_automatic_burn_transcribes_then_translates_offline(
         whisper_model="small",
         whisper_device="cuda",
         audio_stream_index=1,
+        model_records=_model_records(
+            speech="small",
+            translation="fixture-offline",
+        ),
     )
 
     assert result.selection.source == "translated"
@@ -407,6 +442,44 @@ def test_automatic_burn_transcribes_then_translates_offline(
     assert result.selection.transcription_model == "small"
     assert result.selection.translated_from == "en"
     assert result.saved_subtitle is not None
+
+
+def test_automatic_translation_stops_without_a_model_record(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "film.mkv"
+    media.write_bytes(b"media")
+    source_stream = StreamInfo(index=4, kind="subtitle", codec="subrip", language="en")
+    report = _media_report(media, StreamInfo(index=0, kind="video", codec="h264"), source_stream)
+    _use_media_report(monkeypatch, report)
+
+    def fake_extract(_media: Path, **options: object) -> Path:
+        extracted = Path(str(options["output"]))
+        extracted.write_text(
+            "1\n00:00:00,100 --> 00:00:01,500\nGood morning\n",
+            encoding="utf-8",
+        )
+        return extracted
+
+    class UnusedProvider:
+        name = "fixture-offline"
+
+        def translate(self, batch: TranslationBatch) -> TranslationResult:
+            del batch
+            raise AssertionError("translation must not start without a model record")
+
+    monkeypatch.setattr("lingomux.automatic.extract_subtitle", fake_extract)
+
+    with pytest.raises(InvalidInputError, match="Missing model records for roles: translation"):
+        burn_automatically(
+            media,
+            language="fa",
+            output=tmp_path / "out.mkv",
+            translation_provider_factory=UnusedProvider,
+        )
+
+    assert not (tmp_path / "out.mkv").exists()
 
 
 def test_automatic_burn_prefers_discovered_faster_whisper(
@@ -465,6 +538,7 @@ def test_automatic_burn_prefers_discovered_faster_whisper(
         whisper_fallback=True,
         whisper_model="small",
         faster_compute_type="int8",
+        model_records=_model_records(speech="small"),
     )
 
     assert result.selection.source == "transcribed"

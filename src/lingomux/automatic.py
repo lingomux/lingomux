@@ -5,7 +5,7 @@ import os
 import re
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from time import perf_counter
 from typing import Literal
@@ -28,6 +28,7 @@ from lingomux.media import (
 )
 from lingomux.media.extract import TEXT_SUBTITLE_CODECS
 from lingomux.media.models import MediaReport, StreamInfo
+from lingomux.model_records import ModelRecord, require_selected_model
 from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
 from lingomux.subtitles import (
     AssStyle,
@@ -176,6 +177,7 @@ def burn_automatically(
     whisper_threads: int = 0,
     faster_compute_type: str = "default",
     allow_model_download: bool = False,
+    model_records: Sequence[ModelRecord] = (),
     search_local: bool = True,
     search_embedded: bool = True,
     title: str | None = None,
@@ -236,6 +238,7 @@ def burn_automatically(
             whisper_threads=whisper_threads,
             faster_compute_type=faster_compute_type,
             allow_model_download=allow_model_download,
+            model_records=model_records,
             search_local=search_local,
             search_embedded=search_embedded,
             title=title,
@@ -324,6 +327,7 @@ def _select_subtitle_source(
     whisper_threads: int,
     faster_compute_type: str,
     allow_model_download: bool,
+    model_records: Sequence[ModelRecord],
     search_local: bool,
     search_embedded: bool,
     title: str | None,
@@ -447,6 +451,7 @@ def _select_subtitle_source(
         source_language=source_language,
         provider_factory=translation_provider_factory,
         work_directory=work_directory,
+        model_records=model_records,
     )
     if translated is not None:
         return translated
@@ -467,6 +472,7 @@ def _select_subtitle_source(
             threads=whisper_threads,
             faster_compute_type=faster_compute_type,
             allow_model_download=allow_model_download,
+            model_records=model_records,
         )
 
     rejection = f"; rejected {rejected_sources[0]}" if rejected_sources else ""
@@ -521,6 +527,7 @@ def _translate_available_subtitle(
     source_language: str | None,
     provider_factory: TranslationProviderFactory | None,
     work_directory: Path,
+    model_records: Sequence[ModelRecord],
 ) -> tuple[Path, AutomaticSubtitleSelection, SubtitleMediaFit] | None:
     if provider_factory is None:
         return None
@@ -542,6 +549,7 @@ def _translate_available_subtitle(
         source_detail=source_detail,
         provider_factory=provider_factory,
         work_directory=work_directory,
+        model_records=model_records,
     )
 
 
@@ -554,11 +562,17 @@ def _translate_selected_subtitle(
     source_detail: str,
     provider_factory: TranslationProviderFactory,
     work_directory: Path,
+    model_records: Sequence[ModelRecord],
     transcription_engine: str | None = None,
     transcription_model: str | None = None,
 ) -> tuple[Path, AutomaticSubtitleSelection, SubtitleMediaFit]:
     document = read_subtitle(subtitle_path, language=source_language)
     provider = provider_factory()
+    require_selected_model(
+        model_records,
+        role="translation",
+        name=_translation_model_name(provider),
+    )
     translated = translate_document(
         document,
         provider,
@@ -611,6 +625,7 @@ def _transcribe_fallback(
     threads: int,
     faster_compute_type: str,
     allow_model_download: bool,
+    model_records: Sequence[ModelRecord],
 ) -> tuple[Path, AutomaticSubtitleSelection, SubtitleMediaFit]:
     selected_engine, python_executable = _select_speech_engine(speech_engine)
     selected_model = select_cached_speech_model(
@@ -619,6 +634,11 @@ def _transcribe_fallback(
         source_language=source_language,
         model_directory=model_directory,
         allow_model_download=allow_model_download,
+    )
+    require_selected_model(
+        model_records,
+        role="speech-recognition",
+        name=selected_model,
     )
     if selected_engine == "faster-whisper":
         transcription = transcribe_media_with_faster_whisper(
@@ -677,9 +697,17 @@ def _transcribe_fallback(
         source_detail=f"{selected_engine} {transcription.model}",
         provider_factory=provider_factory,
         work_directory=work_directory,
+        model_records=model_records,
         transcription_engine=selected_engine,
         transcription_model=transcription.model,
     )
+
+
+def _translation_model_name(provider: TranslationProvider) -> str:
+    configured = getattr(provider, "model", None)
+    if isinstance(configured, str) and configured.strip():
+        return configured.strip()
+    return provider.name
 
 
 def _select_speech_engine(

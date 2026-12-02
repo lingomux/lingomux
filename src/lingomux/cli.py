@@ -1183,6 +1183,18 @@ def auto_burn_subtitle(
         bool,
         typer.Option(help="Permit Whisper to download a missing model."),
     ] = False,
+    model_inventory: Annotated[
+        Path | None,
+        typer.Option(
+            "--model-inventory",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            readable=True,
+            resolve_path=True,
+            help="Model records used by automatic speech or translation fallbacks.",
+        ),
+    ] = None,
     sync_audio: Annotated[
         bool,
         typer.Option(help="Align a downloaded SRT to media speech activity."),
@@ -1311,6 +1323,9 @@ def auto_burn_subtitle(
 ) -> None:
     """Find or build a subtitle with local tools, then hard-sub it."""
     try:
+        model_records = (
+            read_model_inventory(model_inventory).models if model_inventory is not None else ()
+        )
         policy = ProviderNetworkPolicy(
             allow_network=allow_network,
             timeout_seconds=network_timeout,
@@ -1366,6 +1381,7 @@ def auto_burn_subtitle(
             whisper_threads=whisper_threads,
             faster_compute_type=faster_compute_type,
             allow_model_download=allow_model_download,
+            model_records=model_records,
             search_local=search_local,
             search_embedded=search_embedded,
             title=title,

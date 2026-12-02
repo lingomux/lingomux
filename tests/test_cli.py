@@ -1522,6 +1522,7 @@ def test_auto_burn_runs_with_only_media_and_language(
     media = tmp_path / "film.mkv"
     output = tmp_path / "film.fa.hardsub.mkv"
     media.write_bytes(b"media")
+    inventory = speech_model_inventory(tmp_path)
     received: dict[str, object] = {}
     provider = cast(SubtitleAcquisitionProvider, object())
 
@@ -1601,6 +1602,8 @@ def test_auto_burn_runs_with_only_media_and_language(
             "-l",
             "fa",
             "--allow-network",
+            "--model-inventory",
+            str(inventory),
             "-f",
             "Vazirmatn",
             "-s",
@@ -1621,6 +1624,7 @@ def test_auto_burn_runs_with_only_media_and_language(
     assert received["speech_engine"] == "auto"
     assert received["whisper_model"] == "auto"
     assert received["allow_model_download"] is False
+    assert received["model_records"] == speech_model_records()
     style = cast(AssStyle, received["style"])
     assert style.font_name == "Vazirmatn"
     assert style.font_size == 56
@@ -1715,6 +1719,7 @@ def test_auto_burn_help_shows_automatic_and_style_options() -> None:
         "--allow-network",
         "--offline-translation",
         "--whisper",
+        "--model-inventory",
         "-s",
         "-q",
     } <= registered_options
