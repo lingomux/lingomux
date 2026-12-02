@@ -274,6 +274,7 @@ def test_failure_from_exception_classifies_expected_errors(
     assert failure.code == code
     assert failure.retryable is retryable
     assert str(error) in failure.message
+    assert failure.recovery is not None
 
 
 def test_failure_from_exception_hides_unexpected_error_details() -> None:
@@ -282,3 +283,4 @@ def test_failure_from_exception_hides_unexpected_error_details() -> None:
     assert failure.kind is StageFailureKind.INTERNAL
     assert failure.code == "internal-error"
     assert "private internal detail" not in failure.message
+    assert failure.recovery is not None

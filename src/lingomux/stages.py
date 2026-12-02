@@ -308,29 +308,34 @@ def failure_from_exception(error: Exception) -> StageFailure:
             code="provider-retryable",
             message=_safe_error_message(error, fallback="The provider request failed"),
             retryable=True,
+            recovery="Retry this stage after the provider becomes available",
         )
     if isinstance(error, ProviderResponseError):
         return StageFailure(
             kind=StageFailureKind.PROVIDER,
             code="provider-response",
             message=_safe_error_message(error, fallback="The provider response was rejected"),
+            recovery="Check the provider settings and response contract before retrying",
         )
     if isinstance(error, ExternalToolError):
         return StageFailure(
             kind=StageFailureKind.EXTERNAL_TOOL,
             code="external-tool",
             message=_safe_error_message(error, fallback="An external tool failed"),
+            recovery="Run lingomux doctor, correct the tool problem, then retry",
         )
     if isinstance(error, InvalidInputError):
         return StageFailure(
             kind=StageFailureKind.INVALID_INPUT,
             code="invalid-input",
             message=_safe_error_message(error, fallback="The stage input was rejected"),
+            recovery="Correct the rejected input and start a new run",
         )
     return StageFailure(
         kind=StageFailureKind.INTERNAL,
         code="internal-error",
         message="The stage stopped because of an internal error",
+        recovery="Keep the safe error code and report the failure with local logs",
     )
 
 
