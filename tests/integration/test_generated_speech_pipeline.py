@@ -9,6 +9,7 @@ import pytest
 from pytest import MonkeyPatch
 
 from lingomux.media import probe_media
+from lingomux.model_records import ModelRecord
 from lingomux.speech_pipeline import run_speech_subtitle_pipeline
 from lingomux.transcription import WhisperTranscriptionReport
 from lingomux.translation import (
@@ -114,6 +115,22 @@ def test_generated_media_runs_through_speech_pipeline(
         provider_model="fixture-translator",
         whisper_model="tiny",
         settings=TranslationSettings(source_language="en", target_language="fa"),
+        model_records=(
+            ModelRecord(
+                role="speech-recognition",
+                name="tiny",
+                revision="fixture-speech-1",
+                sha256="a" * 64,
+                license="LicenseRef-Fixture-Speech",
+            ),
+            ModelRecord(
+                role="translation",
+                name="fixture-translator",
+                revision="fixture-translation-1",
+                sha256="b" * 64,
+                license="LicenseRef-Fixture-Translation",
+            ),
+        ),
         audio_stream_index=1,
         decode_seconds=0.5,
     )

@@ -159,14 +159,14 @@ For media without an embedded source subtitle, one CMD line can transcribe, tran
 and verify the new selectable track:
 
 ```console
-lingomux speech movie.mkv -o movie.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --whisper-model small --allow-network
+lingomux speech movie.mkv -o movie.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --whisper-model small --model-inventory models.json --allow-network
 ```
 
 The command writes `movie.fa.en.srt`, `movie.fa.srt`, and `movie.fa.mkv` by default. Select an audio
 stream when inspection shows multiple plausible dialogue tracks:
 
 ```console
-lingomux speech episode.mkv -o episode.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --whisper-model medium --audio-track 3 --initial-prompt "NAMES_AND_TERMS" --allow-network
+lingomux speech episode.mkv -o episode.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --whisper-model medium --model-inventory models.json --audio-track 3 --initial-prompt "NAMES_AND_TERMS" --allow-network
 ```
 
 Use `--allow-model-download` only when Whisper may fetch a missing model. `--json` returns the plan,

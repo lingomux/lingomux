@@ -12,6 +12,7 @@ from lingomux.model_records import (
     read_model_inventory,
     read_model_inventory_schema,
     require_model_records,
+    require_selected_model,
     write_model_inventory,
 )
 
@@ -101,6 +102,26 @@ def test_automated_run_returns_an_immutable_snapshot() -> None:
     records.clear()
 
     assert snapshot == (model_record(),)
+
+
+def test_selected_model_must_match_its_record() -> None:
+    record = model_record()
+
+    assert (
+        require_selected_model(
+            [record],
+            role="speech-recognition",
+            name="fixture/model",
+        )
+        == record
+    )
+
+    with pytest.raises(InvalidInputError, match="not selected model"):
+        require_selected_model(
+            [record],
+            role="speech-recognition",
+            name="different/model",
+        )
 
 
 def test_model_inventory_round_trip_uses_versioned_schema(tmp_path: Path) -> None:

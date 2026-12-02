@@ -174,3 +174,22 @@ def require_model_records(
     if missing:
         raise InvalidInputError(f"Missing model records for roles: {', '.join(missing)}")
     return frozen
+
+
+def require_selected_model(
+    records: Sequence[ModelRecord],
+    *,
+    role: str,
+    name: str,
+) -> ModelRecord:
+    validated = require_model_records(records, required_roles=(role,))
+    record = next(item for item in validated if item.role == role)
+    try:
+        selected_name = _validated_text(name, label="selected model name")
+    except ValueError as error:
+        raise InvalidInputError(str(error)) from error
+    if record.name != selected_name:
+        raise InvalidInputError(
+            f"Model record for {role} names {record.name!r}, not selected model {selected_name!r}"
+        )
+    return record

@@ -348,12 +348,14 @@ When the media has no source subtitle, run installed Whisper, translation, lint,
 verification in one command:
 
 ```powershell
-lingomux speech film.mkv -o film.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --whisper-model small --allow-network
+lingomux speech film.mkv -o film.fa.mkv --from en --to fa --title Persian --model MODEL_NAME --whisper-model small --model-inventory models.json --allow-network
 ```
 
 The default sidecars are `film.fa.en.srt` for the source transcription and `film.fa.srt` for the
 translation. Use `--transcription-output`, `--subtitle-output`, or `--audio-track` when the defaults
-do not fit the file. Whisper model downloads still require `--allow-model-download`.
+do not fit the file. The model inventory must contain `speech-recognition` and `translation`
+records whose names match the selected models. Whisper model downloads still require
+`--allow-model-download`.
 
 ## Staged workflow
 

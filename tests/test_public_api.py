@@ -29,6 +29,7 @@ from lingomux.model_records import (
     read_model_inventory,
     read_model_inventory_schema,
     require_model_records,
+    require_selected_model,
     write_model_inventory,
 )
 from lingomux.pipeline import run_embedded_subtitle_pipeline
@@ -92,6 +93,7 @@ def test_top_level_exports_supported_workflows() -> None:
     assert lingomux.read_manifest_schema is read_manifest_schema
     assert lingomux.read_job_manifest_schema is read_job_manifest_schema
     assert lingomux.require_model_records is require_model_records
+    assert lingomux.require_selected_model is require_selected_model
     assert lingomux.read_model_inventory is read_model_inventory
     assert lingomux.read_model_inventory_schema is read_model_inventory_schema
     assert lingomux.write_job_manifest is write_job_manifest
@@ -134,6 +136,7 @@ def test_top_level_exports_supported_workflows() -> None:
         "read_model_inventory",
         "read_model_inventory_schema",
         "require_model_records",
+        "require_selected_model",
         "run_embedded_subtitle_pipeline",
         "run_speech_subtitle_pipeline",
         "select_embedded_subtitle",

@@ -32,6 +32,7 @@ from lingomux.model_records import (
     read_model_inventory,
     read_model_inventory_schema,
     require_model_records,
+    require_selected_model,
     write_model_inventory,
 )
 from lingomux.pipeline import run_embedded_subtitle_pipeline
@@ -97,6 +98,7 @@ __all__ = [
     "read_model_inventory",
     "read_model_inventory_schema",
     "require_model_records",
+    "require_selected_model",
     "run_embedded_subtitle_pipeline",
     "run_speech_subtitle_pipeline",
     "select_embedded_subtitle",

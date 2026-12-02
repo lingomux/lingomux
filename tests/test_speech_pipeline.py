@@ -10,6 +10,7 @@ from pytest import MonkeyPatch
 from lingomux.errors import InvalidInputError
 from lingomux.media import MuxResult
 from lingomux.media.verify import VerificationIssue, VerificationReport
+from lingomux.model_records import ModelRecord
 from lingomux.planning import PipelinePlan
 from lingomux.progress import PipelineStage, ProgressEvent, ProgressState
 from lingomux.speech_pipeline import SpeechPipelineResult, run_speech_subtitle_pipeline
@@ -38,6 +39,29 @@ class PersianProvider:
 
 class ConfiguredPersianProvider(PersianProvider):
     model = "configured-model"
+
+
+def speech_model_records(
+    *,
+    speech_model: str = "tiny",
+    translation_model: str = "translator-model",
+) -> tuple[ModelRecord, ...]:
+    return (
+        ModelRecord(
+            role="speech-recognition",
+            name=speech_model,
+            revision="speech-revision-1",
+            sha256="a" * 64,
+            license="LicenseRef-Fixture-Speech",
+        ),
+        ModelRecord(
+            role="translation",
+            name=translation_model,
+            revision="translation-revision-1",
+            sha256="b" * 64,
+            license="LicenseRef-Fixture-Translation",
+        ),
+    )
 
 
 def speech_plan(source: Path) -> PipelinePlan:
@@ -179,6 +203,7 @@ def test_speech_pipeline_runs_stages_and_returns_typed_reports(
         provider_model=" translator-model ",
         whisper_model=" tiny ",
         settings=TranslationSettings(source_language="en", target_language="fa"),
+        model_records=speech_model_records(),
         audio_stream_index=1,
         whisper_device="cpu",
         decode_seconds=0,
@@ -307,6 +332,7 @@ def test_speech_pipeline_keeps_existing_outputs_after_failed_verification(
             provider_model="translator-model",
             whisper_model="tiny",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=speech_model_records(),
             overwrite=True,
             progress_callback=progress_callback,
             stage_callback=stage_records.append,
@@ -377,6 +403,7 @@ def test_speech_pipeline_rejects_source_replacement_after_transcription(
             provider_model="translator-model",
             whisper_model="tiny",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=speech_model_records(),
         )
 
     assert source.read_bytes() == b"replacement media"
@@ -425,6 +452,7 @@ def test_speech_pipeline_rejects_an_embedded_source_path(
             provider_model="translator-model",
             whisper_model="tiny",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=speech_model_records(),
         )
 
 
@@ -447,7 +475,54 @@ def test_speech_pipeline_rejects_incorrect_provider_model_metadata(
             provider_model="incorrect-model",
             whisper_model="tiny",
             settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=speech_model_records(),
         )
+
+
+def test_speech_pipeline_stops_when_model_records_are_missing(tmp_path: Path) -> None:
+    source = tmp_path / "source.mkv"
+    source.write_bytes(b"source media")
+
+    with pytest.raises(InvalidInputError, match="speech-recognition, translation"):
+        run_speech_subtitle_pipeline(
+            source,
+            output=tmp_path / "result.mkv",
+            transcription_output=tmp_path / "source.en.srt",
+            subtitle_output=tmp_path / "result.fa.srt",
+            source_language="en",
+            target_language="fa",
+            title="Persian",
+            provider=PersianProvider(),
+            provider_model="translator-model",
+            whisper_model="tiny",
+            settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=(),
+        )
+
+    assert not (tmp_path / "result.mkv").exists()
+
+
+def test_speech_pipeline_stops_when_model_record_name_differs(tmp_path: Path) -> None:
+    source = tmp_path / "source.mkv"
+    source.write_bytes(b"source media")
+
+    with pytest.raises(InvalidInputError, match="not selected model 'tiny'"):
+        run_speech_subtitle_pipeline(
+            source,
+            output=tmp_path / "result.mkv",
+            transcription_output=tmp_path / "source.en.srt",
+            subtitle_output=tmp_path / "result.fa.srt",
+            source_language="en",
+            target_language="fa",
+            title="Persian",
+            provider=PersianProvider(),
+            provider_model="translator-model",
+            whisper_model="tiny",
+            settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=speech_model_records(speech_model="small"),
+        )
+
+    assert not (tmp_path / "result.mkv").exists()
 
 
 def test_speech_pipeline_emits_aggregated_warning_events(
@@ -522,6 +597,7 @@ def test_speech_pipeline_emits_aggregated_warning_events(
         provider_model="translator-model",
         whisper_model="tiny",
         settings=TranslationSettings(source_language="en", target_language="fa"),
+        model_records=speech_model_records(),
         progress_callback=events.append,
     )
 

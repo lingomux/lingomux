@@ -28,7 +28,7 @@ from lingomux.acquisition.selection import select_download_candidate
 from lingomux.alignment import align_to_reference, synchronize_subtitle_to_audio
 from lingomux.automatic import burn_automatically
 from lingomux.doctor import collect_tool_status
-from lingomux.errors import LingoMuxError
+from lingomux.errors import InvalidInputError, LingoMuxError
 from lingomux.languages import normalize_language_tag
 from lingomux.manifest import ManifestPathMode
 from lingomux.manifest_validation import verify_manifest
@@ -41,6 +41,7 @@ from lingomux.media import (
     validate_subtitle_track,
     verify_muxed_media,
 )
+from lingomux.model_records import read_model_inventory
 from lingomux.ocr import OcrPreprocessSettings, transcribe_bitmap_subtitles
 from lingomux.paths import prepare_output
 from lingomux.pipeline import run_embedded_subtitle_pipeline
@@ -2269,6 +2270,18 @@ def run_speech_pipeline(
         bool,
         typer.Option(help="Permit the request to the configured Ollama endpoint."),
     ] = False,
+    model_inventory: Annotated[
+        Path | None,
+        typer.Option(
+            "--model-inventory",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            readable=True,
+            resolve_path=True,
+            help="Versioned JSON records for the speech and translation models.",
+        ),
+    ] = None,
     transcription_output: Annotated[
         Path | None,
         typer.Option(
@@ -2398,6 +2411,9 @@ def run_speech_pipeline(
         typer.echo("error: the speech command requires --allow-network", err=True)
         raise typer.Exit(code=1)
     try:
+        if model_inventory is None:
+            raise InvalidInputError("The speech command requires --model-inventory")
+        inventory = read_model_inventory(model_inventory)
         normalized_source = normalize_language_tag(source_language).replace("-", ".")
         transcription_target = transcription_output or output.with_suffix(
             f".{normalized_source}.srt"
@@ -2444,6 +2460,7 @@ def run_speech_pipeline(
                 max_batch_bytes=batch_bytes,
                 context_cues=context_cues,
             ),
+            model_records=inventory.models,
             audio_stream_index=audio_track,
             whisper_model_directory=whisper_model_directory,
             whisper_device=whisper_device,

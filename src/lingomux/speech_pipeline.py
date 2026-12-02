@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -11,6 +12,7 @@ from lingomux.languages import normalize_language_tag, normalize_translation_tar
 from lingomux.media import mux_subtitle, verify_muxed_media
 from lingomux.media.mux import validate_subtitle_title
 from lingomux.media.verify import VerificationReport
+from lingomux.model_records import ModelRecord, require_model_records, require_selected_model
 from lingomux.paths import (
     FileIdentity,
     file_identity,
@@ -52,6 +54,7 @@ class SpeechPipelineResult(BaseModel):
     provider_name: str
     provider_model: str
     whisper_model: str
+    models: tuple[ModelRecord, ...]
     plan: PipelinePlan
     transcription: WhisperTranscriptionReport
     translation_quality: TranslationQualityReport
@@ -73,6 +76,7 @@ def run_speech_subtitle_pipeline(
     provider_model: str,
     whisper_model: str,
     settings: TranslationSettings,
+    model_records: Sequence[ModelRecord],
     audio_stream_index: int | None = None,
     whisper_model_directory: Path | None = None,
     whisper_device: str | None = None,
@@ -124,6 +128,20 @@ def run_speech_subtitle_pipeline(
         )
         normalized_provider_model = _provider_model_name(provider, provider_model)
         normalized_whisper_model = _model_name(whisper_model, label="Whisper")
+        validated_models = require_model_records(
+            model_records,
+            required_roles=("speech-recognition", "translation"),
+        )
+        require_selected_model(
+            validated_models,
+            role="speech-recognition",
+            name=normalized_whisper_model,
+        )
+        require_selected_model(
+            validated_models,
+            role="translation",
+            name=normalized_provider_model,
+        )
         normalized_title = validate_subtitle_title(title)
         if not math.isfinite(decode_seconds) or decode_seconds < 0:
             raise InvalidInputError("Decode seconds must be a finite nonnegative number")
@@ -193,6 +211,11 @@ def run_speech_subtitle_pipeline(
                     StageEvidenceValue(
                         name="target-language",
                         value=normalized_target_language,
+                    ),
+                    StageEvidenceValue(
+                        name="model-record-count",
+                        value=len(validated_models),
+                        unit="models",
                     ),
                 ],
             )
@@ -530,6 +553,7 @@ def run_speech_subtitle_pipeline(
         provider_name=provider.name,
         provider_model=normalized_provider_model,
         whisper_model=normalized_whisper_model,
+        models=validated_models,
         plan=plan,
         transcription=final_transcription,
         translation_quality=translation_report,

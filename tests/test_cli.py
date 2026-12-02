@@ -29,6 +29,7 @@ from lingomux.media import (
     VerificationReport,
 )
 from lingomux.media.models import MediaReport
+from lingomux.model_records import ModelInventory, ModelRecord, write_model_inventory
 from lingomux.planning import PipelinePlan
 from lingomux.speech_pipeline import SpeechPipelineResult
 from lingomux.subtitles import (
@@ -56,6 +57,32 @@ from lingomux.translation import (
 )
 
 runner = CliRunner()
+
+
+def speech_model_records() -> tuple[ModelRecord, ...]:
+    return (
+        ModelRecord(
+            role="speech-recognition",
+            name="small",
+            revision="speech-revision-1",
+            sha256="a" * 64,
+            license="LicenseRef-Fixture-Speech",
+        ),
+        ModelRecord(
+            role="translation",
+            name="translator-model",
+            revision="translation-revision-1",
+            sha256="b" * 64,
+            license="LicenseRef-Fixture-Translation",
+        ),
+    )
+
+
+def speech_model_inventory(tmp_path: Path) -> Path:
+    return write_model_inventory(
+        ModelInventory(models=speech_model_records()),
+        tmp_path / "speech-models.json",
+    )
 
 
 def _use_track_validation_report(
@@ -928,6 +955,7 @@ def speech_pipeline_result(
         provider_name="ollama",
         provider_model="translator-model",
         whisper_model="small",
+        models=speech_model_records(),
         plan=PipelinePlan(
             media=str(media),
             target_language="fa",
@@ -971,6 +999,7 @@ def test_speech_forwards_all_pipeline_options(
     media.write_bytes(b"media")
     model_directory.mkdir()
     glossary.write_text('{"Captain":"کاپیتان"}', encoding="utf-8")
+    inventory = speech_model_inventory(tmp_path)
 
     def fake_pipeline(_media: Path, **options: object) -> SpeechPipelineResult:
         assert _media == media
@@ -986,6 +1015,7 @@ def test_speech_forwards_all_pipeline_options(
         assert provider.timeout_seconds == 33
         assert options["provider_model"] == "translator-model"
         assert options["whisper_model"] == "small"
+        assert options["model_records"] == speech_model_records()
         settings = cast(TranslationSettings, options["settings"])
         assert settings.dialogue_register == "conversational"
         assert dict(settings.glossary) == {"Captain": "کاپیتان"}
@@ -1036,6 +1066,8 @@ def test_speech_forwards_all_pipeline_options(
             "--whisper-model",
             "small",
             "--allow-network",
+            "--model-inventory",
+            str(inventory),
             "--audio-track",
             "2",
             "--whisper-model-directory",
@@ -1087,6 +1119,7 @@ def test_speech_uses_default_sidecar_paths(
     media = tmp_path / "movie.mkv"
     output = tmp_path / "movie.fa.mkv"
     media.write_bytes(b"media")
+    inventory = speech_model_inventory(tmp_path)
 
     def fake_pipeline(_media: Path, **options: object) -> SpeechPipelineResult:
         transcription_output = cast(Path, options["transcription_output"])
@@ -1120,6 +1153,8 @@ def test_speech_uses_default_sidecar_paths(
             "--whisper-model",
             "small",
             "--allow-network",
+            "--model-inventory",
+            str(inventory),
         ],
     )
 
@@ -1135,6 +1170,7 @@ def test_speech_writes_json_result(
     media = tmp_path / "movie.mkv"
     output = tmp_path / "movie.fa.mkv"
     media.write_bytes(b"media")
+    inventory = speech_model_inventory(tmp_path)
 
     def fake_pipeline(_media: Path, **options: object) -> SpeechPipelineResult:
         return speech_pipeline_result(
@@ -1164,6 +1200,8 @@ def test_speech_writes_json_result(
             "--whisper-model",
             "small",
             "--allow-network",
+            "--model-inventory",
+            str(inventory),
             "--json",
         ],
     )
@@ -1203,12 +1241,42 @@ def test_speech_requires_network_consent(tmp_path: Path) -> None:
     assert "requires --allow-network" in result.stderr
 
 
+def test_speech_requires_model_inventory(tmp_path: Path) -> None:
+    media = tmp_path / "movie.mkv"
+    media.write_bytes(b"media")
+
+    result = runner.invoke(
+        app,
+        [
+            "speech",
+            str(media),
+            "--output",
+            str(tmp_path / "result.mkv"),
+            "--from",
+            "en",
+            "--to",
+            "fa",
+            "--title",
+            "Persian",
+            "--model",
+            "translator-model",
+            "--whisper-model",
+            "small",
+            "--allow-network",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "requires --model-inventory" in result.stderr
+
+
 def test_speech_reports_service_errors(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
 ) -> None:
     media = tmp_path / "movie.mkv"
     media.write_bytes(b"media")
+    inventory = speech_model_inventory(tmp_path)
 
     def fail_pipeline(_media: Path, **_options: object) -> SpeechPipelineResult:
         raise InvalidInputError("fixture speech failure")
@@ -1233,6 +1301,8 @@ def test_speech_reports_service_errors(
             "--whisper-model",
             "small",
             "--allow-network",
+            "--model-inventory",
+            str(inventory),
         ],
     )
 
