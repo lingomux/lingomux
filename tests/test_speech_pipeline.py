@@ -13,6 +13,7 @@ from lingomux.media.verify import VerificationIssue, VerificationReport
 from lingomux.planning import PipelinePlan
 from lingomux.progress import PipelineStage, ProgressEvent, ProgressState
 from lingomux.speech_pipeline import SpeechPipelineResult, run_speech_subtitle_pipeline
+from lingomux.stages import StageKind, StageRecord, StageState
 from lingomux.subtitles import LintReport, Severity, TimedDocument
 from lingomux.subtitles.quality import SubtitleIssue
 from lingomux.transcription import WhisperTranscriptionReport
@@ -144,6 +145,7 @@ def test_speech_pipeline_runs_stages_and_returns_typed_reports(
     source.write_bytes(b"source media")
     events: list[str] = []
     progress_events: list[ProgressEvent] = []
+    stage_records: list[StageRecord] = []
     install_successful_boundaries(
         monkeypatch,
         source,
@@ -159,6 +161,11 @@ def test_speech_pipeline_runs_stages_and_returns_typed_reports(
             message="Check translated subtitle",
         ):
             raise RuntimeError("fixture callback failure")
+
+    def stage_callback(record: StageRecord) -> None:
+        stage_records.append(record)
+        if record.stage is StageKind.LINT and record.state is StageState.COMPLETED:
+            raise RuntimeError("fixture stage callback failure")
 
     result = run_speech_subtitle_pipeline(
         source,
@@ -176,6 +183,7 @@ def test_speech_pipeline_runs_stages_and_returns_typed_reports(
         whisper_device="cpu",
         decode_seconds=0,
         progress_callback=progress_callback,
+        stage_callback=stage_callback,
     )
 
     assert isinstance(result, SpeechPipelineResult)
@@ -188,6 +196,39 @@ def test_speech_pipeline_runs_stages_and_returns_typed_reports(
     assert result.translation_quality.error_count == 0
     assert result.lint.error_count == 0
     assert result.verification.passed
+    assert [record.stage for record in result.stages] == [
+        StageKind.INSPECT,
+        StageKind.TRANSCRIBE,
+        StageKind.TRANSLATE,
+        StageKind.LINT,
+        StageKind.PACKAGE,
+        StageKind.VERIFY,
+        StageKind.PUBLISH,
+    ]
+    assert all(record.state is StageState.COMPLETED for record in result.stages)
+    assert stage_records[-1] == result.stages[-1]
+    assert all(
+        resource.location is None
+        for record in result.stages
+        for resource in (*record.inputs, *record.outputs)
+    )
+    transcription_stage = result.stages[1]
+    transcription_values = {
+        value.name: value.value for value in transcription_stage.evidence[0].values
+    }
+    assert transcription_values == {
+        "model": "tiny",
+        "device": "cpu",
+        "audio-stream-index": 1,
+        "cue-count": 1,
+        "warning-count": 0,
+    }
+    published_sizes = {resource.role: resource.size_bytes for resource in result.stages[-1].outputs}
+    assert published_sizes == {
+        "media-output": len(b"checked mux"),
+        "transcription-output": (tmp_path / "source.en.srt").stat().st_size,
+        "subtitle-output": (tmp_path / "result.fa.srt").stat().st_size,
+    }
     assert events == ["plan", "transcribe", "mux", "verify"]
     assert [(event.stage, event.state) for event in progress_events] == [
         (PipelineStage.INSPECT, ProgressState.STARTED),
@@ -230,6 +271,7 @@ def test_speech_pipeline_keeps_existing_outputs_after_failed_verification(
     subtitle_output.write_text("old translation", encoding="utf-8")
     install_successful_boundaries(monkeypatch, source, [])
     progress_events: list[ProgressEvent] = []
+    stage_records: list[StageRecord] = []
 
     def progress_callback(event: ProgressEvent) -> None:
         progress_events.append(event)
@@ -267,6 +309,7 @@ def test_speech_pipeline_keeps_existing_outputs_after_failed_verification(
             settings=TranslationSettings(source_language="en", target_language="fa"),
             overwrite=True,
             progress_callback=progress_callback,
+            stage_callback=stage_records.append,
         )
 
     assert media_output.read_bytes() == b"old media"
@@ -277,6 +320,9 @@ def test_speech_pipeline_keeps_existing_outputs_after_failed_verification(
         ProgressState.FAILED,
     )
     assert not any(event.stage is PipelineStage.PUBLISH for event in progress_events)
+    assert stage_records[-1].stage is StageKind.VERIFY
+    assert stage_records[-1].state is StageState.FAILED
+    assert stage_records[-1].failure == progress_events[-1].failure
     assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
 
 
