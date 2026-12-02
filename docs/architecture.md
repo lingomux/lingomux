@@ -142,7 +142,13 @@ bundle hash over sorted relative paths, file sizes, and file contents. It reject
 file or directory membership changes during hashing. Appending a record revalidates role uniqueness
 before the existing inventory is replaced.
 
-The manifest excludes subtitle text, glossary contents, provider request bodies, endpoint URLs, and credentials. The glossary is represented by a canonical content hash. Saved stage state and interrupted-job resumption are planned separately.
+A version 1 local job checkpoint records the source file identity, a canonical configuration hash,
+pinned model records, completed stage records, and the size and SHA-256 checksum of each reusable
+artifact. Readers cap the JSON size and reject active or failed stages. Writers replace the local
+state transactionally and cannot overwrite the source or a recorded artifact. A resume must validate
+the source, configuration, and every reused artifact before it skips work.
+
+The manifest excludes subtitle text, glossary contents, provider request bodies, endpoint URLs, and credentials. The glossary is represented by a canonical content hash. Checkpoints are local working state rather than portable provenance records.
 
 ## Trust boundaries
 

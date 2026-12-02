@@ -10,6 +10,18 @@ from lingomux.automatic import (
     select_embedded_subtitle,
 )
 from lingomux.errors import LingoMuxError
+from lingomux.job_state import (
+    CheckpointArtifact,
+    CheckpointSource,
+    JobCheckpoint,
+    checkpoint_artifact,
+    checkpoint_source,
+    job_configuration_sha256,
+    read_job_checkpoint,
+    validate_checkpoint_artifact,
+    validate_checkpoint_source,
+    write_job_checkpoint,
+)
 from lingomux.manifest import (
     JobManifest,
     JobStatus,
@@ -69,6 +81,16 @@ def test_top_level_exports_supported_workflows() -> None:
     assert lingomux.find_local_subtitle is find_local_subtitle
     assert lingomux.select_embedded_subtitle is select_embedded_subtitle
     assert lingomux.LingoMuxError is LingoMuxError
+    assert lingomux.CheckpointArtifact is CheckpointArtifact
+    assert lingomux.CheckpointSource is CheckpointSource
+    assert lingomux.JobCheckpoint is JobCheckpoint
+    assert lingomux.checkpoint_artifact is checkpoint_artifact
+    assert lingomux.checkpoint_source is checkpoint_source
+    assert lingomux.job_configuration_sha256 is job_configuration_sha256
+    assert lingomux.read_job_checkpoint is read_job_checkpoint
+    assert lingomux.validate_checkpoint_artifact is validate_checkpoint_artifact
+    assert lingomux.validate_checkpoint_source is validate_checkpoint_source
+    assert lingomux.write_job_checkpoint is write_job_checkpoint
     assert lingomux.JobManifest is JobManifest
     assert lingomux.JobStatus is JobStatus
     assert lingomux.ManifestVerificationIssue is ManifestVerificationIssue
@@ -104,6 +126,9 @@ def test_top_level_exports_supported_workflows() -> None:
     assert lingomux.write_model_inventory is write_model_inventory
     assert set(lingomux.__all__) == {
         "LingoMuxError",
+        "CheckpointArtifact",
+        "CheckpointSource",
+        "JobCheckpoint",
         "JobManifest",
         "JobStatus",
         "AutomaticBurnResult",
@@ -114,6 +139,8 @@ def test_top_level_exports_supported_workflows() -> None:
         "ModelRecord",
         "ModelInventory",
         "build_model_record",
+        "checkpoint_artifact",
+        "checkpoint_source",
         "PipelineStage",
         "ProgressCallback",
         "ProgressEvent",
@@ -136,9 +163,11 @@ def test_top_level_exports_supported_workflows() -> None:
         "burn_automatically",
         "find_local_subtitle",
         "model_artifact_sha256",
+        "job_configuration_sha256",
         "plan_pipeline",
         "read_manifest_schema",
         "read_job_manifest_schema",
+        "read_job_checkpoint",
         "read_model_inventory",
         "read_model_inventory_schema",
         "require_model_records",
@@ -147,6 +176,9 @@ def test_top_level_exports_supported_workflows() -> None:
         "run_speech_subtitle_pipeline",
         "select_embedded_subtitle",
         "verify_manifest",
+        "validate_checkpoint_artifact",
+        "validate_checkpoint_source",
+        "write_job_checkpoint",
         "write_job_manifest",
         "write_model_inventory",
     }

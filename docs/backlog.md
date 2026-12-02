@@ -61,7 +61,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | CORE-002 | P0 | Complete | Score source subtitle candidates | `LANG-001` | Ranking considers language, subtype, codec, title, default flag, and user override; ties are reported instead of silently choosing the first track |
 | CORE-003 | P0 | Complete | Detect bitmap target tracks before planning a new track | None | A target-language PGS or VobSub stream is reported as existing and is not treated as a missing target |
 | CORE-004 | P1 | Complete | Define a reusable stage contract | None | Inspect, acquire, transcribe, align, translate, fit, lint, package, and verify stages share typed input, output, evidence, progress, and failure records |
-| CORE-005 | P1 | Ready | Save resumable job state | `CORE-004`, `MAN-002` | An interrupted job resumes after the last verified stage without repeating provider or media work |
+| CORE-005 | P1 | In progress | Save resumable job state | `CORE-004`, `MAN-002` | An interrupted job resumes after the last verified stage without repeating provider or media work |
 | CORE-006 | P1 | Complete | Publish a versioned manifest JSON Schema | None | Schema files validate generated manifests in tests and state their compatibility rules |
 | CORE-007 | P1 | Ready | Add manifest migrations | `CORE-006` | A command upgrades every supported old manifest and preserves fields that remain valid |
 | CORE-008 | P1 | Complete | Make frozen models deeply immutable | None | Lists and mappings inside frozen public models cannot be changed after validation; regression tests cover each contract |
