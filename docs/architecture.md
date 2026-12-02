@@ -59,10 +59,12 @@ cancelled stages must carry a failure record, while pending records cannot claim
 text, credentials, request bodies, and arbitrary nested provider data do not belong in this
 contract.
 
-The contract is independent of CLI prose. Current pipelines still emit the older progress callback
-while their execution paths are moved onto these records. `StageJournal` assigns attempt numbers,
-rejects overlapping stages, checks monotonic progress, and returns an immutable snapshot containing
-the latest active record. Observer failures do not interrupt the media job.
+The contract is independent of CLI prose. Pipelines retain the older progress callback while their
+execution paths move onto these records. The embedded text pipeline now records inspect, extract,
+translate, lint, package, verify, and publish results. The speech pipeline is the next migration.
+`StageJournal` assigns attempt numbers, rejects overlapping stages, checks monotonic progress, and
+returns an immutable snapshot containing the latest active record. Observer failures do not
+interrupt the media job.
 
 ### Translation provider
 

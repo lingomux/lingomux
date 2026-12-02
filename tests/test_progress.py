@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import pytest
@@ -20,7 +20,7 @@ from lingomux.progress import (
     ProgressState,
     pipeline_stage_kind,
 )
-from lingomux.stages import StageFailure, StageFailureKind, StageKind
+from lingomux.stages import StageFailure, StageFailureKind, StageKind, StageRecord, StageState
 from lingomux.subtitles import LintReport, Severity, TimedDocument
 from lingomux.subtitles.quality import SubtitleIssue
 from lingomux.translation import (
@@ -128,6 +128,7 @@ def run_fixture_pipeline(
     *,
     provider: TranslationProvider,
     progress_callback: ProgressCallback,
+    stage_callback: Callable[[StageRecord], None] | None = None,
 ) -> PipelineResult:
     return run_embedded_subtitle_pipeline(
         source,
@@ -143,6 +144,7 @@ def run_fixture_pipeline(
         hash_artifacts=False,
         decode_seconds=0,
         progress_callback=progress_callback,
+        stage_callback=stage_callback,
     )
 
 
@@ -185,6 +187,40 @@ def test_embedded_pipeline_emits_ordered_progress_events(
     assert [(event.current, event.total) for event in unit_events] == [(1, 1), (1, 1)]
 
 
+def test_embedded_pipeline_returns_typed_stage_records(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    source = tmp_path / "source.mkv"
+    source.write_bytes(b"source media")
+    install_embedded_boundaries(monkeypatch, source)
+    observed: list[StageRecord] = []
+
+    result = run_fixture_pipeline(
+        tmp_path,
+        source,
+        provider=PersianProvider(),
+        progress_callback=lambda event: None,
+        stage_callback=observed.append,
+    )
+
+    assert [record.stage for record in result.stages] == [
+        StageKind.INSPECT,
+        StageKind.EXTRACT,
+        StageKind.TRANSLATE,
+        StageKind.LINT,
+        StageKind.PACKAGE,
+        StageKind.VERIFY,
+        StageKind.PUBLISH,
+    ]
+    assert all(record.state is StageState.COMPLETED for record in result.stages)
+    assert result.stages[0].inputs[0].location is None
+    assert result.stages[1].outputs[0].resource_id == "source-subtitle"
+    assert result.stages[2].outputs[0].resource_id == "target-subtitle"
+    assert len(result.stages[-1].outputs) == 3
+    assert observed[-1] == result.stages[-1]
+
+
 def test_embedded_pipeline_emits_failure_for_active_stage(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
@@ -193,6 +229,7 @@ def test_embedded_pipeline_emits_failure_for_active_stage(
     source.write_bytes(b"source media")
     install_embedded_boundaries(monkeypatch, source)
     events: list[ProgressEvent] = []
+    stages: list[StageRecord] = []
 
     with pytest.raises(ProviderResponseError, match="fixture provider failure"):
         run_fixture_pipeline(
@@ -200,6 +237,7 @@ def test_embedded_pipeline_emits_failure_for_active_stage(
             source,
             provider=FailingProvider(),
             progress_callback=events.append,
+            stage_callback=stages.append,
         )
 
     assert [(event.stage, event.state) for event in events[-2:]] == [
@@ -209,6 +247,9 @@ def test_embedded_pipeline_emits_failure_for_active_stage(
     assert events[-1].failure is not None
     assert events[-1].failure.kind is StageFailureKind.PROVIDER
     assert events[-1].failure.code == "provider-response"
+    assert stages[-1].stage is StageKind.TRANSLATE
+    assert stages[-1].state is StageState.FAILED
+    assert stages[-1].failure == events[-1].failure
     assert not (tmp_path / "result.mkv").exists()
     assert not (tmp_path / "result.fa.srt").exists()
     assert not (tmp_path / "result.json").exists()

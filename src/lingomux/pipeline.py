@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict
 
 from lingomux import __version__
 from lingomux.doctor import collect_tool_status
-from lingomux.errors import InvalidInputError
+from lingomux.errors import InvalidInputError, sanitize_external_text
 from lingomux.languages import normalize_language_tag, normalize_translation_target
 from lingomux.manifest import (
     ManifestPathMode,
@@ -33,7 +33,17 @@ from lingomux.paths import (
 )
 from lingomux.planning import PipelinePlan, plan_pipeline
 from lingomux.progress import PipelineStage, ProgressCallback, ProgressState, emit_progress
-from lingomux.stages import StageFailure, failure_from_exception
+from lingomux.stage_journal import StageJournal, StageRecordCallback
+from lingomux.stages import (
+    StageEvidence,
+    StageEvidenceValue,
+    StageFailure,
+    StageKind,
+    StageRecord,
+    StageResource,
+    StageResourceKind,
+    failure_from_exception,
+)
 from lingomux.subtitles import LintReport, lint_document, read_srt, write_srt
 from lingomux.translation import (
     TranslationProvider,
@@ -55,6 +65,7 @@ class PipelineResult(BaseModel):
     translation_quality: TranslationQualityReport
     lint: LintReport
     verification: VerificationReport
+    stages: tuple[StageRecord, ...] = ()
 
 
 def run_embedded_subtitle_pipeline(
@@ -79,7 +90,33 @@ def run_embedded_subtitle_pipeline(
     manifest_path_privacy: ManifestPathMode = ManifestPathMode.ABSOLUTE,
     manifest_path_salt: bytes | None = None,
     progress_callback: ProgressCallback | None = None,
+    stage_callback: StageRecordCallback | None = None,
 ) -> PipelineResult:
+    journal = StageJournal(stage_callback)
+    source_resource = StageResource(
+        resource_id="source-media",
+        role="source",
+        kind=StageResourceKind.MEDIA,
+    )
+    source_subtitle_resource = StageResource(
+        resource_id="source-subtitle",
+        role="source-subtitle",
+        kind=StageResourceKind.SUBTITLE,
+        media_type="application/x-subrip",
+    )
+    target_subtitle_resource = StageResource(
+        resource_id="target-subtitle",
+        role="target-subtitle",
+        kind=StageResourceKind.SUBTITLE,
+        media_type="application/x-subrip",
+    )
+    staged_media_resource = StageResource(
+        resource_id="staged-media",
+        role="packaged-media",
+        kind=StageResourceKind.MEDIA,
+        media_type="video/x-matroska",
+    )
+    journal.start(StageKind.INSPECT, inputs=[source_resource])
     _emit_stage(progress_callback, PipelineStage.INSPECT, ProgressState.STARTED)
     try:
         if not math.isfinite(decode_seconds) or decode_seconds < 0:
@@ -152,16 +189,43 @@ def run_embedded_subtitle_pipeline(
         lint_report: LintReport
         translation_report: TranslationQualityReport
     except Exception as error:
+        failure = failure_from_exception(error)
+        journal.fail(failure)
         _emit_stage(
             progress_callback,
             PipelineStage.INSPECT,
             ProgressState.FAILED,
-            failure=failure_from_exception(error),
+            failure=failure,
         )
         raise
+    journal.complete(
+        evidence=[
+            StageEvidence(
+                code="source-plan",
+                source="pipeline planner",
+                summary="Embedded text subtitle source was selected",
+                resource_id="source-media",
+                values=[
+                    StageEvidenceValue(
+                        name="source-stream-index",
+                        value=plan.source_stream_index,
+                    ),
+                    StageEvidenceValue(
+                        name="source-language",
+                        value=normalized_source_language,
+                    ),
+                    StageEvidenceValue(
+                        name="target-language",
+                        value=normalized_target_language,
+                    ),
+                ],
+            )
+        ]
+    )
     _emit_stage(progress_callback, PipelineStage.INSPECT, ProgressState.COMPLETED)
 
     active_stage = PipelineStage.EXTRACT
+    journal.start(StageKind.EXTRACT, inputs=[source_resource])
     _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
     try:
         with tempfile.TemporaryDirectory(prefix="lingomux-") as work_directory:
@@ -191,8 +255,37 @@ def run_embedded_subtitle_pipeline(
                 current=len(source_document.cues),
                 total=len(source_document.cues),
             )
+            journal.report(
+                current=len(source_document.cues),
+                total=len(source_document.cues),
+                unit="cues",
+            )
+            journal.complete(
+                outputs=[source_subtitle_resource],
+                evidence=[
+                    StageEvidence(
+                        code="source-subtitle-check",
+                        source="subtitle lint",
+                        summary="Extracted source subtitle passed blocking checks",
+                        resource_id="source-subtitle",
+                        values=[
+                            StageEvidenceValue(
+                                name="cue-count",
+                                value=len(source_document.cues),
+                                unit="cues",
+                            ),
+                            StageEvidenceValue(
+                                name="warning-count",
+                                value=source_lint.warning_count,
+                                unit="warnings",
+                            ),
+                        ],
+                    )
+                ],
+            )
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
             active_stage = PipelineStage.TRANSLATE
+            journal.start(StageKind.TRANSLATE, inputs=[source_subtitle_resource])
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             translated = translate_document(source_document, provider, settings)
             _require_unchanged_source(source, source_identity)
@@ -212,14 +305,48 @@ def run_embedded_subtitle_pipeline(
                 current=len(translated.cues),
                 total=len(source_document.cues),
             )
+            journal.report(
+                current=len(translated.cues),
+                total=len(source_document.cues),
+                unit="cues",
+            )
             _emit_warning_count(
                 progress_callback,
                 active_stage,
                 translation_report.warning_count,
                 label="Translation checks",
             )
+            journal.complete(
+                outputs=[target_subtitle_resource],
+                evidence=[
+                    StageEvidence(
+                        code="translation-integrity",
+                        source="translation checker",
+                        summary="Translated cues retained source identity and timing",
+                        resource_id="target-subtitle",
+                        values=[
+                            StageEvidenceValue(
+                                name="provider",
+                                value=sanitize_external_text(provider.name, limit=2_000)
+                                or "unnamed-provider",
+                            ),
+                            StageEvidenceValue(
+                                name="cue-count",
+                                value=len(translated.cues),
+                                unit="cues",
+                            ),
+                            StageEvidenceValue(
+                                name="warning-count",
+                                value=translation_report.warning_count,
+                                unit="warnings",
+                            ),
+                        ],
+                    )
+                ],
+            )
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
             active_stage = PipelineStage.LINT
+            journal.start(StageKind.LINT, inputs=[target_subtitle_resource])
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             lint_report = lint_document(translated)
             if lint_report.error_count:
@@ -232,8 +359,34 @@ def run_embedded_subtitle_pipeline(
                 lint_report.warning_count,
                 label="Translated subtitle checks",
             )
+            journal.complete(
+                evidence=[
+                    StageEvidence(
+                        code="target-subtitle-lint",
+                        source="subtitle lint",
+                        summary="Translated subtitle passed blocking checks",
+                        resource_id="target-subtitle",
+                        values=[
+                            StageEvidenceValue(
+                                name="error-count",
+                                value=lint_report.error_count,
+                                unit="errors",
+                            ),
+                            StageEvidenceValue(
+                                name="warning-count",
+                                value=lint_report.warning_count,
+                                unit="warnings",
+                            ),
+                        ],
+                    )
+                ]
+            )
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
             active_stage = PipelineStage.MUX
+            journal.start(
+                StageKind.PACKAGE,
+                inputs=[source_resource, target_subtitle_resource],
+            )
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             translated_temporary = write_srt(translated, work / "translated.srt")
             _require_unchanged_source(source, source_identity)
@@ -247,8 +400,23 @@ def run_embedded_subtitle_pipeline(
                 forced=forced,
             )
             _require_unchanged_source(source, source_identity)
+            journal.complete(
+                outputs=[staged_media_resource],
+                evidence=[
+                    StageEvidence(
+                        code="media-package",
+                        source="media muxer",
+                        summary="Translated subtitle was packaged into Matroska media",
+                        resource_id="staged-media",
+                    )
+                ],
+            )
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
             active_stage = PipelineStage.VERIFY
+            journal.start(
+                StageKind.VERIFY,
+                inputs=[staged_media_resource, target_subtitle_resource],
+            )
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             verification = verify_muxed_media(
                 source,
@@ -265,8 +433,29 @@ def run_embedded_subtitle_pipeline(
             if not verification.passed:
                 detail = "; ".join(issue.message for issue in verification.issues)
                 raise InvalidInputError(f"Pipeline verification failed: {detail}")
+            journal.complete(
+                evidence=[
+                    StageEvidence(
+                        code="media-verification",
+                        source="media verifier",
+                        summary="Packaged media passed stream and subtitle checks",
+                        resource_id="staged-media",
+                        values=[
+                            StageEvidenceValue(
+                                name="issue-count",
+                                value=len(verification.issues),
+                                unit="issues",
+                            )
+                        ],
+                    )
+                ]
+            )
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
             active_stage = PipelineStage.PUBLISH
+            journal.start(
+                StageKind.PUBLISH,
+                inputs=[staged_media_resource, target_subtitle_resource],
+            )
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
             write_srt(translated, subtitle_temporary)
             source_record = artifact_record(
@@ -336,6 +525,29 @@ def run_embedded_subtitle_pipeline(
             )
             write_manifest(manifest, manifest_temporary)
             _require_unchanged_source(source, source_identity)
+            published_resources = [
+                StageResource(
+                    resource_id="published-media",
+                    role="media-output",
+                    kind=StageResourceKind.MEDIA,
+                    media_type="video/x-matroska",
+                    size_bytes=media_temporary.stat().st_size,
+                ),
+                StageResource(
+                    resource_id="published-subtitle",
+                    role="subtitle-output",
+                    kind=StageResourceKind.SUBTITLE,
+                    media_type="application/x-subrip",
+                    size_bytes=subtitle_temporary.stat().st_size,
+                ),
+                StageResource(
+                    resource_id="published-manifest",
+                    role="manifest-output",
+                    kind=StageResourceKind.MANIFEST,
+                    media_type="application/json",
+                    size_bytes=manifest_temporary.stat().st_size,
+                ),
+            ]
             promote_outputs(
                 (
                     (media_temporary, media_target),
@@ -344,13 +556,17 @@ def run_embedded_subtitle_pipeline(
                 ),
                 overwrite=overwrite,
             )
+            journal.complete(outputs=published_resources)
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
     except Exception as error:
+        failure = failure_from_exception(error)
+        if journal.active is not None:
+            journal.fail(failure)
         _emit_stage(
             progress_callback,
             active_stage,
             ProgressState.FAILED,
-            failure=failure_from_exception(error),
+            failure=failure,
         )
         raise
     finally:
@@ -366,6 +582,7 @@ def run_embedded_subtitle_pipeline(
         translation_quality=translation_report,
         lint=lint_report,
         verification=verification,
+        stages=journal.records,
     )
 
 
