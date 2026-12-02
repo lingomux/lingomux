@@ -19,9 +19,22 @@ from lingomux.manifest_validation import (
 from lingomux.media import TrackValidationReport, validate_subtitle_track
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
-from lingomux.progress import PipelineStage, ProgressCallback, ProgressEvent, ProgressState
+from lingomux.progress import (
+    PipelineStage,
+    ProgressCallback,
+    ProgressEvent,
+    ProgressState,
+    pipeline_stage_kind,
+)
 from lingomux.speech_pipeline import run_speech_subtitle_pipeline
-from lingomux.stages import StageFailure, StageKind, StageRecord, StageResource, StageState
+from lingomux.stages import (
+    StageFailure,
+    StageKind,
+    StageRecord,
+    StageResource,
+    StageState,
+    failure_from_exception,
+)
 
 
 def test_package_ships_typing_marker() -> None:
@@ -50,6 +63,8 @@ def test_top_level_exports_supported_workflows() -> None:
     assert lingomux.StageRecord is StageRecord
     assert lingomux.StageResource is StageResource
     assert lingomux.StageState is StageState
+    assert lingomux.failure_from_exception is failure_from_exception
+    assert lingomux.pipeline_stage_kind is pipeline_stage_kind
     assert lingomux.run_embedded_subtitle_pipeline is run_embedded_subtitle_pipeline
     assert lingomux.run_speech_subtitle_pipeline is run_speech_subtitle_pipeline
     assert lingomux.verify_manifest is verify_manifest
@@ -75,6 +90,8 @@ def test_top_level_exports_supported_workflows() -> None:
         "StageResource",
         "StageResourceKind",
         "StageState",
+        "failure_from_exception",
+        "pipeline_stage_kind",
         "__version__",
         "burn_automatically",
         "find_local_subtitle",

@@ -22,7 +22,13 @@ from lingomux.manifest_validation import (
 )
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
-from lingomux.progress import PipelineStage, ProgressCallback, ProgressEvent, ProgressState
+from lingomux.progress import (
+    PipelineStage,
+    ProgressCallback,
+    ProgressEvent,
+    ProgressState,
+    pipeline_stage_kind,
+)
 from lingomux.speech_pipeline import run_speech_subtitle_pipeline
 from lingomux.stages import (
     StageEvidence,
@@ -35,6 +41,7 @@ from lingomux.stages import (
     StageResource,
     StageResourceKind,
     StageState,
+    failure_from_exception,
 )
 
 __all__ = [
@@ -56,6 +63,8 @@ __all__ = [
     "StageResource",
     "StageResourceKind",
     "StageState",
+    "failure_from_exception",
+    "pipeline_stage_kind",
     "ManifestVerificationIssue",
     "ManifestVerificationReport",
     "__version__",

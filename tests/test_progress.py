@@ -13,7 +13,14 @@ from lingomux.media import MuxResult
 from lingomux.media.verify import VerificationReport
 from lingomux.pipeline import PipelineResult, run_embedded_subtitle_pipeline
 from lingomux.planning import PipelinePlan
-from lingomux.progress import PipelineStage, ProgressCallback, ProgressEvent, ProgressState
+from lingomux.progress import (
+    PipelineStage,
+    ProgressCallback,
+    ProgressEvent,
+    ProgressState,
+    pipeline_stage_kind,
+)
+from lingomux.stages import StageFailure, StageFailureKind, StageKind
 from lingomux.subtitles import LintReport, Severity, TimedDocument
 from lingomux.subtitles.quality import SubtitleIssue
 from lingomux.translation import (
@@ -199,6 +206,9 @@ def test_embedded_pipeline_emits_failure_for_active_stage(
         (PipelineStage.TRANSLATE, ProgressState.STARTED),
         (PipelineStage.TRANSLATE, ProgressState.FAILED),
     ]
+    assert events[-1].failure is not None
+    assert events[-1].failure.kind is StageFailureKind.PROVIDER
+    assert events[-1].failure.code == "provider-response"
     assert not (tmp_path / "result.mkv").exists()
     assert not (tmp_path / "result.fa.srt").exists()
     assert not (tmp_path / "result.json").exists()
@@ -320,20 +330,24 @@ def test_progress_event_records_bounded_units() -> None:
 
 
 @pytest.mark.parametrize(
-    "values",
+    ("current", "total"),
     [
-        {"current": 1},
-        {"total": 1},
-        {"current": 2, "total": 1},
+        (1, None),
+        (None, 1),
+        (2, 1),
     ],
 )
-def test_progress_event_rejects_invalid_units(values: dict[str, int]) -> None:
+def test_progress_event_rejects_invalid_units(
+    current: int | None,
+    total: int | None,
+) -> None:
     with pytest.raises(ValidationError):
         ProgressEvent(
             stage=PipelineStage.TRANSLATE,
             state=ProgressState.PROGRESS,
             message="Translated source cues",
-            **values,
+            current=current,
+            total=total,
         )
 
 
@@ -346,3 +360,35 @@ def test_progress_units_require_progress_state() -> None:
             current=1,
             total=1,
         )
+
+
+def test_failed_progress_requires_structured_failure() -> None:
+    with pytest.raises(ValidationError, match="requires a failure"):
+        ProgressEvent(
+            stage=PipelineStage.ACQUIRE,
+            state=ProgressState.FAILED,
+            message="Acquire subtitle",
+        )
+    with pytest.raises(ValidationError, match="requires the failed"):
+        ProgressEvent(
+            stage=PipelineStage.ACQUIRE,
+            state=ProgressState.WARNING,
+            message="Acquire subtitle",
+            failure=StageFailure(
+                kind=StageFailureKind.PROVIDER,
+                code="provider-response",
+                message="Provider response failed",
+            ),
+        )
+
+
+def test_progress_event_exposes_canonical_stage_kind() -> None:
+    event = ProgressEvent(
+        stage=PipelineStage.MUX,
+        state=ProgressState.COMPLETED,
+        message="Mux translated subtitle",
+    )
+
+    assert event.stage_kind is StageKind.PACKAGE
+    assert event.model_dump(mode="json")["stage_kind"] == "package"
+    assert pipeline_stage_kind(PipelineStage.ALIGN) is StageKind.ALIGN

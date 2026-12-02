@@ -5,6 +5,12 @@ import math
 import pytest
 from pydantic import ValidationError
 
+from lingomux.errors import (
+    ExternalToolError,
+    InvalidInputError,
+    ProviderResponseError,
+    RetryableProviderError,
+)
 from lingomux.stages import (
     StageEvidence,
     StageEvidenceValue,
@@ -16,6 +22,7 @@ from lingomux.stages import (
     StageResource,
     StageResourceKind,
     StageState,
+    failure_from_exception,
 )
 
 
@@ -224,3 +231,54 @@ def test_stage_models_reject_unknown_fields_and_mutation() -> None:
                 "secret": "unexpected",
             }
         )
+
+
+@pytest.mark.parametrize(
+    ("error", "kind", "code", "retryable"),
+    [
+        (
+            InvalidInputError("bad input"),
+            StageFailureKind.INVALID_INPUT,
+            "invalid-input",
+            False,
+        ),
+        (
+            ProviderResponseError("bad provider data"),
+            StageFailureKind.PROVIDER,
+            "provider-response",
+            False,
+        ),
+        (
+            RetryableProviderError("provider unavailable"),
+            StageFailureKind.PROVIDER,
+            "provider-retryable",
+            True,
+        ),
+        (
+            ExternalToolError("ffmpeg failed"),
+            StageFailureKind.EXTERNAL_TOOL,
+            "external-tool",
+            False,
+        ),
+    ],
+)
+def test_failure_from_exception_classifies_expected_errors(
+    error: Exception,
+    kind: StageFailureKind,
+    code: str,
+    retryable: bool,
+) -> None:
+    failure = failure_from_exception(error)
+
+    assert failure.kind is kind
+    assert failure.code == code
+    assert failure.retryable is retryable
+    assert str(error) in failure.message
+
+
+def test_failure_from_exception_hides_unexpected_error_details() -> None:
+    failure = failure_from_exception(RuntimeError("private internal detail"))
+
+    assert failure.kind is StageFailureKind.INTERNAL
+    assert failure.code == "internal-error"
+    assert "private internal detail" not in failure.message

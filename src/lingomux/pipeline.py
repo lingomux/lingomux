@@ -33,6 +33,7 @@ from lingomux.paths import (
 )
 from lingomux.planning import PipelinePlan, plan_pipeline
 from lingomux.progress import PipelineStage, ProgressCallback, ProgressState, emit_progress
+from lingomux.stages import StageFailure, failure_from_exception
 from lingomux.subtitles import LintReport, lint_document, read_srt, write_srt
 from lingomux.translation import (
     TranslationProvider,
@@ -150,8 +151,13 @@ def run_embedded_subtitle_pipeline(
         verification: VerificationReport
         lint_report: LintReport
         translation_report: TranslationQualityReport
-    except Exception:
-        _emit_stage(progress_callback, PipelineStage.INSPECT, ProgressState.FAILED)
+    except Exception as error:
+        _emit_stage(
+            progress_callback,
+            PipelineStage.INSPECT,
+            ProgressState.FAILED,
+            failure=failure_from_exception(error),
+        )
         raise
     _emit_stage(progress_callback, PipelineStage.INSPECT, ProgressState.COMPLETED)
 
@@ -339,8 +345,13 @@ def run_embedded_subtitle_pipeline(
                 overwrite=overwrite,
             )
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
-    except Exception:
-        _emit_stage(progress_callback, active_stage, ProgressState.FAILED)
+    except Exception as error:
+        _emit_stage(
+            progress_callback,
+            active_stage,
+            ProgressState.FAILED,
+            failure=failure_from_exception(error),
+        )
         raise
     finally:
         for temporary in (media_temporary, subtitle_temporary, manifest_temporary):
@@ -383,6 +394,7 @@ def _emit_stage(
     state: ProgressState,
     current: int | None = None,
     total: int | None = None,
+    failure: StageFailure | None = None,
 ) -> None:
     messages = {
         PipelineStage.INSPECT: "Inspect source media",
@@ -400,6 +412,7 @@ def _emit_stage(
         message=messages[stage],
         current=current,
         total=total,
+        failure=failure,
     )
 
 

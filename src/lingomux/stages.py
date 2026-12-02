@@ -17,7 +17,14 @@ from pydantic import (
     model_validator,
 )
 
-from lingomux.errors import BIDI_CONTROLS
+from lingomux.errors import (
+    BIDI_CONTROLS,
+    ExternalToolError,
+    InvalidInputError,
+    ProviderResponseError,
+    RetryableProviderError,
+    sanitize_external_text,
+)
 
 STAGE_IDENTIFIER = re.compile(r"^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$")
 SHA256_DIGEST = re.compile(r"^[0-9a-f]{64}$")
@@ -292,3 +299,41 @@ class StageRecord(BaseModel):
     @field_serializer("inputs", "outputs", "evidence", "progress")
     def serialize_sequences(self, value: Sequence[object]) -> list[object]:
         return list(value)
+
+
+def failure_from_exception(error: Exception) -> StageFailure:
+    if isinstance(error, RetryableProviderError):
+        return StageFailure(
+            kind=StageFailureKind.PROVIDER,
+            code="provider-retryable",
+            message=_safe_error_message(error, fallback="The provider request failed"),
+            retryable=True,
+        )
+    if isinstance(error, ProviderResponseError):
+        return StageFailure(
+            kind=StageFailureKind.PROVIDER,
+            code="provider-response",
+            message=_safe_error_message(error, fallback="The provider response was rejected"),
+        )
+    if isinstance(error, ExternalToolError):
+        return StageFailure(
+            kind=StageFailureKind.EXTERNAL_TOOL,
+            code="external-tool",
+            message=_safe_error_message(error, fallback="An external tool failed"),
+        )
+    if isinstance(error, InvalidInputError):
+        return StageFailure(
+            kind=StageFailureKind.INVALID_INPUT,
+            code="invalid-input",
+            message=_safe_error_message(error, fallback="The stage input was rejected"),
+        )
+    return StageFailure(
+        kind=StageFailureKind.INTERNAL,
+        code="internal-error",
+        message="The stage stopped because of an internal error",
+    )
+
+
+def _safe_error_message(error: Exception, *, fallback: str) -> str:
+    message = sanitize_external_text(str(error), limit=2_000)
+    return message or fallback
