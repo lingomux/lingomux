@@ -26,7 +26,14 @@ from lingomux.manifest_validation import (
     ManifestVerificationReport,
     verify_manifest,
 )
-from lingomux.model_records import ModelRecord, require_model_records
+from lingomux.model_records import (
+    ModelInventory,
+    ModelRecord,
+    read_model_inventory,
+    read_model_inventory_schema,
+    require_model_records,
+    write_model_inventory,
+)
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
 from lingomux.progress import (
@@ -80,16 +87,20 @@ __all__ = [
     "ManifestVerificationIssue",
     "ManifestVerificationReport",
     "ModelRecord",
+    "ModelInventory",
     "__version__",
     "burn_automatically",
     "find_local_subtitle",
     "plan_pipeline",
     "read_manifest_schema",
     "read_job_manifest_schema",
+    "read_model_inventory",
+    "read_model_inventory_schema",
     "require_model_records",
     "run_embedded_subtitle_pipeline",
     "run_speech_subtitle_pipeline",
     "select_embedded_subtitle",
     "verify_manifest",
     "write_job_manifest",
+    "write_model_inventory",
 ]

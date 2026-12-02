@@ -23,7 +23,14 @@ from lingomux.manifest_validation import (
     verify_manifest,
 )
 from lingomux.media import TrackValidationReport, validate_subtitle_track
-from lingomux.model_records import ModelRecord, require_model_records
+from lingomux.model_records import (
+    ModelInventory,
+    ModelRecord,
+    read_model_inventory,
+    read_model_inventory_schema,
+    require_model_records,
+    write_model_inventory,
+)
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
 from lingomux.progress import (
@@ -64,6 +71,7 @@ def test_top_level_exports_supported_workflows() -> None:
     assert lingomux.ManifestVerificationIssue is ManifestVerificationIssue
     assert lingomux.ManifestVerificationReport is ManifestVerificationReport
     assert lingomux.ModelRecord is ModelRecord
+    assert lingomux.ModelInventory is ModelInventory
     assert lingomux.plan_pipeline is plan_pipeline
     assert lingomux.PipelineStage is PipelineStage
     assert lingomux.ProgressCallback is ProgressCallback
@@ -84,7 +92,10 @@ def test_top_level_exports_supported_workflows() -> None:
     assert lingomux.read_manifest_schema is read_manifest_schema
     assert lingomux.read_job_manifest_schema is read_job_manifest_schema
     assert lingomux.require_model_records is require_model_records
+    assert lingomux.read_model_inventory is read_model_inventory
+    assert lingomux.read_model_inventory_schema is read_model_inventory_schema
     assert lingomux.write_job_manifest is write_job_manifest
+    assert lingomux.write_model_inventory is write_model_inventory
     assert set(lingomux.__all__) == {
         "LingoMuxError",
         "JobManifest",
@@ -95,6 +106,7 @@ def test_top_level_exports_supported_workflows() -> None:
         "ManifestVerificationIssue",
         "ManifestVerificationReport",
         "ModelRecord",
+        "ModelInventory",
         "PipelineStage",
         "ProgressCallback",
         "ProgressEvent",
@@ -119,12 +131,15 @@ def test_top_level_exports_supported_workflows() -> None:
         "plan_pipeline",
         "read_manifest_schema",
         "read_job_manifest_schema",
+        "read_model_inventory",
+        "read_model_inventory_schema",
         "require_model_records",
         "run_embedded_subtitle_pipeline",
         "run_speech_subtitle_pipeline",
         "select_embedded_subtitle",
         "verify_manifest",
         "write_job_manifest",
+        "write_model_inventory",
     }
 
 

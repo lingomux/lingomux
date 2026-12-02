@@ -4,9 +4,11 @@ import json
 from pathlib import Path
 
 from lingomux.manifest import JobManifest, PipelineManifest
+from lingomux.model_records import ModelInventory
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMAS = {
+    ROOT / "src" / "lingomux" / "schemas" / "model-inventory-v1.schema.json": ModelInventory,
     ROOT / "src" / "lingomux" / "schemas" / "manifest-v3.schema.json": PipelineManifest,
     ROOT / "src" / "lingomux" / "schemas" / "manifest-v4.schema.json": JobManifest,
 }

@@ -130,6 +130,11 @@ and license identifier. Automated services validate the roles they need before w
 revision labels and missing-value placeholders are rejected. The checksum identifies the model
 artifact or bundle described by the adapter, not the generated subtitle.
 
+Model records can be exchanged in a version 1 model inventory JSON file. The reader caps the input
+size, rejects unknown fields and schema versions, and keeps records immutable after validation. The
+writer stages the document before replacing an allowed destination. This gives command-line and
+library callers the same offline input contract.
+
 The manifest excludes subtitle text, glossary contents, provider request bodies, endpoint URLs, and credentials. The glossary is represented by a canonical content hash. Saved stage state and interrupted-job resumption are planned separately.
 
 ## Trust boundaries

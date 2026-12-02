@@ -1,0 +1,73 @@
+{
+  "$defs": {
+    "ModelRecord": {
+      "additionalProperties": false,
+      "description": "Immutable identity and license metadata for one selected model.",
+      "properties": {
+        "role": {
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$",
+          "title": "Role",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "revision": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Revision",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "license": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "License",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "name",
+        "revision",
+        "sha256",
+        "license"
+      ],
+      "title": "ModelRecord",
+      "type": "object"
+    }
+  },
+  "$id": "https://lingomux.github.io/schemas/model-inventory-v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Versioned model records supplied to an automated job.",
+  "properties": {
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "models": {
+      "items": {
+        "$ref": "#/$defs/ModelRecord"
+      },
+      "minItems": 1,
+      "title": "Models",
+      "type": "array"
+    }
+  },
+  "required": [
+    "models"
+  ],
+  "title": "ModelInventory",
+  "type": "object"
+}

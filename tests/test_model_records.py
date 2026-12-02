@@ -1,8 +1,19 @@
+from pathlib import Path
+
+import jsonschema
 import pytest
 from pydantic import ValidationError
 
 from lingomux.errors import InvalidInputError
-from lingomux.model_records import ModelRecord, require_model_records
+from lingomux.model_records import (
+    MAXIMUM_MODEL_INVENTORY_BYTES,
+    ModelInventory,
+    ModelRecord,
+    read_model_inventory,
+    read_model_inventory_schema,
+    require_model_records,
+    write_model_inventory,
+)
 
 MODEL_SHA256 = "a" * 64
 
@@ -90,3 +101,54 @@ def test_automated_run_returns_an_immutable_snapshot() -> None:
     records.clear()
 
     assert snapshot == (model_record(),)
+
+
+def test_model_inventory_round_trip_uses_versioned_schema(tmp_path: Path) -> None:
+    inventory = ModelInventory(models=[model_record()])
+
+    output = write_model_inventory(inventory, tmp_path / "models.json")
+    loaded = read_model_inventory(output)
+
+    assert loaded == inventory
+    assert loaded.models == (model_record(),)
+    jsonschema.validate(
+        loaded.model_dump(mode="json"),
+        read_model_inventory_schema(),
+        cls=jsonschema.Draft202012Validator,
+    )
+
+
+def test_model_inventory_rejects_duplicate_roles() -> None:
+    with pytest.raises(ValidationError, match="roles must be unique"):
+        ModelInventory(models=[model_record(), model_record()])
+
+
+def test_model_inventory_rejects_another_schema_version(tmp_path: Path) -> None:
+    source = tmp_path / "models.json"
+    source.write_text(
+        ModelInventory(models=[model_record()])
+        .model_dump_json()
+        .replace('"schema_version":"1"', '"schema_version":"2"'),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(InvalidInputError, match="schema version 1"):
+        read_model_inventory(source)
+
+
+def test_model_inventory_rejects_oversized_input(tmp_path: Path) -> None:
+    source = tmp_path / "models.json"
+    source.write_bytes(b"x" * (MAXIMUM_MODEL_INVENTORY_BYTES + 1))
+
+    with pytest.raises(InvalidInputError, match="cannot exceed"):
+        read_model_inventory(source)
+
+
+def test_model_inventory_preserves_existing_output(tmp_path: Path) -> None:
+    output = tmp_path / "models.json"
+    output.write_text("existing", encoding="utf-8")
+
+    with pytest.raises(InvalidInputError, match="already exists"):
+        write_model_inventory(ModelInventory(models=[model_record()]), output)
+
+    assert output.read_text(encoding="utf-8") == "existing"
