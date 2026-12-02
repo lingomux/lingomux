@@ -200,6 +200,34 @@ def test_verify_manifest_accepts_failed_version_four_job(tmp_path: Path) -> None
     assert report.tool_records_checked == 1
 
 
+def test_verify_manifest_accepts_cancelled_version_four_job(tmp_path: Path) -> None:
+    failure = StageFailure(
+        kind=StageFailureKind.CANCELLED,
+        code="user-cancelled",
+        message="The fixture job was cancelled",
+        recovery="Start a new job when the inputs are ready",
+    )
+    manifest = JobManifest(
+        created_at="2026-12-02T00:00:00+00:00",
+        operation="fixture-job",
+        status=JobStatus.CANCELLED,
+        stages=[
+            StageRecord(
+                stage=StageKind.TRANSLATE,
+                state=StageState.CANCELLED,
+                failure=failure,
+            )
+        ],
+        failure=failure,
+    )
+    path = write_job_manifest(manifest, tmp_path / "cancelled-job.json")
+
+    report = verify_manifest(path)
+
+    assert report.passed
+    assert report.schema_version == "4"
+
+
 def test_verify_manifest_rejects_inconsistent_version_four_status(tmp_path: Path) -> None:
     failure = StageFailure(
         kind=StageFailureKind.INVALID_INPUT,

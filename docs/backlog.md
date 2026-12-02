@@ -61,7 +61,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | CORE-002 | P0 | Complete | Score source subtitle candidates | `LANG-001` | Ranking considers language, subtype, codec, title, default flag, and user override; ties are reported instead of silently choosing the first track |
 | CORE-003 | P0 | Complete | Detect bitmap target tracks before planning a new track | None | A target-language PGS or VobSub stream is reported as existing and is not treated as a missing target |
 | CORE-004 | P1 | Complete | Define a reusable stage contract | None | Inspect, acquire, transcribe, align, translate, fit, lint, package, and verify stages share typed input, output, evidence, progress, and failure records |
-| CORE-005 | P1 | Blocked | Save resumable job state | `CORE-004`, `MAN-002` | An interrupted job resumes after the last verified stage without repeating provider or media work |
+| CORE-005 | P1 | Ready | Save resumable job state | `CORE-004`, `MAN-002` | An interrupted job resumes after the last verified stage without repeating provider or media work |
 | CORE-006 | P1 | Complete | Publish a versioned manifest JSON Schema | None | Schema files validate generated manifests in tests and state their compatibility rules |
 | CORE-007 | P1 | Ready | Add manifest migrations | `CORE-006` | A command upgrades every supported old manifest and preserves fields that remain valid |
 | CORE-008 | P1 | Complete | Make frozen models deeply immutable | None | Lists and mappings inside frozen public models cannot be changed after validation; regression tests cover each contract |
@@ -209,7 +209,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
 | MAN-001 | P0 | Complete | Add a path privacy mode | None | Manifests can record relative names or salted identities instead of absolute user paths |
-| MAN-002 | P1 | Design | Write failure and cancellation manifests | `CORE-004` | Records contain completed steps, safe error code, evidence, staged outputs, and recovery instructions |
+| MAN-002 | P1 | Complete | Write failure and cancellation manifests | `CORE-004` | Records contain completed steps, safe error code, evidence, staged outputs, and recovery instructions |
 | MAN-003 | P1 | Design | Record model revision, checksum, and license | None | Every selected model has all three fields or an automated run stops |
 | MAN-004 | P1 | Ready | Record stage timing and resource use | `CORE-004` | Manifests contain duration, device, peak memory when available, and cache hits for each stage |
 | MAN-005 | P1 | Blocked | Record alignment and acquisition evidence | `ACQ-007`, `SYNC-005` | Candidate selection and timing decisions can be audited without storing dialogue |
@@ -263,7 +263,7 @@ repository only when it has separate credentials, terms review, dependencies, or
 
 The shortest path from the current release to the next product paths is:
 
-1. Add failure manifests in `MAN-002` and model records in `MAN-003`, then resume `CORE-005`.
+1. Add model records in `MAN-003`, then implement resumable state in `CORE-005`.
 2. Add the ASR confidence policy in `ASR-005` and finish language detection in `ASR-006`.
 3. Finish audio activity alignment in `SYNC-001`, then build text matching in `SYNC-002`.
 4. Complete the official provider in `ACQ-006`, then record acquisition provenance.

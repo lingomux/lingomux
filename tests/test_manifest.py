@@ -29,6 +29,8 @@ from lingomux.stages import (
     StageFailureKind,
     StageKind,
     StageRecord,
+    StageResource,
+    StageResourceKind,
     StageState,
 )
 
@@ -159,6 +161,36 @@ def test_job_manifest_accepts_cancelled_stage_with_recovery() -> None:
 
     assert manifest.status is JobStatus.CANCELLED
     assert manifest.failure == failure
+
+
+def test_job_manifest_rejects_stage_resource_locations() -> None:
+    with pytest.raises(ValidationError, match="cannot contain locations"):
+        JobManifest(
+            created_at="2026-12-02T00:00:00+00:00",
+            operation="fixture",
+            status=JobStatus.COMPLETE,
+            stages=[
+                StageRecord(
+                    stage=StageKind.INSPECT,
+                    state=StageState.COMPLETED,
+                    inputs=[
+                        StageResource(
+                            resource_id="source-media",
+                            role="source",
+                            kind=StageResourceKind.MEDIA,
+                            location="private-film-name.mkv",
+                        )
+                    ],
+                    evidence=[
+                        StageEvidence(
+                            code="fixture-check",
+                            source="fixture",
+                            summary="Fixture input passed",
+                        )
+                    ],
+                )
+            ],
+        )
 
 
 def test_job_manifest_writes_version_four_document(tmp_path: Path) -> None:

@@ -143,6 +143,15 @@ class JobManifest(BaseModel):
     def validate_terminal_state(self) -> JobManifest:
         if not self.stages:
             raise ValueError("job manifest requires at least one stage record")
+        stage_attempts = [(stage.stage, stage.attempt) for stage in self.stages]
+        if len(stage_attempts) != len(set(stage_attempts)):
+            raise ValueError("job manifest stage attempts must be unique")
+        if any(
+            resource.location is not None
+            for stage in self.stages
+            for resource in (*stage.inputs, *stage.outputs)
+        ):
+            raise ValueError("job manifest stage resources cannot contain locations")
         if any(stage.state in {StageState.PENDING, StageState.RUNNING} for stage in self.stages):
             raise ValueError("terminal job manifest cannot contain active stage records")
         if self.status is JobStatus.COMPLETE:
