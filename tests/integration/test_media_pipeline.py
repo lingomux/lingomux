@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from lingomux.errors import InvalidInputError
+from lingomux.job_state import read_job_checkpoint
 from lingomux.manifest import JobManifest, JobStatus, ManifestPathMode, artifact_record
 from lingomux.manifest_validation import verify_manifest
 from lingomux.media import extract_subtitle, mux_subtitle, probe_media, verify_muxed_media
@@ -28,7 +29,14 @@ pytestmark = pytest.mark.integration
 class PersianProvider:
     name = "test-provider"
 
+    def __init__(self, *, fail_if_called: bool = False) -> None:
+        self.fail_if_called = fail_if_called
+        self.call_count = 0
+
     def translate(self, batch: TranslationBatch) -> TranslationResult:
+        self.call_count += 1
+        if self.fail_if_called:
+            raise AssertionError("Translation must not run while resuming verified media")
         return TranslationResult(
             translations=[TranslationText(cue_id=cue.cue_id, text="آزمایش.") for cue in batch.cues]
         )
@@ -764,6 +772,80 @@ def test_run_embedded_pipeline_writes_manifest(sample_media: Path, tmp_path: Pat
     assert "fixture-model" in manifest_text
     assert "Test" not in manifest_text
     assert verify_manifest(manifest_output).passed
+    assert not media_output.with_suffix(".lingomux.state.json").exists()
+
+
+def test_run_embedded_pipeline_resumes_verified_publication(
+    sample_media: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from lingomux import pipeline as pipeline_module
+
+    media_output = tmp_path / "resumed.fa.mkv"
+    subtitle_output = tmp_path / "resumed.fa.srt"
+    manifest_output = tmp_path / "resumed.fa.lingomux.json"
+    checkpoint_output = tmp_path / "resumed.state.json"
+    original_promote = pipeline_module.promote_outputs
+
+    def interrupt_publication(*_args: object, **_kwargs: object) -> None:
+        raise InvalidInputError("fixture publication interruption")
+
+    first_provider = PersianProvider()
+    monkeypatch.setattr(pipeline_module, "promote_outputs", interrupt_publication)
+    with pytest.raises(InvalidInputError, match="publication interruption"):
+        run_embedded_subtitle_pipeline(
+            sample_media,
+            output=media_output,
+            subtitle_output=subtitle_output,
+            manifest_output=manifest_output,
+            checkpoint_output=checkpoint_output,
+            source_language="en",
+            target_language="fa",
+            title="Persian",
+            provider=first_provider,
+            model_name="fixture-model",
+            settings=TranslationSettings(source_language="en", target_language="fa"),
+            model_records=(translation_model_record(),),
+            hash_media_streams=False,
+            hash_artifacts=False,
+            decode_seconds=0,
+        )
+
+    checkpoint = read_job_checkpoint(checkpoint_output)
+    assert first_provider.call_count == 1
+    assert all(Path(artifact.path).is_file() for artifact in checkpoint.artifacts)
+    assert (
+        JobManifest.model_validate_json(manifest_output.read_text(encoding="utf-8")).status
+        is JobStatus.FAILED
+    )
+
+    monkeypatch.setattr(pipeline_module, "promote_outputs", original_promote)
+    second_provider = PersianProvider(fail_if_called=True)
+    result = run_embedded_subtitle_pipeline(
+        sample_media,
+        output=media_output,
+        subtitle_output=subtitle_output,
+        manifest_output=manifest_output,
+        checkpoint_output=checkpoint_output,
+        source_language="en",
+        target_language="fa",
+        title="Persian",
+        provider=second_provider,
+        model_name="fixture-model",
+        settings=TranslationSettings(source_language="en", target_language="fa"),
+        model_records=(translation_model_record(),),
+        hash_media_streams=False,
+        hash_artifacts=False,
+        decode_seconds=0,
+    )
+
+    assert result.resumed
+    assert second_provider.call_count == 0
+    assert media_output.is_file()
+    assert subtitle_output.is_file()
+    assert not checkpoint_output.exists()
+    assert verify_manifest(manifest_output).passed
 
 
 def test_run_embedded_pipeline_salts_manifest_paths(sample_media: Path, tmp_path: Path) -> None:
@@ -885,5 +967,11 @@ def test_pipeline_keeps_old_artifacts_after_late_failure(
     assert failure_manifest.models == (translation_model_record(),)
     assert failure_manifest.stages[-1].stage is StageKind.PUBLISH
     assert failure_manifest.outputs == ()
-    assert not list(tmp_path.glob(".*.lingomux.tmp.*"))
+    checkpoint = read_job_checkpoint(media_output.with_suffix(".lingomux.state.json"))
+    assert {artifact.role for artifact in checkpoint.artifacts} == {
+        "packaged-media",
+        "stage-results",
+        "target-subtitle",
+    }
+    assert all(Path(artifact.path).is_file() for artifact in checkpoint.artifacts)
     assert not list(tmp_path.glob(".*.lingomux.backup.*"))

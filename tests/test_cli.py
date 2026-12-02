@@ -245,6 +245,7 @@ def test_run_help_lists_manifest_path_privacy_modes() -> None:
 
     assert result.exit_code == 0
     assert "--manifest-path-privacy" in registered_options
+    assert "--state" in registered_options
 
 
 def test_translation_commands_list_request_size_limits() -> None:
@@ -269,11 +270,13 @@ def test_run_passes_request_size_limits(
     media = tmp_path / "film.mkv"
     media.write_bytes(b"media")
     inventory = speech_model_inventory(tmp_path, translation_model="local-model")
+    state = tmp_path / "run.state.json"
 
     def fake_pipeline(*_args: object, **kwargs: object) -> None:
         settings = cast(TranslationSettings, kwargs["settings"])
         assert settings.max_batch_characters == 700
         assert settings.max_batch_bytes == 900
+        assert kwargs["checkpoint_output"] == state
         raise InvalidInputError("limits checked")
 
     monkeypatch.setattr("lingomux.cli.run_embedded_subtitle_pipeline", fake_pipeline)
@@ -296,6 +299,8 @@ def test_run_passes_request_size_limits(
             "--allow-network",
             "--model-inventory",
             str(inventory),
+            "--state",
+            str(state),
             "--max-batch-characters",
             "700",
             "--max-batch-bytes",

@@ -6,12 +6,23 @@ import secrets
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from lingomux import __version__
 from lingomux.doctor import collect_tool_status
 from lingomux.errors import InvalidInputError, sanitize_external_text
+from lingomux.job_state import (
+    JobCheckpoint,
+    checkpoint_artifact,
+    checkpoint_source,
+    job_configuration_sha256,
+    read_job_checkpoint,
+    validate_checkpoint_artifact,
+    validate_checkpoint_source,
+    write_job_checkpoint,
+)
 from lingomux.languages import normalize_language_tag, normalize_translation_target
 from lingomux.manifest import (
     ArtifactRecord,
@@ -71,7 +82,17 @@ class PipelineResult(BaseModel):
     lint: LintReport
     verification: VerificationReport
     models: tuple[ModelRecord, ...]
+    resumed: bool = False
     stages: tuple[StageRecord, ...] = ()
+
+
+class _CheckpointResults(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    schema_version: Literal["1"] = "1"
+    translation_quality: TranslationQualityReport
+    lint: LintReport
+    verification: VerificationReport
 
 
 def run_embedded_subtitle_pipeline(
@@ -87,6 +108,7 @@ def run_embedded_subtitle_pipeline(
     model_name: str,
     settings: TranslationSettings,
     model_records: Sequence[ModelRecord] = (),
+    checkpoint_output: Path | None = None,
     overwrite: bool = False,
     hash_media_streams: bool = True,
     hash_artifacts: bool = True,
@@ -199,14 +221,65 @@ def run_embedded_subtitle_pipeline(
             overwrite=overwrite,
             suffix=".srt",
         )
+        checkpoint_target = prepare_output(
+            checkpoint_output or output.with_suffix(".lingomux.state.json"),
+            inputs=(source, media_target, subtitle_target),
+            overwrite=True,
+            suffix=".json",
+        )
+        configuration_sha256 = _pipeline_configuration_sha256(
+            source_language=normalized_source_language,
+            target_language=normalized_target_language,
+            source_stream_index=plan.source_stream_index,
+            title=normalized_title,
+            provider=provider,
+            model=model_record,
+            prompt_version=prompt_version,
+            response_schema_version=response_schema_version,
+            settings=settings,
+            hash_media_streams=hash_media_streams,
+            hash_artifacts=hash_artifacts,
+            decode_seconds=decode_seconds,
+            default=default,
+            forced=forced,
+            path_privacy=normalized_path_privacy,
+        )
+        resume_checkpoint, resumed_artifacts = _load_pipeline_checkpoint(
+            checkpoint_target,
+            configuration_sha256=configuration_sha256,
+            source=source,
+            models=selected_models,
+            media_target=media_target,
+            subtitle_target=subtitle_target,
+        )
+        resume_manifest_identity: FileIdentity | None = None
+        if resume_checkpoint is not None and manifest_output.resolve().is_file() and not overwrite:
+            _validate_resume_failure_manifest(manifest_output, resume_checkpoint)
+            resume_manifest_identity = file_identity(manifest_output.resolve())
         manifest_target = prepare_output(
             manifest_output,
             inputs=(source,),
-            overwrite=overwrite,
+            overwrite=overwrite or resume_checkpoint is not None,
             suffix=".json",
         )
-        media_temporary = temporary_sibling(media_target)
-        subtitle_temporary = temporary_sibling(subtitle_target)
+        _require_unique_pipeline_paths(
+            source,
+            media_target,
+            subtitle_target,
+            manifest_target,
+            checkpoint_target,
+            *resumed_artifacts.values(),
+        )
+        if resume_checkpoint is None:
+            media_temporary = temporary_sibling(media_target)
+            subtitle_temporary = temporary_sibling(subtitle_target)
+            checkpoint_results_temporary = temporary_sibling(
+                checkpoint_target.with_name(f"{checkpoint_target.stem}.results.json")
+            )
+        else:
+            media_temporary = resumed_artifacts["packaged-media"]
+            subtitle_temporary = resumed_artifacts["target-subtitle"]
+            checkpoint_results_temporary = resumed_artifacts["stage-results"]
         manifest_temporary = temporary_sibling(manifest_target)
         verification: VerificationReport
         lint_report: LintReport
@@ -281,6 +354,34 @@ def run_embedded_subtitle_pipeline(
         ]
     )
     _emit_stage(progress_callback, PipelineStage.INSPECT, ProgressState.COMPLETED)
+
+    if resume_checkpoint is not None:
+        return _resume_verified_pipeline(
+            checkpoint=resume_checkpoint,
+            source=source,
+            source_identity=source_identity,
+            media_target=media_target,
+            subtitle_target=subtitle_target,
+            manifest_target=manifest_target,
+            checkpoint_target=checkpoint_target,
+            media_checkpoint=media_temporary,
+            subtitle_checkpoint=subtitle_temporary,
+            results_checkpoint=checkpoint_results_temporary,
+            manifest_temporary=manifest_temporary,
+            plan=plan,
+            target_language=normalized_target_language,
+            path_privacy=normalized_path_privacy,
+            path_salt=path_salt,
+            hash_artifacts=hash_artifacts,
+            models=selected_models,
+            inspect_record=journal.records[-1],
+            target_subtitle_resource=target_subtitle_resource,
+            staged_media_resource=staged_media_resource,
+            progress_callback=progress_callback,
+            stage_callback=stage_callback,
+            resume_manifest_identity=resume_manifest_identity,
+            overwrite=overwrite,
+        )
 
     active_stage = PipelineStage.EXTRACT
     journal.start(StageKind.EXTRACT, inputs=[source_resource])
@@ -576,13 +677,37 @@ def run_embedded_subtitle_pipeline(
                 ]
             )
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
+            write_srt(translated, subtitle_temporary)
+            _write_checkpoint_results(
+                _CheckpointResults(
+                    translation_quality=translation_report,
+                    lint=lint_report,
+                    verification=verification,
+                ),
+                checkpoint_results_temporary,
+            )
+            checkpoint = JobCheckpoint(
+                operation="embedded-subtitle-pipeline",
+                configuration_sha256=configuration_sha256,
+                source=checkpoint_source(source),
+                artifacts=[
+                    checkpoint_artifact(media_temporary, role="packaged-media"),
+                    checkpoint_artifact(subtitle_temporary, role="target-subtitle"),
+                    checkpoint_artifact(
+                        checkpoint_results_temporary,
+                        role="stage-results",
+                    ),
+                ],
+                models=selected_models,
+                stages=journal.records,
+            )
+            write_job_checkpoint(checkpoint, checkpoint_target)
             active_stage = PipelineStage.PUBLISH
             journal.start(
                 StageKind.PUBLISH,
                 inputs=[staged_media_resource, target_subtitle_resource],
             )
             _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
-            write_srt(translated, subtitle_temporary)
             source_record = artifact_record(
                 source,
                 role="source-media",
@@ -666,6 +791,7 @@ def run_embedded_subtitle_pipeline(
                 ),
                 overwrite=overwrite,
             )
+            _remove_checkpoint_files(checkpoint_target, checkpoint_results_temporary)
             journal.complete(outputs=published_resources)
             _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
     except Exception as error:
@@ -690,7 +816,15 @@ def run_embedded_subtitle_pipeline(
         )
         raise
     finally:
-        for temporary in (media_temporary, subtitle_temporary, manifest_temporary):
+        preserve_checkpoint = checkpoint_target.is_file()
+        for temporary in (
+            media_temporary,
+            subtitle_temporary,
+            checkpoint_results_temporary,
+            manifest_temporary,
+        ):
+            if preserve_checkpoint and temporary != manifest_temporary:
+                continue
             if temporary.exists():
                 temporary.unlink()
 
@@ -705,6 +839,352 @@ def run_embedded_subtitle_pipeline(
         models=selected_models,
         stages=journal.records,
     )
+
+
+def _resume_verified_pipeline(
+    *,
+    checkpoint: JobCheckpoint,
+    source: Path,
+    source_identity: FileIdentity,
+    media_target: Path,
+    subtitle_target: Path,
+    manifest_target: Path,
+    checkpoint_target: Path,
+    media_checkpoint: Path,
+    subtitle_checkpoint: Path,
+    results_checkpoint: Path,
+    manifest_temporary: Path,
+    plan: PipelinePlan,
+    target_language: str,
+    path_privacy: ManifestPathMode,
+    path_salt: bytes | None,
+    hash_artifacts: bool,
+    models: tuple[ModelRecord, ...],
+    inspect_record: StageRecord,
+    target_subtitle_resource: StageResource,
+    staged_media_resource: StageResource,
+    progress_callback: ProgressCallback | None,
+    stage_callback: StageRecordCallback | None,
+    resume_manifest_identity: FileIdentity | None,
+    overwrite: bool,
+) -> PipelineResult:
+    restored_records = (inspect_record, *checkpoint.stages[1:])
+    journal = StageJournal(stage_callback, records=restored_records)
+    active_stage = PipelineStage.PUBLISH
+    journal.start(
+        StageKind.PUBLISH,
+        inputs=[staged_media_resource, target_subtitle_resource],
+    )
+    _emit_stage(progress_callback, active_stage, ProgressState.STARTED)
+    try:
+        results = _read_checkpoint_results(results_checkpoint)
+        _require_unchanged_source(source, source_identity)
+        source_record = artifact_record(
+            source,
+            role="source-media",
+            include_hash=hash_artifacts,
+            path_mode=path_privacy,
+            path_salt=path_salt,
+        )
+        output_records = [
+            artifact_record(
+                media_checkpoint,
+                role="media-output",
+                include_hash=hash_artifacts,
+                recorded_path=media_target,
+                path_mode=path_privacy,
+                path_salt=path_salt,
+            ),
+            artifact_record(
+                subtitle_checkpoint,
+                role="subtitle-output",
+                include_hash=hash_artifacts,
+                recorded_path=subtitle_target,
+                path_mode=path_privacy,
+                path_salt=path_salt,
+            ),
+        ]
+        published_resources = [
+            StageResource(
+                resource_id="published-media",
+                role="media-output",
+                kind=StageResourceKind.MEDIA,
+                media_type="video/x-matroska",
+                size_bytes=media_checkpoint.stat().st_size,
+            ),
+            StageResource(
+                resource_id="published-subtitle",
+                role="subtitle-output",
+                kind=StageResourceKind.SUBTITLE,
+                media_type="application/x-subrip",
+                size_bytes=subtitle_checkpoint.stat().st_size,
+            ),
+            StageResource(
+                resource_id="published-manifest",
+                role="manifest-output",
+                kind=StageResourceKind.MANIFEST,
+                media_type="application/json",
+            ),
+        ]
+        active_publish = journal.active
+        if active_publish is None:
+            raise RuntimeError("Publish stage is not active")
+        completed_publish = StageRecord(
+            stage=active_publish.stage,
+            attempt=active_publish.attempt,
+            state=StageState.COMPLETED,
+            inputs=active_publish.inputs,
+            outputs=published_resources,
+            evidence=active_publish.evidence,
+            progress=active_publish.progress,
+        )
+        manifest = JobManifest(
+            created_at=new_manifest_timestamp(),
+            operation="embedded-subtitle-pipeline",
+            status=JobStatus.COMPLETE,
+            path_privacy_mode=path_privacy,
+            inputs=[source_record],
+            outputs=output_records,
+            tools=[tool_record(status) for status in collect_tool_status()],
+            models=models,
+            stages=(*journal.records[:-1], completed_publish),
+            verification=results.verification,
+        )
+        write_job_manifest(manifest, manifest_temporary)
+        _require_unchanged_source(source, source_identity)
+        if resume_manifest_identity is not None:
+            _remove_resume_failure_manifest(manifest_target, resume_manifest_identity)
+        promote_outputs(
+            (
+                (media_checkpoint, media_target),
+                (subtitle_checkpoint, subtitle_target),
+                (manifest_temporary, manifest_target),
+            ),
+            overwrite=overwrite,
+        )
+        _remove_checkpoint_files(checkpoint_target, results_checkpoint)
+        journal.complete(outputs=published_resources)
+        _emit_stage(progress_callback, active_stage, ProgressState.COMPLETED)
+    except Exception as error:
+        failure = failure_from_exception(error)
+        if journal.active is not None:
+            journal.fail(failure)
+        _write_failure_job_manifest(
+            manifest_target,
+            failure=failure,
+            stages=journal.records,
+            source=source,
+            path_mode=path_privacy,
+            path_salt=path_salt,
+            models=models,
+            forbidden_paths=[source, media_target, subtitle_target],
+        )
+        _emit_stage(
+            progress_callback,
+            active_stage,
+            ProgressState.FAILED,
+            failure=failure,
+        )
+        raise
+    finally:
+        manifest_temporary.unlink(missing_ok=True)
+
+    return PipelineResult(
+        media_output=str(media_target),
+        subtitle_output=str(subtitle_target),
+        manifest_output=str(manifest_target),
+        plan=plan,
+        translation_quality=results.translation_quality,
+        lint=results.lint,
+        verification=results.verification,
+        models=models,
+        resumed=True,
+        stages=journal.records,
+    )
+
+
+def _pipeline_configuration_sha256(
+    *,
+    source_language: str,
+    target_language: str,
+    source_stream_index: int,
+    title: str,
+    provider: TranslationProvider,
+    model: ModelRecord,
+    prompt_version: str,
+    response_schema_version: str,
+    settings: TranslationSettings,
+    hash_media_streams: bool,
+    hash_artifacts: bool,
+    decode_seconds: float,
+    default: bool,
+    forced: bool,
+    path_privacy: ManifestPathMode,
+) -> str:
+    provider_name = sanitize_external_text(provider.name, limit=2_000) or "unnamed-provider"
+    provider_endpoint = getattr(provider, "base_url", None)
+    return job_configuration_sha256(
+        {
+            "lingomux_version": __version__,
+            "source_language": source_language,
+            "target_language": target_language,
+            "source_stream_index": source_stream_index,
+            "subtitle_title": title,
+            "subtitle_default": default,
+            "subtitle_forced": forced,
+            "provider": provider_name,
+            "provider_type": f"{type(provider).__module__}.{type(provider).__qualname__}",
+            "provider_endpoint": provider_endpoint if isinstance(provider_endpoint, str) else None,
+            "model": model.model_dump(mode="json"),
+            "prompt_version": prompt_version,
+            "response_schema_version": response_schema_version,
+            "settings": settings.model_dump(mode="json"),
+            "hash_media_streams": hash_media_streams,
+            "hash_artifacts": hash_artifacts,
+            "decode_seconds": decode_seconds,
+            "path_privacy": path_privacy.value,
+        }
+    )
+
+
+def _load_pipeline_checkpoint(
+    path: Path,
+    *,
+    configuration_sha256: str,
+    source: Path,
+    models: tuple[ModelRecord, ...],
+    media_target: Path,
+    subtitle_target: Path,
+) -> tuple[JobCheckpoint | None, dict[str, Path]]:
+    if not path.exists():
+        return None, {}
+    checkpoint = read_job_checkpoint(path)
+    if checkpoint.operation != "embedded-subtitle-pipeline":
+        raise InvalidInputError("Job checkpoint belongs to a different operation")
+    if checkpoint.configuration_sha256 != configuration_sha256:
+        raise InvalidInputError("Job checkpoint configuration does not match this run")
+    if checkpoint.models != models:
+        raise InvalidInputError("Job checkpoint model records do not match this run")
+    validate_checkpoint_source(checkpoint.source, expected_path=source)
+    expected_stages = (
+        StageKind.INSPECT,
+        StageKind.EXTRACT,
+        StageKind.TRANSLATE,
+        StageKind.LINT,
+        StageKind.PACKAGE,
+        StageKind.VERIFY,
+    )
+    if tuple(record.stage for record in checkpoint.stages) != expected_stages:
+        raise InvalidInputError("Job checkpoint does not end at verified media")
+    if any(record.attempt != 1 for record in checkpoint.stages):
+        raise InvalidInputError("Job checkpoint contains unexpected stage attempts")
+    artifacts = {
+        artifact.role: validate_checkpoint_artifact(artifact) for artifact in checkpoint.artifacts
+    }
+    expected_roles = {"packaged-media", "target-subtitle", "stage-results"}
+    if set(artifacts) != expected_roles:
+        raise InvalidInputError("Job checkpoint does not contain the verified pipeline artifacts")
+    _require_checkpoint_artifact_scope(
+        artifacts,
+        media_target=media_target,
+        subtitle_target=subtitle_target,
+        checkpoint_target=path,
+    )
+    return checkpoint, artifacts
+
+
+def _require_checkpoint_artifact_scope(
+    artifacts: dict[str, Path],
+    *,
+    media_target: Path,
+    subtitle_target: Path,
+    checkpoint_target: Path,
+) -> None:
+    expected = {
+        "packaged-media": (media_target.parent, ".mkv"),
+        "target-subtitle": (subtitle_target.parent, ".srt"),
+        "stage-results": (checkpoint_target.parent, ".json"),
+    }
+    for role, artifact in artifacts.items():
+        parent, suffix = expected[role]
+        if (
+            artifact.parent != parent
+            or artifact.suffix.casefold() != suffix
+            or ".lingomux.tmp." not in artifact.name
+        ):
+            raise InvalidInputError(f"Job checkpoint artifact path is unsafe for role {role}")
+
+
+def _write_checkpoint_results(results: _CheckpointResults, path: Path) -> None:
+    payload = (results.model_dump_json(indent=2) + "\n").encode("utf-8")
+    if len(payload) > 5_000_000:
+        raise InvalidInputError("Pipeline checkpoint results exceed the 5000000 byte limit")
+    try:
+        with path.open("xb") as output:
+            output.write(payload)
+    except OSError as error:
+        raise InvalidInputError(f"Cannot write pipeline checkpoint results: {path}") from error
+
+
+def _read_checkpoint_results(path: Path) -> _CheckpointResults:
+    try:
+        with path.open("rb") as source:
+            payload = source.read(5_000_001)
+    except OSError as error:
+        raise InvalidInputError(f"Cannot read pipeline checkpoint results: {path}") from error
+    if len(payload) > 5_000_000:
+        raise InvalidInputError("Pipeline checkpoint results exceed the 5000000 byte limit")
+    try:
+        return _CheckpointResults.model_validate_json(payload)
+    except ValidationError as error:
+        raise InvalidInputError(
+            "Pipeline checkpoint results do not match schema version 1"
+        ) from error
+
+
+def _validate_resume_failure_manifest(path: Path, checkpoint: JobCheckpoint) -> None:
+    try:
+        with path.resolve().open("rb") as source:
+            payload = source.read(5_000_001)
+    except OSError as error:
+        raise InvalidInputError(f"Cannot read prior failure manifest: {path}") from error
+    if len(payload) > 5_000_000:
+        raise InvalidInputError("Prior failure manifest exceeds the 5000000 byte limit")
+    try:
+        manifest = JobManifest.model_validate_json(payload)
+    except ValidationError as error:
+        raise InvalidInputError("Existing manifest is not the checkpoint failure record") from error
+    if (
+        manifest.operation != checkpoint.operation
+        or manifest.status is not JobStatus.FAILED
+        or manifest.models != checkpoint.models
+        or tuple(manifest.stages[: len(checkpoint.stages)]) != checkpoint.stages
+    ):
+        raise InvalidInputError("Existing manifest is not the checkpoint failure record")
+
+
+def _remove_resume_failure_manifest(path: Path, expected: FileIdentity) -> None:
+    target = path.resolve()
+    if file_identity(target) != expected:
+        raise InvalidInputError("Prior failure manifest changed before publication")
+    try:
+        target.unlink()
+    except OSError as error:
+        raise InvalidInputError("Cannot replace the prior failure manifest") from error
+
+
+def _remove_checkpoint_files(*paths: Path) -> None:
+    for path in paths:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _require_unique_pipeline_paths(*paths: Path) -> None:
+    resolved = [path.resolve() for path in paths]
+    if len(resolved) != len(set(resolved)):
+        raise InvalidInputError("Pipeline outputs, checkpoint, and artifacts must use unique paths")
 
 
 def _require_unchanged_source(source: Path, expected: FileIdentity) -> None:

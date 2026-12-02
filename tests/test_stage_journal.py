@@ -9,6 +9,7 @@ from lingomux.stages import (
     StageFailure,
     StageFailureKind,
     StageKind,
+    StageRecord,
     StageResource,
     StageResourceKind,
     StageState,
@@ -179,3 +180,30 @@ def test_stage_journal_ignores_observer_failure() -> None:
     started = journal.start(StageKind.INSPECT, inputs=[source_resource()])
 
     assert started.state is StageState.RUNNING
+
+
+def test_stage_journal_restores_completed_records() -> None:
+    restored = StageRecord(
+        stage=StageKind.INSPECT,
+        attempt=1,
+        state=StageState.COMPLETED,
+        outputs=[output_resource()],
+        evidence=[completion_evidence()],
+    )
+    journal = StageJournal(records=[restored])
+
+    running = journal.start(StageKind.INSPECT)
+
+    assert journal.records[0] == restored
+    assert running.attempt == 2
+
+
+def test_stage_journal_rejects_active_restore_records() -> None:
+    active = StageRecord(
+        stage=StageKind.INSPECT,
+        attempt=1,
+        state=StageState.RUNNING,
+    )
+
+    with pytest.raises(ValueError, match="completed or skipped"):
+        StageJournal(records=[active])

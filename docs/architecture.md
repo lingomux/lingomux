@@ -148,6 +148,13 @@ artifact. Readers cap the JSON size and reject active or failed stages. Writers 
 state transactionally and cannot overwrite the source or a recorded artifact. A resume must validate
 the source, configuration, and every reused artifact before it skips work.
 
+The embedded pipeline creates this checkpoint only after mux verification passes and before final
+publication. It stores the checked media, translated sidecar, and typed quality and verification
+reports as hashed local artifacts. An identical rerun publishes those files without another provider
+request, extraction, mux, or verification pass. Artifact paths must match LingoMux temporary sibling
+names in the expected output directories. Successful publication removes the checkpoint and its
+remaining report artifact.
+
 The manifest excludes subtitle text, glossary contents, provider request bodies, endpoint URLs, and credentials. The glossary is represented by a canonical content hash. Checkpoints are local working state rather than portable provenance records.
 
 ## Trust boundaries

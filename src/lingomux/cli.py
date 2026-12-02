@@ -2974,6 +2974,16 @@ def run_pipeline(
             help="Job manifest path. Defaults next to the MKV output.",
         ),
     ] = None,
+    state: Annotated[
+        Path | None,
+        typer.Option(
+            "--state",
+            file_okay=True,
+            dir_okay=False,
+            resolve_path=True,
+            help="Verified-stage checkpoint. Defaults next to the MKV output.",
+        ),
+    ] = None,
     base_url: Annotated[str, typer.Option(help="Ollama server URL.")] = "http://127.0.0.1:11434",
     glossary_file: Annotated[
         Path | None,
@@ -3091,6 +3101,7 @@ def run_pipeline(
                 context_cues=context_cues,
             ),
             model_records=inventory.models,
+            checkpoint_output=state,
             source_stream_index=source_track,
             overwrite=overwrite,
             hash_media_streams=hash_media,
@@ -3110,6 +3121,7 @@ def run_pipeline(
     typer.echo(f"media       {result.media_output}")
     typer.echo(f"subtitle    {result.subtitle_output}")
     typer.echo(f"manifest    {result.manifest_output}")
+    typer.echo(f"resumed     {'yes' if result.resumed else 'no'}")
     typer.echo(f"integrity   {result.translation_quality.warning_count} warnings")
     typer.echo(f"lint        {result.lint.warning_count} warnings")
     typer.echo(f"hashes      {result.verification.media_hashes_checked} media streams")

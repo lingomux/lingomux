@@ -27,6 +27,7 @@ Status: implemented and under test
 - ASS presentation settings and SRT, ASS, SSA, or WebVTT sidecar input
 - direct bounded WebVTT parsing and strict loss-aware ASS or SSA parsing
 - manifest JSON Schema and artifact verification command
+- verified-stage checkpoints for interrupted embedded pipeline publication
 
 Exit gate: generated integration media passes on Windows and GitHub Actions across supported Python versions.
 
@@ -51,7 +52,7 @@ Status: installed Whisper and faster-whisper paths available, alignment testing 
 - source-language detection with an explicit language override
 - faster-whisper adapter with VAD, word timing, and confidence data
 - WhisperX alignment adapter with explicit partial coverage
-- resumable job state and model provenance in the manifest
+- model provenance in speech-recognition results and job manifests
 - structured word timing, confidence, speaker, and VAD records
 
 Exit gate: word timing, WER, memory use, and difficult movie-audio cases are measured on licensed fixtures.

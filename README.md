@@ -348,6 +348,12 @@ film.fa.lingomux.json   provenance and verification record
 
 The media and sidecar outputs use temporary sibling files. Existing outputs require `--overwrite`, and the input media path can never be used as an output.
 
+After media verification passes, `run` writes a local checkpoint next to the MKV output. If final
+publication is interrupted, rerun the same command. LingoMux validates the source identity,
+configuration, model record, and SHA-256 hash of each saved artifact before it reuses the verified
+media and subtitle. A successful publication removes the checkpoint. Use `--state PATH` when the
+state file needs another local location.
+
 When the media has no source subtitle, run installed Whisper, translation, lint, mux, and final
 verification in one command:
 

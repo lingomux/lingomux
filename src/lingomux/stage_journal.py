@@ -18,11 +18,29 @@ StageRecordCallback = Callable[[StageRecord], None]
 
 
 class StageJournal:
-    def __init__(self, callback: StageRecordCallback | None = None) -> None:
+    def __init__(
+        self,
+        callback: StageRecordCallback | None = None,
+        *,
+        records: Sequence[StageRecord] = (),
+    ) -> None:
         self._callback = callback
-        self._records: list[StageRecord] = []
+        restored = tuple(records)
+        if any(
+            record.state not in {StageState.COMPLETED, StageState.SKIPPED} for record in restored
+        ):
+            raise ValueError("Restored stage records must be completed or skipped")
+        attempts = [(record.stage, record.attempt) for record in restored]
+        if len(attempts) != len(set(attempts)):
+            raise ValueError("Restored stage attempts must be unique")
+        self._records = list(restored)
         self._active: StageRecord | None = None
-        self._attempts: Counter[StageKind] = Counter()
+        self._attempts = Counter[StageKind]()
+        for record in restored:
+            self._attempts[record.stage] = max(
+                self._attempts[record.stage],
+                record.attempt,
+            )
 
     @property
     def active(self) -> StageRecord | None:
