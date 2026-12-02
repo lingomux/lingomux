@@ -125,6 +125,11 @@ terminal failure. Failed and cancelled records require recovery instructions and
 stage. Active stages cannot be serialized as terminal state. Version 3 remains available for
 existing complete embedded-pipeline manifests.
 
+Each selected model can be recorded by role with its name, immutable revision, SHA-256 checksum,
+and license identifier. Automated services validate the roles they need before work starts. Mutable
+revision labels and missing-value placeholders are rejected. The checksum identifies the model
+artifact or bundle described by the adapter, not the generated subtitle.
+
 The manifest excludes subtitle text, glossary contents, provider request bodies, endpoint URLs, and credentials. The glossary is represented by a canonical content hash. Saved stage state and interrupted-job resumption are planned separately.
 
 ## Trust boundaries

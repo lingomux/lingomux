@@ -22,6 +22,7 @@ from lingomux.manifest import (
     write_manifest,
 )
 from lingomux.media.verify import VerificationReport
+from lingomux.model_records import ModelRecord
 from lingomux.paths import promote_outputs
 from lingomux.stages import (
     StageEvidence,
@@ -48,7 +49,9 @@ def test_artifact_and_glossary_hashes(tmp_path: Path) -> None:
     assert glossary_sha256({}) is None
 
 
-@pytest.mark.parametrize("model", [ArtifactRecord, ToolRecord, PipelineManifest, JobManifest])
+@pytest.mark.parametrize(
+    "model", [ArtifactRecord, ToolRecord, ModelRecord, PipelineManifest, JobManifest]
+)
 def test_manifest_models_reject_unknown_fields(model: type[BaseModel]) -> None:
     with pytest.raises(ValidationError, match="extra_field"):
         model.model_validate({"extra_field": True})
@@ -218,6 +221,45 @@ def test_job_manifest_writes_version_four_document(tmp_path: Path) -> None:
     document = output.read_text(encoding="utf-8")
     assert '"schema_version": "4"' in document
     assert '"status": "complete"' in document
+
+
+def test_job_manifest_records_unique_model_roles() -> None:
+    record = ModelRecord(
+        role="translation",
+        name="fixture/model",
+        revision="revision-1",
+        sha256="a" * 64,
+        license="Apache-2.0",
+    )
+    stage = StageRecord(
+        stage=StageKind.TRANSLATE,
+        state=StageState.COMPLETED,
+        evidence=[
+            StageEvidence(
+                code="translation-complete",
+                source="fixture",
+                summary="Fixture translation passed",
+            )
+        ],
+    )
+
+    manifest = JobManifest(
+        created_at="2026-12-02T00:00:00+00:00",
+        operation="fixture",
+        status=JobStatus.COMPLETE,
+        models=[record],
+        stages=[stage],
+    )
+
+    assert manifest.models == (record,)
+    with pytest.raises(ValidationError, match="model roles must be unique"):
+        JobManifest(
+            created_at="2026-12-02T00:00:00+00:00",
+            operation="fixture",
+            status=JobStatus.COMPLETE,
+            models=[record, record],
+            stages=[stage],
+        )
 
 
 def test_artifact_can_record_a_final_path_for_staged_content(tmp_path: Path) -> None:

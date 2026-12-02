@@ -16,6 +16,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_seriali
 from lingomux.doctor import ToolStatus
 from lingomux.errors import InvalidInputError
 from lingomux.media.verify import VerificationReport
+from lingomux.model_records import ModelRecord
 from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
 from lingomux.stages import StageFailure, StageFailureKind, StageRecord, StageState
 
@@ -55,6 +56,7 @@ ImmutableArtifacts = Annotated[Sequence[ArtifactRecord], AfterValidator(_freeze_
 ImmutableTools = Annotated[Sequence[ToolRecord], AfterValidator(_freeze_sequence)]
 ImmutableSteps = Annotated[Sequence[str], AfterValidator(_freeze_sequence)]
 ImmutableStageRecords = Annotated[Sequence[StageRecord], AfterValidator(_freeze_sequence)]
+ImmutableModelRecords = Annotated[Sequence[ModelRecord], AfterValidator(_freeze_sequence)]
 
 
 class PipelineManifest(BaseModel):
@@ -135,6 +137,7 @@ class JobManifest(BaseModel):
     inputs: ImmutableArtifacts = Field(default_factory=tuple, validate_default=True)
     outputs: ImmutableArtifacts = Field(default_factory=tuple, validate_default=True)
     tools: ImmutableTools = Field(default_factory=tuple, validate_default=True)
+    models: ImmutableModelRecords = Field(default_factory=tuple, validate_default=True)
     stages: ImmutableStageRecords = Field(default_factory=tuple, validate_default=True)
     failure: StageFailure | None = None
     verification: VerificationReport | None = None
@@ -143,6 +146,9 @@ class JobManifest(BaseModel):
     def validate_terminal_state(self) -> JobManifest:
         if not self.stages:
             raise ValueError("job manifest requires at least one stage record")
+        model_roles = [model.role for model in self.models]
+        if len(model_roles) != len(set(model_roles)):
+            raise ValueError("job manifest model roles must be unique")
         stage_attempts = [(stage.stage, stage.attempt) for stage in self.stages]
         if len(stage_attempts) != len(set(stage_attempts)):
             raise ValueError("job manifest stage attempts must be unique")
@@ -180,7 +186,7 @@ class JobManifest(BaseModel):
                 raise ValueError("failed job cannot contain a cancellation failure")
         return self
 
-    @field_serializer("inputs", "outputs", "tools", "stages")
+    @field_serializer("inputs", "outputs", "tools", "models", "stages")
     def serialize_job_sequences(self, value: Sequence[object]) -> list[object]:
         return list(value)
 
