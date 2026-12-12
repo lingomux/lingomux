@@ -99,7 +99,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ASR-003 | P1 | Complete | Add a deterministic audio downmix plan | `ASR-002` | Generated FFmpeg arguments record track, channel mapping, sample rate, and normalization decisions |
 | ASR-004 | P1 | Complete | Add a faster-whisper adapter | `ASR-001`, `ASR-003` | Local transcription produces source cues and word records, reports model revision, and passes a licensed or generated audio test |
 | ASR-005 | P1 | Complete | Add VAD and confidence policy | `ASR-004` | Silence, music-only spans, low-confidence words, and repeated hallucinated text are reported using configurable thresholds |
-| ASR-006 | P1 | In progress | Add language detection with an explicit override | `ASR-004` | Detection confidence is retained, low confidence blocks continuation, and an override is recorded |
+| ASR-006 | P1 | Complete | Add language detection with an explicit override | `ASR-004` | Detection confidence is retained, low confidence blocks continuation, and an override is recorded |
 | ASR-007 | P1 | Design | Add model cache, checksum, and license records | `MAN-003` | Downloads resume safely, revisions are pinned, checksums are verified, and missing license metadata blocks an automated run |
 | ASR-008 | P2 | In progress | Add optional WhisperX alignment | `ASR-001`, `ASR-004` | Missing language models and partial alignment produce explicit coverage instead of invented word times |
 | ASR-009 | P2 | In progress | Build an ASR benchmark runner | `ASR-004` | Reports include WER, word-boundary error, memory, runtime, and difficult-audio categories on licensed fixtures |
@@ -263,10 +263,9 @@ repository only when it has separate credentials, terms review, dependencies, or
 
 The shortest path from the current release to the next product paths is:
 
-1. Finish language detection in `ASR-006`, including its blocking confidence rule.
-2. Finish audio activity alignment in `SYNC-001`, then build text matching in `SYNC-002`.
-3. Complete the official provider in `ACQ-006`, then record acquisition provenance.
-4. Finish bitmap extraction and OCR reconstruction before adding the OCR review queue.
-5. Create the Persian benchmark before cue fitting or automatic metric gates.
-6. Finish the review application services before treating the browser client as stable.
-7. Publish release and contribution policy before inviting broad external contributions.
+1. Finish audio activity alignment in `SYNC-001`, then build text matching in `SYNC-002`.
+2. Complete the official provider in `ACQ-006`, then record acquisition provenance.
+3. Finish bitmap extraction and OCR reconstruction before adding the OCR review queue.
+4. Create the Persian benchmark before cue fitting or automatic metric gates.
+5. Finish the review application services before treating the browser client as stable.
+6. Publish release and contribution policy before inviting broad external contributions.

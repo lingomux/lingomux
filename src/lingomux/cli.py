@@ -74,6 +74,7 @@ from lingomux.subtitles import (
 )
 from lingomux.transcription import (
     AsrConfidencePolicy,
+    SpeechLanguagePolicy,
     transcribe_media_with_faster_whisper,
     transcribe_media_with_whisper,
     transcribe_media_with_whisperx,
@@ -2322,6 +2323,14 @@ def transcribe_media_fast(
         int,
         typer.Option(min=2, max=100, help="Report this many repeated consecutive cues."),
     ] = 3,
+    minimum_language_confidence: Annotated[
+        float,
+        typer.Option(
+            min=0,
+            max=1,
+            help="Block automatic language detection below this confidence.",
+        ),
+    ] = 0.75,
     allow_model_download: Annotated[
         bool,
         typer.Option(help="Permit a missing model to be downloaded."),
@@ -2365,6 +2374,9 @@ def transcribe_media_fast(
                 minimum_non_speech_span_us=round(minimum_non_speech_seconds * 1_000_000),
                 repeated_text_count=repeated_text_count,
             ),
+            language_policy=SpeechLanguagePolicy(
+                minimum_confidence=minimum_language_confidence,
+            ),
             allow_model_download=allow_model_download,
             timeout_seconds=timeout,
             overwrite=overwrite,
@@ -2379,7 +2391,14 @@ def transcribe_media_fast(
         typer.echo(json.dumps(payload, indent=2))
         return
     typer.echo(f"output      {report.output}")
-    typer.echo(f"language    {report.language} ({report.language_probability or 0:.1%})")
+    if report.language_decision is not None:
+        decision = report.language_decision
+        if decision.override is not None:
+            typer.echo(f"language    {report.language} (override {decision.override})")
+        else:
+            typer.echo(f"language    {report.language} ({decision.confidence or 0:.1%} detected)")
+    else:
+        typer.echo(f"language    {report.language} ({report.language_probability or 0:.1%})")
     typer.echo(f"audio track {report.audio_stream_index} ({report.audio_track_language})")
     typer.echo(f"model       {report.model} on {report.device} {report.compute_type}")
     typer.echo(

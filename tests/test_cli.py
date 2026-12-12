@@ -51,6 +51,7 @@ from lingomux.subtitles.quality import SubtitleIssue
 from lingomux.transcription import (
     AsrConfidencePolicy,
     FasterWhisperTranscriptionReport,
+    SpeechLanguagePolicy,
     WhisperTranscriptionReport,
     WhisperXTranscriptionReport,
     parse_faster_whisper_payload,
@@ -1037,6 +1038,8 @@ def test_transcribe_fast_reports_word_timing(
         assert policy.maximum_no_speech_probability == 0.7
         assert policy.minimum_non_speech_span_us == 3_500_000
         assert policy.repeated_text_count == 4
+        language_policy = cast(SpeechLanguagePolicy, _options["language_policy"])
+        assert language_policy.minimum_confidence == 0.8
         return FasterWhisperTranscriptionReport(
             output=str(output),
             language="en",
@@ -1088,6 +1091,8 @@ def test_transcribe_fast_reports_word_timing(
             "3.5",
             "--repeated-text-count",
             "4",
+            "--minimum-language-confidence",
+            "0.8",
         ],
     )
 
@@ -1114,6 +1119,7 @@ def test_transcribe_fast_help_lists_confidence_controls() -> None:
         "--maximum-no-speech-probability",
         "--minimum-non-speech-seconds",
         "--repeated-text-count",
+        "--minimum-language-confidence",
     } <= registered_options
 
 

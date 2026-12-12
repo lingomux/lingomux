@@ -72,6 +72,7 @@ def test_faster_worker_serializes_engine_result(tmp_path: Path) -> None:
             model_revision="revision-1",
             model_directory=tmp_path / "models",
             language="en",
+            language_tag="en-US",
             device="cuda",
             compute_type="float16",
             threads=4,
@@ -87,6 +88,7 @@ def test_faster_worker_serializes_engine_result(tmp_path: Path) -> None:
     assert seen["model"] == "base.en"
     assert seen["local_files_only"] is True
     assert payload["language"] == "en"
+    assert payload["language_override"] == "en-US"
     assert payload["vad_filter"] is True
     assert payload["audio_duration"] == 1.0
     assert payload["vad_speech_duration"] == 0.7

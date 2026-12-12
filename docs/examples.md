@@ -525,6 +525,16 @@ The JSON report keeps at most 200 issue details while retaining the full issue c
 reported as possible silence or music. High no-speech probability with decoded text and repeated
 consecutive cues are useful hallucination signals, but they still require review.
 
+For automatic language selection, keep the detection gate explicit:
+
+```powershell
+lingomux transcribe-fast interview.mp4 -o interview.detected.srt --model large-v3 --model-inventory models.json --minimum-language-confidence 0.8 --json
+```
+
+The command stops without publishing the SRT when the engine omits confidence or reports a value
+below the threshold. `--language en-US` records an override and does not present the engine's
+probability as detection evidence.
+
 ## Live provider matching
 
 ```powershell

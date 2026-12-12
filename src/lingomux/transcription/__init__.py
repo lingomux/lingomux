@@ -33,6 +33,12 @@ from lingomux.transcription.faster_whisper import (
     parse_faster_whisper_payload,
     read_faster_whisper_json,
 )
+from lingomux.transcription.language_detection import (
+    SpeechLanguageDecision,
+    SpeechLanguagePolicy,
+    SpeechLanguageSource,
+    decide_speech_language,
+)
 from lingomux.transcription.runner import (
     WhisperTranscriptionReport,
     transcribe_media_with_whisper,
@@ -60,6 +66,9 @@ __all__ = [
     "FasterWhisperTranscriptionReport",
     "SegmentEvidence",
     "SpeechBackend",
+    "SpeechLanguageDecision",
+    "SpeechLanguagePolicy",
+    "SpeechLanguageSource",
     "TranscriptionEvidence",
     "WhisperTranscriptionReport",
     "WhisperXResult",
@@ -69,6 +78,7 @@ __all__ = [
     "WordTiming",
     "WordTimingStatus",
     "build_audio_extraction_plan",
+    "decide_speech_language",
     "evaluate_asr_confidence",
     "measure_word_boundaries",
     "measure_word_error",

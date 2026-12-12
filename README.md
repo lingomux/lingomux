@@ -433,7 +433,14 @@ uv run lingomux transcribe film.mkv \
   --output film.en.srt
 ```
 
-Omit `--language` to use Whisper language detection. LingoMux chooses a matching main audio track, favors default or original audio, and penalizes commentary or audio-description tracks. Use `--audio-track INDEX` after `inspect` when metadata is wrong. A cached model is required by default, so a command cannot start a surprise download. Pass `--allow-model-download` when you intend to fetch the selected model.
+Omit `--language` to use Whisper language detection. `transcribe-fast` requires at least 75%
+detection confidence by default and stops before publishing when confidence is missing or lower.
+Set `--minimum-language-confidence` to a tested threshold, or pass `--language` as an explicit
+override. JSON output distinguishes a detected language from an override and retains the threshold.
+LingoMux chooses a matching main audio track, favors default or original audio, and penalizes
+commentary or audio-description tracks. Use `--audio-track INDEX` after `inspect` when metadata is
+wrong. A cached model is required by default, so a command cannot start a surprise download. Pass
+`--allow-model-download` when you intend to fetch the selected model.
 
 Names, invented terms, and place names can be supplied as transcription context:
 

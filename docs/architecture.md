@@ -208,6 +208,12 @@ consecutive repeated cues. Each issue keeps its timing, cue IDs, observed value,
 threshold. Reports retain total counts but cap detailed issues at 200. A long gap is described as
 possible silence or music because the speech model is not an audio-event classifier.
 
+When faster-whisper detects the spoken language, the runner requires a probability at or above the
+selected language threshold before writing the destination. Missing probability is also blocking.
+An explicit language skips this gate and is recorded as an override rather than a detection. The
+worker keeps the full normalized BCP 47 override while sending the base language code expected by
+the engine.
+
 Encoder selection starts a one-frame NVENC probe before choosing NVENC or libx264. Output
 verification remains identical to the direct `burn` path.
 

@@ -51,7 +51,7 @@ Status: installed Whisper and faster-whisper paths available, alignment testing 
 
 - installed OpenAI Whisper CLI adapter with JSON segment parsing
 - audio track selection, explicit override, and temporary mono PCM extraction
-- source-language detection with an explicit language override
+- blocking source-language confidence with a recorded explicit override
 - faster-whisper adapter with VAD, word timing, and confidence data
 - configurable VAD, non-speech, confidence, and repeated-text policy reports
 - WhisperX alignment adapter with explicit partial coverage

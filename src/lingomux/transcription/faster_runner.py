@@ -24,6 +24,11 @@ from lingomux.transcription.faster_whisper import (
     FasterWhisperResult,
     read_faster_whisper_json,
 )
+from lingomux.transcription.language_detection import (
+    SpeechLanguageDecision,
+    SpeechLanguagePolicy,
+    decide_speech_language,
+)
 from lingomux.transcription.runner import (
     DEFAULT_TRANSCRIPTION_TIMEOUT_SECONDS,
     validate_initial_prompt,
@@ -53,6 +58,7 @@ class FasterWhisperTranscriptionReport(BaseModel):
     selection_reasons: tuple[str, ...]
     result: FasterWhisperResult
     confidence_report: AsrConfidenceReport | None = None
+    language_decision: SpeechLanguageDecision | None = None
 
 
 def transcribe_media_with_faster_whisper(
@@ -74,6 +80,7 @@ def transcribe_media_with_faster_whisper(
     vad_filter: bool = True,
     condition_on_previous_text: bool = True,
     confidence_policy: AsrConfidencePolicy | None = None,
+    language_policy: SpeechLanguagePolicy | None = None,
     allow_model_download: bool = False,
     timeout_seconds: float = DEFAULT_TRANSCRIPTION_TIMEOUT_SECONDS,
     overwrite: bool = False,
@@ -137,6 +144,10 @@ def transcribe_media_with_faster_whisper(
         )
         run_command(command, timeout=timeout_seconds)
         result = read_faster_whisper_json(payload)
+        language_decision = decide_speech_language(
+            result.evidence,
+            policy=language_policy,
+        )
         staged_subtitle = write_srt(result.document, work / "transcription.srt")
         validated_document = read_srt(staged_subtitle, language=result.document.language)
         lint = lint_document(validated_document)
@@ -172,6 +183,7 @@ def transcribe_media_with_faster_whisper(
         selection_reasons=selection.reasons,
         result=result,
         confidence_report=confidence_report,
+        language_decision=language_decision,
     )
 
 
@@ -215,7 +227,14 @@ def _worker_command(
     if model_directory is not None:
         command.extend(("--model-directory", model_directory.resolve()))
     if language is not None:
-        command.extend(("--language", language.split("-", maxsplit=1)[0]))
+        command.extend(
+            (
+                "--language",
+                language.split("-", maxsplit=1)[0],
+                "--language-tag",
+                language,
+            )
+        )
     if initial_prompt is not None:
         command.extend(("--initial-prompt", initial_prompt))
     if allow_model_download:

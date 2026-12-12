@@ -68,6 +68,7 @@ class FasterWhisperPayload(BaseModel):
     compute_type: str | None = Field(default=None, max_length=100)
     language: str = Field(min_length=2, max_length=100)
     language_probability: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    language_override: str | None = Field(default=None, min_length=2, max_length=100)
     vad_filter: bool | None = None
     audio_duration: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     vad_speech_duration: float | None = Field(default=None, ge=0, allow_inf_nan=False)
@@ -130,6 +131,11 @@ def parse_faster_whisper_payload(payload: object) -> FasterWhisperResult:
             compute_type=parsed.compute_type,
             language=language,
             language_probability=parsed.language_probability,
+            language_override=(
+                normalize_language_tag(parsed.language_override)
+                if parsed.language_override is not None
+                else None
+            ),
             vad_enabled=parsed.vad_filter,
             audio_duration_us=(
                 _seconds_to_microseconds(parsed.audio_duration)

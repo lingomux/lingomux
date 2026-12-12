@@ -99,6 +99,7 @@ class TranscriptionEvidence(BaseModel):
     compute_type: str | None = Field(default=None, max_length=100)
     language: str = Field(min_length=2, max_length=100)
     language_probability: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    language_override: str | None = Field(default=None, min_length=2, max_length=100)
     vad_enabled: bool | None = None
     audio_duration_us: int | None = Field(default=None, ge=0)
     vad_speech_duration_us: int | None = Field(default=None, ge=0)

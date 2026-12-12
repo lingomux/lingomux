@@ -69,7 +69,8 @@ def test_transcribe_media_runs_faster_whisper_worker(
             payload = Path(rendered[3])
             payload.write_text(
                 '{"model":"base.en","device":"cuda","compute_type":"float16",'
-                '"language":"en","language_probability":0.99,"segments":['
+                '"language":"en","language_probability":0.99,'
+                '"language_override":"en-US","segments":['
                 '{"start":0.0,"end":1.0,"text":"Hello world","words":['
                 '{"word":"Hello","start":0.0,"end":0.4,"probability":0.9},'
                 '{"word":"world","start":0.5,"end":1.0,"probability":0.8}]}]}',
@@ -96,9 +97,13 @@ def test_transcribe_media_runs_faster_whisper_worker(
     assert report.timed_word_coverage == 1.0
     assert report.confidence_report is not None
     assert report.confidence_report.issue_count == 0
+    assert report.language_decision is not None
+    assert report.language_decision.source == "override"
+    assert report.language_decision.override == "en-US"
     assert calls[0][0] == "ffmpeg"
     assert calls[1][0] == str(python)
     assert "--language" in calls[1]
+    assert calls[1][calls[1].index("--language-tag") + 1] == "en-US"
 
 
 def test_faster_whisper_reuses_a_matching_media_report(
@@ -136,7 +141,7 @@ def test_faster_whisper_reuses_a_matching_media_report(
         if rendered[0] == str(python):
             Path(rendered[3]).write_text(
                 '{"model":"small","device":"cpu","compute_type":"int8",'
-                '"language":"en","segments":['
+                '"language":"en","language_override":"en","segments":['
                 '{"start":0.0,"end":1.0,"text":"Hello","words":[]}]}',
                 encoding="utf-8",
             )

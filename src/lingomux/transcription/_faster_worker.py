@@ -67,6 +67,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--model-revision")
     parser.add_argument("--model-directory", type=Path)
     parser.add_argument("--language")
+    parser.add_argument("--language-tag")
     parser.add_argument("--device", default="auto")
     parser.add_argument("--compute-type", default="default")
     parser.add_argument("--threads", type=int, default=0)
@@ -131,6 +132,7 @@ def transcribe(arguments: argparse.Namespace, *, factory: ModelFactory) -> dict[
         "compute_type": arguments.compute_type,
         "language": info.language,
         "language_probability": info.language_probability,
+        "language_override": arguments.language_tag,
         "vad_filter": not arguments.no_vad,
         "audio_duration": info.duration,
         "vad_speech_duration": info.duration_after_vad,

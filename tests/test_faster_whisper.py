@@ -18,6 +18,7 @@ def test_parse_faster_whisper_builds_cues_and_words() -> None:
             "compute_type": "float16",
             "language": "eng",
             "language_probability": 0.97,
+            "language_override": "en-US",
             "vad_filter": True,
             "audio_duration": 2.0,
             "vad_speech_duration": 1.75,
@@ -43,6 +44,7 @@ def test_parse_faster_whisper_builds_cues_and_words() -> None:
     assert result.document.cues[0].text == "Hello world"
     assert result.evidence.backend == "faster-whisper"
     assert result.evidence.model_revision == "revision-1"
+    assert result.evidence.language_override == "en-US"
     assert result.evidence.vad_enabled is True
     assert result.evidence.audio_duration_us == 2_000_000
     assert result.evidence.vad_speech_duration_us == 1_750_000
