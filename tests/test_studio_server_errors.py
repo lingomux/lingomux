@@ -186,6 +186,32 @@ def test_studio_server_validates_json_and_workspace_paths(tmp_path: Path) -> Non
         assert bad_path.status == 400
 
 
+def test_studio_server_drains_body_before_csrf_rejection(tmp_path: Path) -> None:
+    with running_studio(tmp_path) as (_, connection, origin):
+        cookie, _csrf = bootstrap(connection, origin)
+        body = b"x" * (64 * 1024)
+        connection.request(
+            "POST",
+            "/api/v1/preview",
+            body=body,
+            headers={
+                "Content-Type": "application/json",
+                "Cookie": cookie,
+                "Origin": origin,
+            },
+        )
+        rejected = connection.getresponse()
+        rejected.read()
+
+        assert rejected.status == 403
+
+        connection.request("GET", "/api/v1/status", headers={"Cookie": cookie})
+        status = connection.getresponse()
+        status.read()
+
+        assert status.status == 200
+
+
 def test_studio_server_accepts_json_charset_and_rejects_bad_utf8(tmp_path: Path) -> None:
     with running_studio(tmp_path) as (_, connection, origin):
         cookie, csrf = bootstrap(connection, origin)

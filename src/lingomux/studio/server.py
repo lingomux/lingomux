@@ -114,9 +114,12 @@ def studio_server_url(server: StudioHttpServer) -> str:
 
 
 class StudioRequestHandler(BaseHTTPRequestHandler):
+    request_body_consumed: bool
+
     def setup(self) -> None:
         super().setup()
         self.connection.settimeout(self.studio_server.request_timeout)
+        self.request_body_consumed = False
 
     @property
     def studio_server(self) -> StudioHttpServer:
@@ -380,6 +383,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
     def _valid_csrf(self, session: StudioSessionTokens) -> bool:
         supplied = self.headers.get("X-LingoMux-CSRF")
         if not self.studio_server.studio_state.sessions.valid_csrf(session, supplied):
+            self._discard_request_body()
             self._send_error(HTTPStatus.FORBIDDEN, "invalid-csrf", "CSRF token is invalid")
             return False
         return True
@@ -407,6 +411,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
     def _read_json_payload(self) -> object | None:
         content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().casefold()
         if content_type != "application/json":
+            self._discard_request_body()
             self._send_error(
                 HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
                 "json-required",
@@ -428,8 +433,11 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             )
             return None
         try:
-            return json.loads(self.rfile.read(length))
+            content = self.rfile.read(length)
+            self.request_body_consumed = True
+            return json.loads(content)
         except TimeoutError:
+            self.request_body_consumed = True
             self._send_error(
                 HTTPStatus.REQUEST_TIMEOUT,
                 "request-timeout",
@@ -439,6 +447,27 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         except (json.JSONDecodeError, UnicodeDecodeError) as error:
             self._send_error(HTTPStatus.BAD_REQUEST, "invalid-json", str(error))
             return None
+
+    def _discard_request_body(self) -> None:
+        if self.request_body_consumed:
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if length <= 0 or length > MAXIMUM_API_BYTES:
+            return
+        remaining = length
+        try:
+            while remaining:
+                chunk = self.rfile.read(min(remaining, 64 * 1024))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+        except (OSError, TimeoutError):
+            pass
+        finally:
+            self.request_body_consumed = True
 
     def _valid_host(self) -> bool:
         supplied = self.headers.get("Host", "")
