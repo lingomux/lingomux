@@ -73,6 +73,7 @@ from lingomux.subtitles import (
     write_srt,
 )
 from lingomux.transcription import (
+    AsrConfidencePolicy,
     transcribe_media_with_faster_whisper,
     transcribe_media_with_whisper,
     transcribe_media_with_whisperx,
@@ -2297,6 +2298,30 @@ def transcribe_media_fast(
         bool,
         typer.Option(help="Use earlier decoded text as context."),
     ] = True,
+    minimum_word_confidence: Annotated[
+        float,
+        typer.Option(min=0, max=1, help="Report words below this confidence."),
+    ] = 0.35,
+    minimum_segment_confidence: Annotated[
+        float,
+        typer.Option(min=0, max=1, help="Report segments below this confidence."),
+    ] = 0.35,
+    maximum_no_speech_probability: Annotated[
+        float,
+        typer.Option(min=0, max=1, help="Report decoded text above this no-speech chance."),
+    ] = 0.6,
+    minimum_non_speech_seconds: Annotated[
+        float,
+        typer.Option(
+            min=0.001,
+            max=86_400,
+            help="Report uncovered audio spans at least this long.",
+        ),
+    ] = 2.0,
+    repeated_text_count: Annotated[
+        int,
+        typer.Option(min=2, max=100, help="Report this many repeated consecutive cues."),
+    ] = 3,
     allow_model_download: Annotated[
         bool,
         typer.Option(help="Permit a missing model to be downloaded."),
@@ -2333,6 +2358,13 @@ def transcribe_media_fast(
             initial_prompt=initial_prompt,
             vad_filter=vad_filter,
             condition_on_previous_text=condition_on_previous_text,
+            confidence_policy=AsrConfidencePolicy(
+                minimum_word_confidence=minimum_word_confidence,
+                minimum_segment_confidence=minimum_segment_confidence,
+                maximum_no_speech_probability=maximum_no_speech_probability,
+                minimum_non_speech_span_us=round(minimum_non_speech_seconds * 1_000_000),
+                repeated_text_count=repeated_text_count,
+            ),
             allow_model_download=allow_model_download,
             timeout_seconds=timeout,
             overwrite=overwrite,
@@ -2360,6 +2392,18 @@ def transcribe_media_fast(
         f"cues        {report.cue_count}; words {report.word_count}; "
         f"timed {report.timed_word_coverage:.1%}"
     )
+    if report.confidence_report is not None:
+        confidence = report.confidence_report
+        typer.echo(
+            f"confidence  {confidence.issue_count} warnings; "
+            f"{confidence.low_word_count}/{confidence.measured_word_count} low words; "
+            f"{confidence.low_segment_count}/{confidence.measured_segment_count} low segments"
+        )
+        typer.echo(
+            f"non-speech {confidence.non_speech_span_count} spans; "
+            f"{confidence.non_speech_transcript_count} decoded; "
+            f"repeats {confidence.repeated_text_run_count}"
+        )
 
 
 @app.command("transcribe-whisperx")

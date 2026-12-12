@@ -94,6 +94,8 @@ def test_transcribe_media_runs_faster_whisper_worker(
     assert report.language_probability == 0.99
     assert report.word_count == 2
     assert report.timed_word_coverage == 1.0
+    assert report.confidence_report is not None
+    assert report.confidence_report.issue_count == 0
     assert calls[0][0] == "ffmpeg"
     assert calls[1][0] == str(python)
     assert "--language" in calls[1]

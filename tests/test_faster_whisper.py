@@ -18,12 +18,16 @@ def test_parse_faster_whisper_builds_cues_and_words() -> None:
             "compute_type": "float16",
             "language": "eng",
             "language_probability": 0.97,
+            "vad_filter": True,
+            "audio_duration": 2.0,
+            "vad_speech_duration": 1.75,
             "segments": [
                 {
                     "start": 0.1254,
                     "end": 1.8756,
                     "text": " Hello world ",
                     "avg_logprob": -0.1,
+                    "no_speech_probability": 0.02,
                     "words": [
                         {"word": " Hello", "start": 0.1254, "end": 0.75, "probability": 0.9},
                         {"word": "world", "start": 0.8, "end": 1.8756, "probability": 0.8},
@@ -39,6 +43,10 @@ def test_parse_faster_whisper_builds_cues_and_words() -> None:
     assert result.document.cues[0].text == "Hello world"
     assert result.evidence.backend == "faster-whisper"
     assert result.evidence.model_revision == "revision-1"
+    assert result.evidence.vad_enabled is True
+    assert result.evidence.audio_duration_us == 2_000_000
+    assert result.evidence.vad_speech_duration_us == 1_750_000
+    assert result.evidence.segments[0].no_speech_probability == 0.02
     assert result.evidence.timed_word_coverage == 1.0
     assert [word.text for word in result.evidence.words] == ["Hello", "world"]
 

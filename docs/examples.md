@@ -506,11 +506,24 @@ audio track 1 (en)
 model       base.en on cuda float16
 engine      faster-whisper 1.2.1 on Python 3.12
 cues        2; words 15; timed 100.0%
+confidence  0 warnings; 0/15 low words; 0/2 low segments
+non-speech 0 spans; 0 decoded; repeats 0
 ```
 
 The first uncached run includes model loading. A warm run is much faster. Compare the transcript
 against known text with the library benchmark helpers before changing prompts or beam size across
 a collection.
+
+Raise or lower the confidence thresholds for the audio source, then keep the chosen values with
+the command used to create the subtitle:
+
+```powershell
+lingomux transcribe-fast interview.mp4 -o interview.en.srt -l en --model base.en --model-inventory models.json --minimum-word-confidence 0.4 --minimum-segment-confidence 0.4 --maximum-no-speech-probability 0.7 --minimum-non-speech-seconds 3 --repeated-text-count 3 --json
+```
+
+The JSON report keeps at most 200 issue details while retaining the full issue count. Long gaps are
+reported as possible silence or music. High no-speech probability with decoded text and repeated
+consecutive cues are useful hallucination signals, but they still require review.
 
 ## Live provider matching
 

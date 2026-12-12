@@ -49,6 +49,7 @@ from lingomux.subtitles import (
 )
 from lingomux.subtitles.quality import SubtitleIssue
 from lingomux.transcription import (
+    AsrConfidencePolicy,
     FasterWhisperTranscriptionReport,
     WhisperTranscriptionReport,
     WhisperXTranscriptionReport,
@@ -1030,6 +1031,12 @@ def test_transcribe_fast_reports_word_timing(
 
     def fake_transcribe_fast(_media: Path, **_options: object) -> FasterWhisperTranscriptionReport:
         assert _options["model_revision"] == "speech-revision-1"
+        policy = cast(AsrConfidencePolicy, _options["confidence_policy"])
+        assert policy.minimum_word_confidence == 0.4
+        assert policy.minimum_segment_confidence == 0.45
+        assert policy.maximum_no_speech_probability == 0.7
+        assert policy.minimum_non_speech_span_us == 3_500_000
+        assert policy.repeated_text_count == 4
         return FasterWhisperTranscriptionReport(
             output=str(output),
             language="en",
@@ -1071,12 +1078,43 @@ def test_transcribe_fast_reports_word_timing(
             "float16",
             "--model-inventory",
             str(inventory),
+            "--minimum-word-confidence",
+            "0.4",
+            "--minimum-segment-confidence",
+            "0.45",
+            "--maximum-no-speech-probability",
+            "0.7",
+            "--minimum-non-speech-seconds",
+            "3.5",
+            "--repeated-text-count",
+            "4",
         ],
     )
 
     assert result.exit_code == 0
     assert "faster-whisper 1.2.1" in result.stdout
     assert "timed 100.0%" in result.stdout
+
+
+def test_transcribe_fast_help_lists_confidence_controls() -> None:
+    result = runner.invoke(app, ["transcribe-fast", "--help"])
+    command = cast(TyperGroup, get_command(app))
+    transcribe_command = command.commands["transcribe-fast"]
+    registered_options = {
+        option
+        for parameter in transcribe_command.params
+        if isinstance(parameter, TyperOption)
+        for option in parameter.opts
+    }
+
+    assert result.exit_code == 0
+    assert {
+        "--minimum-word-confidence",
+        "--minimum-segment-confidence",
+        "--maximum-no-speech-probability",
+        "--minimum-non-speech-seconds",
+        "--repeated-text-count",
+    } <= registered_options
 
 
 def test_transcribe_whisperx_help_lists_alignment_controls() -> None:

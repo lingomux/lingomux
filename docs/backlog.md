@@ -98,7 +98,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ASR-002 | P1 | Complete | Select an audio source track | None | Planning scores language, channels, commentary, descriptive audio, title, and default flag; ambiguous choices require an override |
 | ASR-003 | P1 | Complete | Add a deterministic audio downmix plan | `ASR-002` | Generated FFmpeg arguments record track, channel mapping, sample rate, and normalization decisions |
 | ASR-004 | P1 | Complete | Add a faster-whisper adapter | `ASR-001`, `ASR-003` | Local transcription produces source cues and word records, reports model revision, and passes a licensed or generated audio test |
-| ASR-005 | P1 | Ready | Add VAD and confidence policy | `ASR-004` | Silence, music-only spans, low-confidence words, and repeated hallucinated text are reported using configurable thresholds |
+| ASR-005 | P1 | Complete | Add VAD and confidence policy | `ASR-004` | Silence, music-only spans, low-confidence words, and repeated hallucinated text are reported using configurable thresholds |
 | ASR-006 | P1 | In progress | Add language detection with an explicit override | `ASR-004` | Detection confidence is retained, low confidence blocks continuation, and an override is recorded |
 | ASR-007 | P1 | Design | Add model cache, checksum, and license records | `MAN-003` | Downloads resume safely, revisions are pinned, checksums are verified, and missing license metadata blocks an automated run |
 | ASR-008 | P2 | In progress | Add optional WhisperX alignment | `ASR-001`, `ASR-004` | Missing language models and partial alignment produce explicit coverage instead of invented word times |
@@ -263,7 +263,7 @@ repository only when it has separate credentials, terms review, dependencies, or
 
 The shortest path from the current release to the next product paths is:
 
-1. Add the ASR confidence policy in `ASR-005` and finish language detection in `ASR-006`.
+1. Finish language detection in `ASR-006`, including its blocking confidence rule.
 2. Finish audio activity alignment in `SYNC-001`, then build text matching in `SYNC-002`.
 3. Complete the official provider in `ACQ-006`, then record acquisition provenance.
 4. Finish bitmap extraction and OCR reconstruction before adding the OCR review queue.

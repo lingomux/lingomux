@@ -69,6 +69,12 @@ class SegmentEvidence(BaseModel):
     end_us: int = Field(gt=0)
     text: str = Field(min_length=1, max_length=20_000)
     confidence: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    no_speech_probability: float | None = Field(
+        default=None,
+        ge=0,
+        le=1,
+        allow_inf_nan=False,
+    )
     words: tuple[WordTiming, ...] = ()
 
     @model_validator(mode="after")
@@ -93,6 +99,9 @@ class TranscriptionEvidence(BaseModel):
     compute_type: str | None = Field(default=None, max_length=100)
     language: str = Field(min_length=2, max_length=100)
     language_probability: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    vad_enabled: bool | None = None
+    audio_duration_us: int | None = Field(default=None, ge=0)
+    vad_speech_duration_us: int | None = Field(default=None, ge=0)
     segments: tuple[SegmentEvidence, ...]
 
     @property
@@ -118,4 +127,10 @@ class TranscriptionEvidence(BaseModel):
                 raise ValueError("segments must be ordered by start time")
             identifiers.add(segment.cue_id)
             previous_start = segment.start_us
+        if (
+            self.audio_duration_us is not None
+            and self.vad_speech_duration_us is not None
+            and self.vad_speech_duration_us > self.audio_duration_us
+        ):
+            raise ValueError("VAD speech duration cannot exceed audio duration")
         return self

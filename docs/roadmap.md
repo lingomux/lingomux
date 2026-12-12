@@ -53,6 +53,7 @@ Status: installed Whisper and faster-whisper paths available, alignment testing 
 - audio track selection, explicit override, and temporary mono PCM extraction
 - source-language detection with an explicit language override
 - faster-whisper adapter with VAD, word timing, and confidence data
+- configurable VAD, non-speech, confidence, and repeated-text policy reports
 - WhisperX alignment adapter with explicit partial coverage
 - model provenance in speech-recognition results and job manifests
 - structured word timing, confidence, speaker, and VAD records

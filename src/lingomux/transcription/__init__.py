@@ -10,6 +10,13 @@ from lingomux.transcription.benchmark import (
     measure_word_boundaries,
     measure_word_error,
 )
+from lingomux.transcription.confidence import (
+    AsrConfidenceIssue,
+    AsrConfidenceIssueCode,
+    AsrConfidencePolicy,
+    AsrConfidenceReport,
+    evaluate_asr_confidence,
+)
 from lingomux.transcription.evidence import (
     SegmentEvidence,
     SpeechBackend,
@@ -45,6 +52,10 @@ from lingomux.transcription.whisperx_runner import (
 __all__ = [
     "AudioExtractionPlan",
     "AudioTrackSelection",
+    "AsrConfidenceIssue",
+    "AsrConfidenceIssueCode",
+    "AsrConfidencePolicy",
+    "AsrConfidenceReport",
     "FasterWhisperResult",
     "FasterWhisperTranscriptionReport",
     "SegmentEvidence",
@@ -58,6 +69,7 @@ __all__ = [
     "WordTiming",
     "WordTimingStatus",
     "build_audio_extraction_plan",
+    "evaluate_asr_confidence",
     "measure_word_boundaries",
     "measure_word_error",
     "parse_faster_whisper_payload",

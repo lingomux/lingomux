@@ -17,12 +17,15 @@ class FakeSegment:
     end = 0.8
     text = " Hello"
     avg_logprob = -0.2
+    no_speech_prob = 0.05
     words = (FakeWord(),)
 
 
 class FakeInfo:
     language = "en"
     language_probability = 0.98
+    duration = 1.0
+    duration_after_vad = 0.7
 
 
 class FakeModel:
@@ -84,8 +87,12 @@ def test_faster_worker_serializes_engine_result(tmp_path: Path) -> None:
     assert seen["model"] == "base.en"
     assert seen["local_files_only"] is True
     assert payload["language"] == "en"
+    assert payload["vad_filter"] is True
+    assert payload["audio_duration"] == 1.0
+    assert payload["vad_speech_duration"] == 0.7
     segments = payload["segments"]
     assert isinstance(segments, list)
+    assert segments[0]["no_speech_probability"] == 0.05
     assert segments[0]["words"][0]["probability"] == 0.91
 
 

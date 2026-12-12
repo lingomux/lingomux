@@ -44,6 +44,12 @@ class FasterSegmentPayload(BaseModel):
     end: float = Field(gt=0, allow_inf_nan=False)
     text: str = Field(min_length=1, max_length=20_000)
     avg_logprob: float | None = Field(default=None, allow_inf_nan=False)
+    no_speech_probability: float | None = Field(
+        default=None,
+        ge=0,
+        le=1,
+        allow_inf_nan=False,
+    )
     words: tuple[FasterWordPayload, ...] = ()
 
     @model_validator(mode="after")
@@ -62,6 +68,9 @@ class FasterWhisperPayload(BaseModel):
     compute_type: str | None = Field(default=None, max_length=100)
     language: str = Field(min_length=2, max_length=100)
     language_probability: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    vad_filter: bool | None = None
+    audio_duration: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    vad_speech_duration: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     segments: tuple[FasterSegmentPayload, ...]
 
 
@@ -108,6 +117,7 @@ def parse_faster_whisper_payload(payload: object) -> FasterWhisperResult:
                     end_us=end_us,
                     text=text,
                     confidence=_log_probability(segment.avg_logprob),
+                    no_speech_probability=segment.no_speech_probability,
                     words=words,
                 )
             )
@@ -120,6 +130,17 @@ def parse_faster_whisper_payload(payload: object) -> FasterWhisperResult:
             compute_type=parsed.compute_type,
             language=language,
             language_probability=parsed.language_probability,
+            vad_enabled=parsed.vad_filter,
+            audio_duration_us=(
+                _seconds_to_microseconds(parsed.audio_duration)
+                if parsed.audio_duration is not None
+                else None
+            ),
+            vad_speech_duration_us=(
+                _seconds_to_microseconds(parsed.vad_speech_duration)
+                if parsed.vad_speech_duration is not None
+                else None
+            ),
             segments=tuple(evidence_segments),
         )
     except ValidationError as error:

@@ -449,10 +449,22 @@ download:
 lingomux transcribe-fast film.mkv -o film.en.srt -l en --model large-v3 --model-inventory models.json --device cuda --compute-type float16 --initial-prompt "NAMES_AND_TERMS"
 ```
 
-The report includes word count, language probability, package version, and timed-word coverage.
+The report includes word count, language probability, package version, timed-word coverage, and a
+bounded confidence report. The policy reports long spans without speech, decoded text over a high
+no-speech probability, low word or segment confidence, disabled VAD, and consecutive repeated
+text. A non-speech span can be silence, music, or other audio; LingoMux does not label the sound
+without an audio classifier.
+
+Tune the policy for the recording while keeping every threshold explicit:
+
+```powershell
+lingomux transcribe-fast film.mkv -o film.en.srt -l en --model large-v3 --model-inventory models.json --minimum-word-confidence 0.4 --minimum-segment-confidence 0.4 --maximum-no-speech-probability 0.7 --minimum-non-speech-seconds 3 --repeated-text-count 3
+```
+
 Use `--python-executable C:\path\to\python.exe` when more than one environment contains the
 package. CPU use is also supported through `--device cpu --compute-type int8` when the installed
-CTranslate2 build provides it.
+CTranslate2 build provides it. `--json` includes issue timing, cue IDs, observed values, and the
+thresholds that produced each warning.
 
 WhisperX is a separate optional environment. It adds phoneme alignment and reports words that
 could not be aligned instead of inventing their times:

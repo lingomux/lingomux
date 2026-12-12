@@ -201,6 +201,13 @@ targets are copied to a content-addressed sidecar beside the media before encodi
 finds that sidecar before opening a provider or model. Embedded extraction and other working files
 stay temporary.
 
+The faster-whisper worker retains VAD state, source duration, duration after VAD, segment
+confidence, no-speech probability, and word confidence. A separate policy evaluator reports long
+audio spans without decoded speech, text decoded over likely non-speech, low confidence, and
+consecutive repeated cues. Each issue keeps its timing, cue IDs, observed value, and selected
+threshold. Reports retain total counts but cap detailed issues at 200. A long gap is described as
+possible silence or music because the speech model is not an audio-event classifier.
+
 Encoder selection starts a one-frame NVENC probe before choosing NVENC or libx264. Output
 verification remains identical to the direct `burn` path.
 

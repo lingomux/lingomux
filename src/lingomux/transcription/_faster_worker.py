@@ -21,12 +21,15 @@ class SegmentLike(Protocol):
     end: float
     text: str
     avg_logprob: float
+    no_speech_prob: float
     words: Iterable[WordLike] | None
 
 
 class InfoLike(Protocol):
     language: str
     language_probability: float
+    duration: float
+    duration_after_vad: float
 
 
 class ModelLike(Protocol):
@@ -128,6 +131,9 @@ def transcribe(arguments: argparse.Namespace, *, factory: ModelFactory) -> dict[
         "compute_type": arguments.compute_type,
         "language": info.language,
         "language_probability": info.language_probability,
+        "vad_filter": not arguments.no_vad,
+        "audio_duration": info.duration,
+        "vad_speech_duration": info.duration_after_vad,
         "segments": segments,
     }
 
@@ -138,6 +144,7 @@ def _segment_payload(segment: SegmentLike) -> dict[str, object]:
         "end": segment.end,
         "text": segment.text,
         "avg_logprob": segment.avg_logprob,
+        "no_speech_probability": segment.no_speech_prob,
         "words": [
             {
                 "word": word.word,

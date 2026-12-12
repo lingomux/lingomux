@@ -14,6 +14,11 @@ from lingomux.paths import prepare_output, promote_outputs
 from lingomux.process import run_command
 from lingomux.subtitles import lint_document, read_srt, write_srt
 from lingomux.transcription.audio import build_audio_extraction_plan, select_audio_track
+from lingomux.transcription.confidence import (
+    AsrConfidencePolicy,
+    AsrConfidenceReport,
+    evaluate_asr_confidence,
+)
 from lingomux.transcription.discovery import PythonModuleRuntime, discover_python_module
 from lingomux.transcription.faster_whisper import (
     FasterWhisperResult,
@@ -47,6 +52,7 @@ class FasterWhisperTranscriptionReport(BaseModel):
     warning_count: int
     selection_reasons: tuple[str, ...]
     result: FasterWhisperResult
+    confidence_report: AsrConfidenceReport | None = None
 
 
 def transcribe_media_with_faster_whisper(
@@ -67,6 +73,7 @@ def transcribe_media_with_faster_whisper(
     initial_prompt: str | None = None,
     vad_filter: bool = True,
     condition_on_previous_text: bool = True,
+    confidence_policy: AsrConfidencePolicy | None = None,
     allow_model_download: bool = False,
     timeout_seconds: float = DEFAULT_TRANSCRIPTION_TIMEOUT_SECONDS,
     overwrite: bool = False,
@@ -137,6 +144,10 @@ def transcribe_media_with_faster_whisper(
             raise TranscriptionError(
                 f"faster-whisper subtitle has {lint.error_count} blocking timing or text errors"
             )
+        confidence_report = evaluate_asr_confidence(
+            result.evidence,
+            policy=confidence_policy,
+        )
         promote_outputs(((staged_subtitle, target),), overwrite=overwrite)
 
     evidence = result.evidence
@@ -157,9 +168,10 @@ def transcribe_media_with_faster_whisper(
         word_count=len(evidence.words),
         timed_word_coverage=evidence.timed_word_coverage,
         duration_us=validated_document.duration_us,
-        warning_count=lint.warning_count,
+        warning_count=lint.warning_count + confidence_report.issue_count,
         selection_reasons=selection.reasons,
         result=result,
+        confidence_report=confidence_report,
     )
 
 
