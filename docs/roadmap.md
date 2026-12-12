@@ -27,6 +27,7 @@ Status: implemented and under test
 - ASS presentation settings and SRT, ASS, SSA, or WebVTT sidecar input
 - direct bounded WebVTT parsing and strict loss-aware ASS or SSA parsing
 - manifest JSON Schema and artifact verification command
+- version 3 to version 4 manifest migration command
 - verified-stage checkpoints for interrupted embedded pipeline publication
 - per-stage duration, execution device, cache status, and optional peak memory evidence
 

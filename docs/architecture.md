@@ -130,6 +130,21 @@ terminal failure. Failed and cancelled records require recovery instructions and
 stage. Active stages cannot be serialized as terminal state. The frozen version 3 schema and reader remain
 available for existing complete embedded-pipeline manifests.
 
+`migrate-manifest` converts a completed, internally consistent version 3 record into version 4.
+It preserves artifact paths, sizes, hashes, tools, terminal verification, privacy mode, operation,
+and creation time. Old pipeline settings become typed publish-stage evidence. Old step names become
+completed stage records, with `mux` mapped to `package`. An unknown old step maps to `inspect` and
+keeps its original name as evidence. Migration adds a completed `publish` stage describing the
+conversion.
+
+Version 3 did not require a model revision, checksum, or license. Its model name and provider are
+therefore retained as migration evidence instead of creating an incomplete version 4 model record.
+Migration rejects incomplete jobs, failed verification, duplicate roles or names, unavailable
+required tools, and values that cannot satisfy the terminal version 4 contract. The source file is
+never replaced, and the new document uses the same transactional writer as current manifests. A
+relative-path result must stay in the source manifest directory so its artifact identities do not
+change during migration.
+
 Each selected model can be recorded by role with its name, immutable revision, SHA-256 checksum,
 and license identifier. Automated services validate the roles they need before work starts. Mutable
 revision labels and missing-value placeholders are rejected. The checksum identifies the model

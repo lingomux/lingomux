@@ -31,6 +31,7 @@ from lingomux.doctor import collect_tool_status
 from lingomux.errors import InvalidInputError, LingoMuxError
 from lingomux.languages import normalize_language_tag
 from lingomux.manifest import ManifestPathMode
+from lingomux.manifest_migration import migrate_manifest_file
 from lingomux.manifest_validation import verify_manifest
 from lingomux.media import (
     MediaReport,
@@ -1822,6 +1823,46 @@ def verify_manifest_command(
         typer.echo("result     passed" if report.passed else "result     failed")
     if not report.passed:
         raise typer.Exit(code=2)
+
+
+@app.command("migrate-manifest")
+def migrate_manifest_command(
+    manifest: InputFile,
+    output: OutputFile,
+    overwrite: Annotated[
+        bool,
+        typer.Option(help="Replace an existing migrated manifest."),
+    ] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Write machine-readable output.")] = False,
+) -> None:
+    """Upgrade a completed version 3 manifest to version 4."""
+    try:
+        migrated = migrate_manifest_file(manifest, output, overwrite=overwrite)
+    except LingoMuxError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+    if as_json:
+        typer.echo(
+            json.dumps(
+                {
+                    "source": str(manifest),
+                    "output": str(output),
+                    "from_schema_version": "3",
+                    "to_schema_version": migrated.schema_version,
+                    "operation": migrated.operation,
+                    "stage_count": len(migrated.stages),
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
+    else:
+        typer.echo(f"source     {manifest}")
+        typer.echo(f"output     {output}")
+        typer.echo("schema     3 to 4")
+        typer.echo(f"stages     {len(migrated.stages)}")
+        typer.echo("result     migrated")
 
 
 @app.command("translate")

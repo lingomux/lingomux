@@ -36,6 +36,7 @@ I started this project because the job still requires several disconnected tools
 | Add a selectable media track | `mux` | Available for MKV, MP4, M4V, and MOV |
 | Verify a finished container | `verify` | Available |
 | Verify a job manifest and artifacts | `verify-manifest` | Available |
+| Upgrade a version 3 manifest | `migrate-manifest` | Available |
 | Run the embedded text path | `run` | Available |
 | Run audio through translation in one command | `speech` | Available through installed Whisper |
 | Search OpenSubtitles by local file | `search-subtitles` | Available with an API key and network consent |
@@ -786,38 +787,59 @@ A shortened example:
 
 ```json
 {
-  "schema_version": "3",
+  "schema_version": "4",
+  "created_at": "2026-12-12T10:00:00+00:00",
   "operation": "embedded-subtitle-pipeline",
   "status": "complete",
-  "source_kind": "embedded-text",
-  "source_stream_index": 2,
-  "source_language": "en",
-  "target_language": "fa",
-  "subtitle_title": "Persian",
-  "subtitle_default": false,
-  "subtitle_forced": false,
-  "provider": "ollama",
-  "model": "MODEL_NAME",
-  "prompt_version": "ollama-subtitle-v2",
-  "response_schema_version": "translation-result-v1",
-  "max_batch_cues": 16,
-  "max_batch_characters": 12000,
-  "max_batch_bytes": 48000,
-  "context_cues": 3,
-  "scene_gap_us": 8000000,
-  "hash_media_streams": true,
-  "hash_artifacts": true,
-  "path_privacy_mode": "absolute",
-  "decode_seconds": 5.0,
-  "translation_error_count": 0,
-  "translation_warning_count": 1,
-  "lint_error_count": 0,
-  "lint_warning_count": 2,
-  "steps": ["inspect", "extract", "translate", "lint", "mux", "verify"]
+  "path_privacy_mode": "relative",
+  "models": [
+    {
+      "role": "translation",
+      "name": "MODEL_NAME",
+      "revision": "MODEL_REVISION",
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "license": "MODEL_LICENSE"
+    }
+  ],
+  "stages": [
+    {
+      "stage": "verify",
+      "attempt": 1,
+      "state": "completed",
+      "evidence": [
+        {
+          "code": "media-verification",
+          "source": "lingomux",
+          "summary": "Output streams and media decode passed"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "input_stream_count": 3,
+    "output_stream_count": 4,
+    "subtitle_stream_index": 3,
+    "decoded_seconds": 5.0
+  }
 }
 ```
 
-The manifest is an audit record in this release. Resuming an interrupted job from saved stage state is planned.
+The manifest is a portable terminal record. The embedded pipeline also writes a local checkpoint
+after verified packaging. An identical retry validates its source, settings, models, and staged
+artifacts before publishing without another provider or media pass.
+
+Upgrade a completed version 3 manifest, then verify the result:
+
+```console
+lingomux migrate-manifest old.lingomux.json -o current.lingomux.json
+lingomux verify-manifest current.lingomux.json
+```
+
+Migration retains timestamps, operation, paths, hashes, tool records, verification, and legacy
+settings as typed evidence. A version 3 model name remains evidence because that format did not
+record the immutable revision, checksum, or license required by a version 4 model record. A
+relative-path migration must be written beside its source manifest so its artifact paths keep the
+same meaning.
 
 Verify the schema, internal records, artifact sizes, and SHA-256 hashes later with:
 

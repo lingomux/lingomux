@@ -236,6 +236,17 @@ lingomux verify-manifest film.fa.lingomux.json --json
 The command exits with code 2 for a schema, consistency, size, or SHA-256 failure. Salted paths are
 reported as skipped because the manifest cannot reverse them into local file names.
 
+Upgrade an older completed manifest before passing it to a version 4-only consumer:
+
+```console
+lingomux migrate-manifest film.fa.v3.json -o film.fa.v4.json
+lingomux verify-manifest film.fa.v4.json --json
+```
+
+The migration command refuses failed or inconsistent version 3 records. It retains valid artifact
+paths and hashes, tool records, verification, and old pipeline settings. Use `--overwrite` only when
+replacing an earlier migration result is intentional.
+
 The JSON result includes separate `translation_quality` and `lint` reports. Translation integrity covers source-to-target facts such as cue identity, timing, numbers, and glossary values. Subtitle lint covers the target file's timing, layout, and language profile.
 
 ## Strict subtitle lint in scripts

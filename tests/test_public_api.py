@@ -29,6 +29,11 @@ from lingomux.manifest import (
     read_manifest_schema,
     write_job_manifest,
 )
+from lingomux.manifest_migration import (
+    migrate_manifest_file,
+    migrate_manifest_v3,
+    read_manifest_v3,
+)
 from lingomux.manifest_validation import (
     ManifestVerificationIssue,
     ManifestVerificationReport,
@@ -91,6 +96,9 @@ def test_top_level_exports_supported_workflows() -> None:
     assert lingomux.validate_checkpoint_artifact is validate_checkpoint_artifact
     assert lingomux.validate_checkpoint_source is validate_checkpoint_source
     assert lingomux.write_job_checkpoint is write_job_checkpoint
+    assert lingomux.migrate_manifest_file is migrate_manifest_file
+    assert lingomux.migrate_manifest_v3 is migrate_manifest_v3
+    assert lingomux.read_manifest_v3 is read_manifest_v3
     assert lingomux.JobManifest is JobManifest
     assert lingomux.JobStatus is JobStatus
     assert lingomux.ManifestVerificationIssue is ManifestVerificationIssue
@@ -164,10 +172,13 @@ def test_top_level_exports_supported_workflows() -> None:
         "find_local_subtitle",
         "model_artifact_sha256",
         "job_configuration_sha256",
+        "migrate_manifest_file",
+        "migrate_manifest_v3",
         "plan_pipeline",
         "read_manifest_schema",
         "read_job_manifest_schema",
         "read_job_checkpoint",
+        "read_manifest_v3",
         "read_model_inventory",
         "read_model_inventory_schema",
         "require_model_records",

@@ -63,7 +63,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | CORE-004 | P1 | Complete | Define a reusable stage contract | None | Inspect, acquire, transcribe, align, translate, fit, lint, package, and verify stages share typed input, output, evidence, progress, and failure records |
 | CORE-005 | P1 | Complete | Save resumable job state | `CORE-004`, `MAN-002` | An interrupted job resumes after the last verified stage without repeating provider or media work |
 | CORE-006 | P1 | Complete | Publish a versioned manifest JSON Schema | None | Schema files validate generated manifests in tests and state their compatibility rules |
-| CORE-007 | P1 | Ready | Add manifest migrations | `CORE-006` | A command upgrades every supported old manifest and preserves fields that remain valid |
+| CORE-007 | P1 | Complete | Add manifest migrations | `CORE-006` | A command upgrades every supported old manifest and preserves fields that remain valid |
 | CORE-008 | P1 | Complete | Make frozen models deeply immutable | None | Lists and mappings inside frozen public models cannot be changed after validation; regression tests cover each contract |
 | CORE-009 | P2 | In progress | Emit structured progress events | `CORE-004` | Callers receive stage start, progress, warning, completion, and failure events without parsing CLI prose |
 | CORE-010 | P2 | Blocked | Add cooperative cancellation | `CORE-004`, `CORE-009` | Provider and subprocess work stops cleanly, temporary artifacts are removed, and saved job state remains valid |
@@ -263,11 +263,10 @@ repository only when it has separate credentials, terms review, dependencies, or
 
 The shortest path from the current release to the next product paths is:
 
-1. Add manifest migrations in `CORE-007` before another public manifest version is needed.
-2. Add the ASR confidence policy in `ASR-005` and finish language detection in `ASR-006`.
-3. Finish audio activity alignment in `SYNC-001`, then build text matching in `SYNC-002`.
-4. Complete the official provider in `ACQ-006`, then record acquisition provenance.
-5. Finish bitmap extraction and OCR reconstruction before adding the OCR review queue.
-6. Create the Persian benchmark before cue fitting or automatic metric gates.
-7. Finish the review application services before treating the browser client as stable.
-8. Publish release and contribution policy before inviting broad external contributions.
+1. Add the ASR confidence policy in `ASR-005` and finish language detection in `ASR-006`.
+2. Finish audio activity alignment in `SYNC-001`, then build text matching in `SYNC-002`.
+3. Complete the official provider in `ACQ-006`, then record acquisition provenance.
+4. Finish bitmap extraction and OCR reconstruction before adding the OCR review queue.
+5. Create the Persian benchmark before cue fitting or automatic metric gates.
+6. Finish the review application services before treating the browser client as stable.
+7. Publish release and contribution policy before inviting broad external contributions.

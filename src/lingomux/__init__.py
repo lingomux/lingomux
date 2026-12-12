@@ -33,6 +33,11 @@ from lingomux.manifest import (
     read_manifest_schema,
     write_job_manifest,
 )
+from lingomux.manifest_migration import (
+    migrate_manifest_file,
+    migrate_manifest_v3,
+    read_manifest_v3,
+)
 from lingomux.manifest_validation import (
     ManifestVerificationIssue,
     ManifestVerificationReport,
@@ -114,10 +119,13 @@ __all__ = [
     "find_local_subtitle",
     "model_artifact_sha256",
     "job_configuration_sha256",
+    "migrate_manifest_file",
+    "migrate_manifest_v3",
     "plan_pipeline",
     "read_manifest_schema",
     "read_job_manifest_schema",
     "read_job_checkpoint",
+    "read_manifest_v3",
     "read_model_inventory",
     "read_model_inventory_schema",
     "require_model_records",
