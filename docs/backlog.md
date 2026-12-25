@@ -224,7 +224,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ORG-002 | P0 | Complete | Add repository issue forms | `ORG-001` | Bug, feature, provider, translation-quality, and security-routing forms request reproducible evidence |
 | ORG-003 | P1 | Blocked, GFI | Document labels and triage rules | `ORG-001` | Priority, area, status, good-first-issue, blocked, terms-review, and fixture-license labels have written meanings |
 | ORG-004 | P1 | Complete | Add a local contributor quick start | None | It links organization policy and documents setup, focused tests, integration prerequisites, change scope, and fixture licensing |
-| ORG-005 | P1 | Design | Add a changelog and release policy | None | Pre-alpha compatibility, schema support, deprecation windows, and release-note rules are documented |
+| ORG-005 | P1 | Complete | Add a changelog and release policy | None | Pre-alpha compatibility, schema support, deprecation windows, and release-note rules are documented |
 | ORG-006 | P1 | Blocked | Add a trusted PyPI release workflow | `ORG-005` | Tags build once, run release checks, publish through trusted identity, and attach checksums |
 | ORG-007 | P1 | Blocked | Publish package provenance and an SBOM | `ORG-006` | Each release contains source provenance, dependency inventory, wheel hash, and source archive hash |
 | ORG-008 | P1 | Ready | Run media integration tests on Windows | None | The generated FFmpeg demo passes on Windows CI rather than excluding all integration tests |
