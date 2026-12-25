@@ -1232,6 +1232,31 @@ def test_stream_hashes_parses_one_hash_per_mapped_stream(monkeypatch: MonkeyPatc
     assert stream_hashes(Path("source.mkv"), (0, 3)) == [video_hash, audio_hash]
 
 
+def test_stream_hashes_parses_version_two_output(monkeypatch: MonkeyPatch) -> None:
+    video_hash = "a" * 64
+    audio_hash = "b" * 64
+
+    def fake_run(_args: Sequence[str | Path]) -> CommandResult:
+        return CommandResult(
+            args=("ffmpeg",),
+            stdout=(
+                "#format: stream checksums\n"
+                "#version: 2\n"
+                "#hash: sha256\n"
+                "#media_type 0: video\n"
+                "#media_type 1: audio\n"
+                "#stream#, size, hash\n"
+                f"0, 844, {video_hash}\n"
+                f"1, 516, {audio_hash}\n"
+            ),
+            stderr="",
+        )
+
+    monkeypatch.setattr("lingomux.media.verify.run_command", fake_run)
+
+    assert stream_hashes(Path("source.mkv"), (0, 3)) == [video_hash, audio_hash]
+
+
 def test_stream_hashes_rejects_incomplete_output(monkeypatch: MonkeyPatch) -> None:
     def fake_run(_args: Sequence[str | Path]) -> CommandResult:
         return CommandResult(args=("ffmpeg",), stdout="", stderr="")

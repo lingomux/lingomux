@@ -20,7 +20,11 @@ from lingomux.process import run_command, run_command_streaming_stdout
 from lingomux.subtitles import TimedDocument, lint_document, parse_srt, read_subtitle
 from lingomux.subtitles.io import strip_ass_rtl_embeddings
 
-STREAM_HASH_LINE = re.compile(r"^\d+,[^,\r\n]+,SHA256=([0-9a-fA-F]{64})$")
+STREAM_HASH_V1_LINE = re.compile(
+    r"^(\d+),[^,\r\n]+,SHA256=([0-9a-fA-F]{64})$",
+    re.IGNORECASE,
+)
+STREAM_HASH_V2_LINE = re.compile(r"^(\d+),\s*\d+,\s*([0-9a-fA-F]{64})$")
 STREAM_START_TOLERANCE_SECONDS = 0.050
 STREAM_DURATION_TOLERANCE_SECONDS = 0.050
 PACKET_FINGERPRINT_TIMEOUT_SECONDS = 120.0
@@ -572,10 +576,20 @@ def stream_hashes(path: Path, stream_indexes: tuple[int, ...]) -> list[str]:
         )
     )
     lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-    matches = [STREAM_HASH_LINE.fullmatch(line) for line in lines]
+    version_two = "#version: 2" in lines
+    if version_two and not any(line.lower() == "#hash: sha256" for line in lines):
+        raise ExternalToolError("FFmpeg returned malformed stream hash output")
+    data_lines = [line for line in lines if not line.startswith("#")]
+    pattern = STREAM_HASH_V2_LINE if version_two else STREAM_HASH_V1_LINE
+    matches = [pattern.fullmatch(line) for line in data_lines]
     if any(match is None for match in matches):
         raise ExternalToolError("FFmpeg returned malformed stream hash output")
-    hashes = [match.group(1).lower() for match in matches if match is not None]
+    parsed = [
+        (int(match.group(1)), match.group(2).lower()) for match in matches if match is not None
+    ]
+    if [index for index, _hash in parsed] != list(range(len(parsed))):
+        raise ExternalToolError("FFmpeg returned malformed stream hash output")
+    hashes = [hash_value for _index, hash_value in parsed]
     if len(hashes) != len(stream_indexes):
         raise ExternalToolError(
             f"FFmpeg returned {len(hashes)} hashes for {len(stream_indexes)} mapped streams"

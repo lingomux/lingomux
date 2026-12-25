@@ -21,7 +21,7 @@ from lingomux.automatic import (
 )
 from lingomux.cli import app
 from lingomux.doctor import ToolStatus
-from lingomux.errors import InvalidInputError
+from lingomux.errors import InvalidInputError, sanitize_external_text
 from lingomux.manifest import ManifestPathMode
 from lingomux.media import (
     BurnResult,
@@ -803,12 +803,12 @@ def test_verify_rejects_nonfinite_decode_seconds(tmp_path: Path) -> None:
             "--decode-seconds",
             "nan",
         ],
-        terminal_width=200,
     )
 
+    error = sanitize_external_text(result.stderr)
     assert result.exit_code == 2
-    assert "--decode-seconds" in result.stderr
-    assert "greater than or equal" in result.stderr
+    assert "--decode-seconds" in error
+    assert "greater than or equal" in error
 
 
 def test_run_rejects_nonfinite_decode_seconds(tmp_path: Path) -> None:
@@ -834,12 +834,12 @@ def test_run_rejects_nonfinite_decode_seconds(tmp_path: Path) -> None:
             "--decode-seconds",
             "nan",
         ],
-        terminal_width=200,
     )
 
+    error = sanitize_external_text(result.stderr)
     assert result.exit_code == 2
-    assert "--decode-seconds" in result.stderr
-    assert "greater than or equal" in result.stderr
+    assert "--decode-seconds" in error
+    assert "greater than or equal" in error
 
 
 def test_sync_rejects_nonfinite_minimum_coverage(tmp_path: Path) -> None:
@@ -859,12 +859,12 @@ def test_sync_rejects_nonfinite_minimum_coverage(tmp_path: Path) -> None:
             "--minimum-coverage",
             "nan",
         ],
-        terminal_width=200,
     )
 
+    error = sanitize_external_text(result.stderr)
     assert result.exit_code == 2
-    assert "--minimum-coverage" in result.stderr
-    assert "less than or equal" in result.stderr
+    assert "--minimum-coverage" in error
+    assert "less than or equal" in error
 
 
 def test_sync_json_can_include_sampled_anchors(tmp_path: Path) -> None:
