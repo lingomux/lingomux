@@ -221,7 +221,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | --- | --- | --- | --- | --- | --- |
 | ORG-001 | P0 | Complete | Decide public contribution visibility | None | Source, issues, contribution policy, and private security reporting are reachable to every intended contributor |
 | ORG-002 | P0 | Complete | Add repository issue forms | `ORG-001` | Bug, feature, provider, translation-quality, and security-routing forms request reproducible evidence |
-| ORG-003 | P1 | Ready, GFI | Document labels and triage rules | `ORG-001` | Priority, area, status, good-first-issue, blocked, terms-review, and fixture-license labels have written meanings |
+| ORG-003 | P1 | Complete | Document labels and triage rules | `ORG-001` | Priority, area, status, good-first-issue, blocked, terms-review, and fixture-license labels have written meanings |
 | ORG-004 | P1 | Complete | Add a local contributor quick start | None | It links organization policy and documents setup, focused tests, integration prerequisites, change scope, and fixture licensing |
 | ORG-005 | P1 | Complete | Add a changelog and release policy | None | Pre-alpha compatibility, schema support, deprecation windows, and release-note rules are documented |
 | ORG-006 | P1 | Ready | Add a trusted PyPI release workflow | `ORG-005` | Tags build once, run release checks, publish through trusted identity, and attach checksums |

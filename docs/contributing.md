@@ -188,6 +188,33 @@ Screenshots are useful for review-interface or rendering work, but they do not r
 Performance claims need the command, input description, platform, tool versions, and repeated
 measurements.
 
+## Labels and triage
+
+Issue forms add the initial type label. Maintainers then assign one priority, one status, and every
+area needed to route the work.
+
+- `priority:p0`: security, data loss, corrupted output, or a public release blocker
+- `priority:p1`: required for the next supported product path
+- `priority:p2`: planned work with a defined acceptance test
+- `priority:p3`: valid later work without a scheduled milestone
+- `status:ready`: scoped work with a clear test boundary and no unmet dependency
+- `status:in-progress`: an accepted contributor is actively working on the issue
+- `status:blocked`: progress depends on another issue, policy decision, or external change
+- `status:needs-info`: the report cannot be reproduced or scoped from the current evidence
+
+Area labels use the `area:` prefix. Apply all that materially own the change, but keep one area as
+the main review route. The current routes are acquisition, core, documentation, media, OCR,
+release, review, speech, Studio, synchronization, and translation.
+
+Use `terms-review` when provider terms, quotas, attribution, or removal rules need verification.
+Use `fixture-license` until the origin and redistribution rights of a non-generated fixture are
+recorded. `good first issue` is reserved for ready work with a narrow file boundary, a named test,
+and no provider-terms or fixture-license decision.
+
+A blocked issue must name its dependency. Remove `status:blocked` only when that dependency is
+closed or the issue is rescoped. Close duplicate, invalid, and declined reports with a short public
+reason unless the report contains private security information.
+
 ## Organization policy boundaries
 
 This file does not replace the organization Code of Conduct, contribution policy, or security
