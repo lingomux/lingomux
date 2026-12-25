@@ -16,17 +16,21 @@ concurrency:
 
 jobs:
   checks:
-    name: Local Windows checks
-    runs-on: [self-hosted, Windows, X64, lingomux-ci]
+    name: Windows checks
+    runs-on: windows-latest
     timeout-minutes: 120
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           enable-cache: false
           version: "0.11.29"
+      - name: Install FFmpeg
+        run: choco install ffmpeg --yes --no-progress
       - name: Install test Python versions
         run: uv python install 3.11 3.12 3.13 3.14
       - name: Install main dependencies
