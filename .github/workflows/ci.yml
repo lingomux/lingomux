@@ -21,14 +21,16 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
+        shell: powershell
+        run: |
+          git init .
+          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=1 origin "${env:GITHUB_REF}:refs/remotes/origin/workflow"
+          git checkout --detach refs/remotes/origin/workflow
       - name: Install uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-        with:
-          enable-cache: false
-          version: "0.11.29"
+        run: |
+          py -3.12 -m pip install --disable-pip-version-check uv==0.11.29
+          uv --version
       - name: Install FFmpeg
         run: choco install ffmpeg --yes --no-progress
       - name: Install test Python versions

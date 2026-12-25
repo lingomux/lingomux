@@ -32,9 +32,10 @@ other supported Python versions run the unit and contract suite. The job then bu
 source archive, installs the wheel into a clean environment, and checks packaged schemas and web
 assets.
 
-Action dependencies are pinned to commit hashes. The checkout step does not leave repository
-credentials in the working directory. The workflow token has read-only repository permission.
-Caches and uploaded artifacts stay disabled, which avoids storage usage.
+The workflow uses no external actions. It checks out the public revision with Git and installs a
+fixed uv version through Python. No repository credential is written to the working directory. The
+workflow token has read-only repository permission. Caches and uploaded artifacts stay disabled,
+which avoids storage usage.
 
 ## Run the same checks without GitHub
 
