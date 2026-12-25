@@ -22,10 +22,19 @@ from lingomux.studio import (
     StudioWorkspace,
     build_command_catalog,
 )
+from lingomux.studio import jobs as studio_jobs
 
 
 def catalog():
     return build_command_catalog(cast(TyperGroup, get_command(app)))
+
+
+def test_subprocess_creation_flag_handles_missing_platform_flag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delattr(studio_jobs.subprocess, "CREATE_NO_WINDOW", raising=False)
+
+    assert cast(Any, studio_jobs)._subprocess_creation_flag("CREATE_NO_WINDOW") == 0
 
 
 @pytest.mark.parametrize("workers", [0, 17])

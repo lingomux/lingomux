@@ -446,7 +446,14 @@ def _job_environment() -> dict[str, str]:
 def _creation_flags() -> int:
     if os.name != "nt":
         return 0
-    return subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+    return _subprocess_creation_flag("CREATE_NO_WINDOW") | _subprocess_creation_flag(
+        "CREATE_NEW_PROCESS_GROUP"
+    )
+
+
+def _subprocess_creation_flag(name: str) -> int:
+    value = getattr(subprocess, name, 0)
+    return value if isinstance(value, int) else 0
 
 
 def _request_process_stop(process: subprocess.Popen[bytes]) -> None:
@@ -487,7 +494,7 @@ def _stop_windows_process_tree(process_id: int, *, force: bool) -> None:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            creationflags=subprocess.CREATE_NO_WINDOW,
+            creationflags=_subprocess_creation_flag("CREATE_NO_WINDOW"),
         )
     except OSError:
         return
