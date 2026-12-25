@@ -1318,6 +1318,30 @@ def test_packet_timing_fingerprints_include_packet_duration(
     assert original != changed
 
 
+def test_packet_timing_fingerprints_ignore_packet_side_data(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    def fake_stream(
+        _args: Sequence[str | Path],
+        consume: Callable[[bytes], None],
+        *,
+        timeout: float | None = None,
+    ) -> None:
+        assert timeout == PACKET_FINGERPRINT_TIMEOUT_SECONDS
+        consume(
+            b"stream_index=1|pts_time=-0.021000|dts_time=-0.021000|"
+            b"duration_time=0.021000|side_datum/skip_samples:side_data_type="
+            b"Skip Samples|side_datum/skip_samples:skip_samples=1024\n"
+        )
+
+    monkeypatch.setattr(
+        "lingomux.media.verify.run_command_streaming_stdout",
+        fake_stream,
+    )
+
+    assert packet_timing_fingerprints(Path("source.mkv"), (1,))[0] is not None
+
+
 def test_packet_timings_match_accepts_container_quantization(
     monkeypatch: MonkeyPatch,
 ) -> None:

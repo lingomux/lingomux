@@ -763,13 +763,19 @@ def _parse_packet_timing_line(
         text = line.decode("ascii")
     except UnicodeDecodeError as error:
         raise ExternalToolError("ffprobe returned malformed packet timing output") from error
+    expected = {"stream_index", "pts_time", "dts_time", "duration_time"}
     fields: dict[str, str] = {}
     for item in text.split("|"):
         key, separator, value = item.partition("=")
-        if not separator or not key or key in fields:
+        if not separator or not key:
+            raise ExternalToolError("ffprobe returned malformed packet timing output")
+        if key not in expected:
+            if key.startswith(("side_data/", "side_datum/")):
+                continue
+            raise ExternalToolError("ffprobe returned malformed packet timing output")
+        if key in fields:
             raise ExternalToolError("ffprobe returned malformed packet timing output")
         fields[key] = value
-    expected = {"stream_index", "pts_time", "dts_time", "duration_time"}
     if fields.keys() != expected:
         raise ExternalToolError("ffprobe returned malformed packet timing output")
     try:

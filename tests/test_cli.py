@@ -803,6 +803,7 @@ def test_verify_rejects_nonfinite_decode_seconds(tmp_path: Path) -> None:
             "--decode-seconds",
             "nan",
         ],
+        terminal_width=200,
     )
 
     assert result.exit_code == 2
@@ -833,6 +834,7 @@ def test_run_rejects_nonfinite_decode_seconds(tmp_path: Path) -> None:
             "--decode-seconds",
             "nan",
         ],
+        terminal_width=200,
     )
 
     assert result.exit_code == 2
@@ -857,6 +859,7 @@ def test_sync_rejects_nonfinite_minimum_coverage(tmp_path: Path) -> None:
             "--minimum-coverage",
             "nan",
         ],
+        terminal_width=200,
     )
 
     assert result.exit_code == 2
