@@ -6,7 +6,7 @@
 
 LingoMux adds a missing subtitle language to a video as a selectable track, then checks that the finished media still contains the original streams.
 
-![LingoMux subtitle workflow](docs/assets/lingomux-workflow.png)
+![LingoMux subtitle workflow](docs/assets/lingomux-workflow.svg)
 
 I started this project because the job still requires several disconnected tools. You inspect the container, find or create source text, fix timing, translate dialogue, check subtitle rules, call FFmpeg, and reopen the result. LingoMux turns that work into one inspectable pipeline while keeping every stage available as its own command.
 

@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="720" viewBox="0 0 1600 720" role="img" aria-labelledby="title description">
+  <title id="title">LingoMux subtitle workflow</title>
+  <desc id="description">A five-stage workflow that inspects media, selects a subtitle source, translates and checks text, packages the subtitle, and verifies the finished media.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071410"/>
+      <stop offset="1" stop-color="#0c211b"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000000" flood-opacity="0.24"/>
+    </filter>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#63d6ad"/>
+    </marker>
+    <style>
+      .text { font-family: Inter, "Segoe UI", Arial, sans-serif; }
+      .label { fill: #8da79d; font-size: 18px; font-weight: 700; letter-spacing: 2px; }
+      .heading { fill: #f4fbf8; font-size: 32px; font-weight: 750; }
+      .detail { fill: #b8cbc4; font-size: 18px; font-weight: 500; }
+      .step { fill: #132b24; stroke: #285043; stroke-width: 2; }
+      .step-number { fill: #071410; font-size: 17px; font-weight: 800; }
+      .step-title { fill: #effaf6; font-size: 24px; font-weight: 750; }
+      .step-copy { fill: #a9c0b7; font-size: 17px; font-weight: 500; }
+      .pill { fill: #17372d; stroke: #2c5f4e; stroke-width: 1.5; }
+      .pill-text { fill: #c7ddd5; font-size: 15px; font-weight: 650; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="720" rx="34" fill="url(#background)"/>
+  <circle cx="1430" cy="95" r="220" fill="#174b3c" opacity="0.24"/>
+  <circle cx="120" cy="680" r="250" fill="#0e3b30" opacity="0.35"/>
+
+  <g class="text">
+    <g transform="translate(78 64)">
+      <g aria-hidden="true">
+        <rect width="52" height="52" rx="15" fill="#63d6ad"/>
+        <rect x="12" y="13" width="28" height="7" rx="3.5" fill="#071410"/>
+        <rect x="12" y="24" width="20" height="7" rx="3.5" fill="#071410"/>
+        <rect x="12" y="35" width="24" height="5" rx="2.5" fill="#071410" opacity="0.72"/>
+      </g>
+      <text x="72" y="19" class="label">LINGOMUX</text>
+      <text x="72" y="51" class="heading">From source evidence to a verified subtitle track</text>
+    </g>
+
+    <path d="M 327 334 H 370" fill="none" stroke="#63d6ad" stroke-width="4" marker-end="url(#arrow)"/>
+    <path d="M 609 334 H 652" fill="none" stroke="#63d6ad" stroke-width="4" marker-end="url(#arrow)"/>
+    <path d="M 891 334 H 934" fill="none" stroke="#63d6ad" stroke-width="4" marker-end="url(#arrow)"/>
+    <path d="M 1173 334 H 1216" fill="none" stroke="#63d6ad" stroke-width="4" marker-end="url(#arrow)"/>
+
+    <g transform="translate(74 205)" filter="url(#shadow)">
+      <rect class="step" width="254" height="270" rx="22"/>
+      <circle cx="38" cy="39" r="21" fill="#63d6ad"/>
+      <text x="38" y="45" text-anchor="middle" class="step-number">01</text>
+      <text x="24" y="94" class="step-title">Inspect media</text>
+      <text x="24" y="130" class="step-copy">Read streams, chapters,</text>
+      <text x="24" y="156" class="step-copy">codecs, and language tags.</text>
+      <g transform="translate(24 190)">
+        <rect class="pill" width="84" height="36" rx="18"/>
+        <text x="42" y="23" text-anchor="middle" class="pill-text">ffprobe</text>
+        <rect class="pill" x="94" width="108" height="36" rx="18"/>
+        <text x="148" y="23" text-anchor="middle" class="pill-text">read only</text>
+      </g>
+    </g>
+
+    <g transform="translate(356 205)" filter="url(#shadow)">
+      <rect class="step" width="254" height="270" rx="22"/>
+      <circle cx="38" cy="39" r="21" fill="#63d6ad"/>
+      <text x="38" y="45" text-anchor="middle" class="step-number">02</text>
+      <text x="24" y="94" class="step-title">Select a source</text>
+      <text x="24" y="130" class="step-copy">Use text, speech, provider</text>
+      <text x="24" y="156" class="step-copy">evidence, or bitmap OCR.</text>
+      <g transform="translate(24 190)">
+        <rect class="pill" width="96" height="36" rx="18"/>
+        <text x="48" y="23" text-anchor="middle" class="pill-text">ranked</text>
+        <rect class="pill" x="106" width="100" height="36" rx="18"/>
+        <text x="156" y="23" text-anchor="middle" class="pill-text">checked</text>
+      </g>
+    </g>
+
+    <g transform="translate(638 205)" filter="url(#shadow)">
+      <rect class="step" width="254" height="270" rx="22"/>
+      <circle cx="38" cy="39" r="21" fill="#63d6ad"/>
+      <text x="38" y="45" text-anchor="middle" class="step-number">03</text>
+      <text x="24" y="94" class="step-title">Translate and check</text>
+      <text x="24" y="130" class="step-copy">Preserve cue identity, then</text>
+      <text x="24" y="156" class="step-copy">check text and timing rules.</text>
+      <g transform="translate(24 190)">
+        <rect class="pill" width="96" height="36" rx="18"/>
+        <text x="48" y="23" text-anchor="middle" class="pill-text">context</text>
+        <rect class="pill" x="106" width="110" height="36" rx="18"/>
+        <text x="161" y="23" text-anchor="middle" class="pill-text">glossary</text>
+      </g>
+    </g>
+
+    <g transform="translate(920 205)" filter="url(#shadow)">
+      <rect class="step" width="254" height="270" rx="22"/>
+      <circle cx="38" cy="39" r="21" fill="#63d6ad"/>
+      <text x="38" y="45" text-anchor="middle" class="step-number">04</text>
+      <text x="24" y="94" class="step-title">Package output</text>
+      <text x="24" y="130" class="step-copy">Add a selectable track or</text>
+      <text x="24" y="156" class="step-copy">create checked hard subtitles.</text>
+      <g transform="translate(24 190)">
+        <rect class="pill" width="98" height="36" rx="18"/>
+        <text x="49" y="23" text-anchor="middle" class="pill-text">FFmpeg</text>
+        <rect class="pill" x="108" width="100" height="36" rx="18"/>
+        <text x="158" y="23" text-anchor="middle" class="pill-text">atomic</text>
+      </g>
+    </g>
+
+    <g transform="translate(1202 205)" filter="url(#shadow)">
+      <rect class="step" width="324" height="270" rx="22"/>
+      <circle cx="38" cy="39" r="21" fill="#63d6ad"/>
+      <text x="38" y="45" text-anchor="middle" class="step-number">05</text>
+      <text x="24" y="94" class="step-title">Verify the result</text>
+      <text x="24" y="130" class="step-copy">Reopen the media and compare</text>
+      <text x="24" y="156" class="step-copy">streams, subtitles, and decoding.</text>
+      <g transform="translate(24 190)">
+        <rect class="pill" width="118" height="36" rx="18"/>
+        <text x="59" y="23" text-anchor="middle" class="pill-text">round trip</text>
+        <rect class="pill" x="128" width="114" height="36" rx="18"/>
+        <text x="185" y="23" text-anchor="middle" class="pill-text">manifest</text>
+      </g>
+    </g>
+
+    <g transform="translate(74 540)">
+      <rect width="1452" height="104" rx="20" fill="#0b1d18" stroke="#21483c" stroke-width="2"/>
+      <circle cx="36" cy="52" r="7" fill="#63d6ad"/>
+      <text x="56" y="44" class="detail">Local processing by default</text>
+      <text x="56" y="68" class="step-copy">Media and model inputs stay on this computer.</text>
+      <text x="56" y="90" class="step-copy">Network actions need explicit approval.</text>
+      <line x1="726" y1="18" x2="726" y2="86" stroke="#21483c" stroke-width="2"/>
+      <circle cx="768" cy="52" r="7" fill="#63d6ad"/>
+      <text x="788" y="44" class="detail">Human review remains required</text>
+      <text x="788" y="68" class="step-copy">Automated checks find structural errors.</text>
+      <text x="788" y="90" class="step-copy">A reviewer approves dialogue for publication.</text>
+    </g>
+  </g>
+</svg>
