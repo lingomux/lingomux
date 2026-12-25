@@ -39,7 +39,6 @@ Product work with a defined boundary:
 - model revision, checksum, and license records: `MAN-003`
 - official subtitle provider completion: `ACQ-006`
 - ASR confidence and text synchronization: `ASR-005` and `SYNC-002`
-- Windows integration coverage: `ORG-008`
 
 Specialist work:
 
@@ -220,19 +219,19 @@ request limits, attribution rules, and tests that do not contact the live servic
 
 | ID | Priority | Status | Contribution | Dependencies | Acceptance test |
 | --- | --- | --- | --- | --- | --- |
-| ORG-001 | P0 | In progress | Decide public contribution visibility | None | Source, issues, contribution policy, and private security reporting are reachable to every intended contributor |
+| ORG-001 | P0 | Complete | Decide public contribution visibility | None | Source, issues, contribution policy, and private security reporting are reachable to every intended contributor |
 | ORG-002 | P0 | Complete | Add repository issue forms | `ORG-001` | Bug, feature, provider, translation-quality, and security-routing forms request reproducible evidence |
-| ORG-003 | P1 | Blocked, GFI | Document labels and triage rules | `ORG-001` | Priority, area, status, good-first-issue, blocked, terms-review, and fixture-license labels have written meanings |
+| ORG-003 | P1 | Ready, GFI | Document labels and triage rules | `ORG-001` | Priority, area, status, good-first-issue, blocked, terms-review, and fixture-license labels have written meanings |
 | ORG-004 | P1 | Complete | Add a local contributor quick start | None | It links organization policy and documents setup, focused tests, integration prerequisites, change scope, and fixture licensing |
 | ORG-005 | P1 | Complete | Add a changelog and release policy | None | Pre-alpha compatibility, schema support, deprecation windows, and release-note rules are documented |
-| ORG-006 | P1 | Blocked | Add a trusted PyPI release workflow | `ORG-005` | Tags build once, run release checks, publish through trusted identity, and attach checksums |
+| ORG-006 | P1 | Ready | Add a trusted PyPI release workflow | `ORG-005` | Tags build once, run release checks, publish through trusted identity, and attach checksums |
 | ORG-007 | P1 | Blocked | Publish package provenance and an SBOM | `ORG-006` | Each release contains source provenance, dependency inventory, wheel hash, and source archive hash |
-| ORG-008 | P1 | Ready | Run media integration tests on Windows | None | The generated FFmpeg demo passes on Windows CI rather than excluding all integration tests |
+| ORG-008 | P1 | Complete | Run media integration tests on Windows | None | The generated FFmpeg demo passes on Windows CI rather than excluding all integration tests |
 | ORG-009 | P2 | Ready | Add macOS integration coverage | None | Core media pipeline and CLI encoding tests pass on a current macOS runner |
 | ORG-010 | P1 | Complete | Add a coverage floor | None | CI fails below an agreed line and branch threshold, with exclusions documented |
 | ORG-011 | P1 | Ready | Add property and fuzz tests for input parsers | None | SRT, ffprobe JSON, language tags, archives, and provider JSON have bounded randomized tests |
 | ORG-012 | P2 | Blocked | Add performance regression jobs | `ASR-009`, `SYNC-006` | Known fixtures track runtime, memory, media hash cost, and provider batch count |
-| ORG-013 | P0 | Blocked | Publish or correct the project website | `ORG-001` | Homepage, installation, source, contribution, privacy, and project-status links resolve for intended users |
+| ORG-013 | P0 | Complete | Publish or correct the project website | `ORG-001` | Homepage, installation, source, contribution, privacy, and project-status links resolve for intended users |
 | ORG-014 | P1 | Blocked, GFI | Add examples for each implemented source path | `ACQ-006`, `ASR-004`, `OCR-004` | Acquisition, ASR, OCR, synchronization, translation, review, and recovery examples use generated or licensed inputs |
 | ORG-015 | P1 | Ready, GFI | Add architecture decision records | None | Provider isolation, Matroska-first packaging, manifest privacy, model licensing, and repository boundaries have concise records |
 | ORG-016 | P1 | Blocked | Publish benchmark contribution rules | `TRANS-008` | Data rights, reviewer consent, redistribution, anonymization, scoring, and removal procedures are explicit |
