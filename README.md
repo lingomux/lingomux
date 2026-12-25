@@ -925,9 +925,11 @@ uv run python scripts/run_checks.py
 uv build
 ```
 
-Coverage must remain at or above 88 percent. The private repository uses a self-hosted runner so
-these checks do not consume paid Actions minutes. See [CI without paid Actions minutes](docs/ci.md)
-for the `$0` budget guard and runner setup.
+Coverage must remain at or above 88 percent. The public repository uses a standard GitHub-hosted
+Windows runner, which is free for public repositories. See [public CI](docs/ci.md) for the `$0`
+budget guard, supported Python versions, and workflow security rules. The
+[changelog](CHANGELOG.md) and [release policy](docs/release-policy.md) record compatibility and
+publishing requirements.
 
 The integration suite generates a short MKV with video, audio, English SRT, and an attachment case. It extracts subtitles, creates Persian output through a test provider, checks wrong-language rejection, muxes the new track, round-trips it, compares packet hashes, decodes the output, and checks transactional manifest creation. No copyrighted film fixture is required.
 
@@ -936,9 +938,11 @@ The integration suite generates a short MKV with video, audio, English SRT, and 
 - `run` requires an embedded text source track. Use `speech` for the installed Whisper path.
 - The speech path publishes media and both SRT sidecars together, but does not write a job manifest
   yet.
-- Ollama is the only translation adapter.
+- Translation uses a local Ollama model or installed offline Argos packages. Available language
+  pairs depend on the models or Argos packages installed by the user.
 - Styled output uses ASS and depends on player support. MP4-family output uses `mov_text`.
-- Hard-sub output supports software `libx264` and `libx265` encoding. Hardware encoders and WebM output are not exposed yet.
+- Hard-sub output supports `libx264`, `libx265`, and NVIDIA `h264_nvenc`. WebM output is not
+  exposed yet.
 - Source media can use any format that the installed FFmpeg and ffprobe can read, but output compatibility checks may reject streams that the requested container cannot preserve.
 - Reference-text sync handles a global offset and small rate difference, not internal cuts.
 - Automatic quality checks cannot approve a translation for publication.

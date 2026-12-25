@@ -72,17 +72,16 @@ not describe an unrun check as passing.
 
 ## Diagnose an Actions run that never starts
 
-A repository failure normally contains a checked-out revision, named steps, and a command log. An
-account-level rejection is different: every job ends within a few seconds, the step list is empty,
-and there is no job log.
+A repository failure normally contains a checked-out revision, named steps, and a command log. A
+platform or account rejection is different: the job has no executed steps and no command log.
 
-Open the check annotation before changing workflow files. If it reports exhausted Actions minutes,
-do not add paid hosted-runner capacity. The private repository is configured for a repository-level
-self-hosted Windows runner. Follow [CI without paid Actions minutes](ci.md) to set the `$0` spending
-guard and register the `lingomux-ci` runner.
+Open the check annotation before changing workflow files. Standard GitHub-hosted runners are free
+for public repositories. Do not select a paid larger runner or attach a personal self-hosted runner
+to unblock a public pull request. Follow the [public CI policy](ci.md) and check GitHub's service
+status when a standard runner remains queued.
 
 Do not remove test jobs, disable required checks, or reduce the test command to make a zero-step run
-look green. Local results should still be recorded while the self-hosted runner is offline.
+look green. Record local results while the hosted job is unavailable.
 
 ## Keep changes reviewable
 

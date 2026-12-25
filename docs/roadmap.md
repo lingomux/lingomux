@@ -72,7 +72,7 @@ Status: soft-subtitle path available, more compatibility work planned
 - hard-sub stream, duration, codec, and decode verification
 - font attachment support for Matroska
 - explicit WebVTT feature-loss reporting
-- hardware video encoder profiles
+- additional hardware video encoder profiles
 - WebM hard-sub output
 
 Exit gate: each supported sidecar and container pair has a real FFmpeg round-trip fixture, and unsupported style conversions fail before output replacement.
