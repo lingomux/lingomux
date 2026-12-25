@@ -1,6 +1,7 @@
 # LingoMux
 
 [![CI](https://github.com/lingomux/lingomux/actions/workflows/ci.yml/badge.svg)](https://github.com/lingomux/lingomux/actions/workflows/ci.yml)
+[![Release v0.1.0a1](https://img.shields.io/badge/release-v0.1.0a1-72e2b4)](https://github.com/lingomux/lingomux/releases/tag/v0.1.0a1)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-72e2b4)](https://www.python.org/)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-72e2b4)](LICENSE)
 
@@ -74,11 +75,12 @@ Translation providers receive stable cue IDs, source text, nearby dialogue, a re
 - Python 3.11 or later
 - [uv](https://docs.astral.sh/uv/)
 - [FFmpeg and ffprobe](https://ffmpeg.org/download.html) on `PATH`
-- [Ollama](https://ollama.com/download) with a model you have chosen and tested, for contextual translation
 
 [Argos Translate](https://github.com/argosopentech/argos-translate) is optional for translation
 without an LLM or local server. Install it in the LingoMux Python environment and install the
-language packages you need. [OpenAI Whisper](https://github.com/openai/whisper) is optional.
+language packages you need. [Ollama](https://ollama.com/download) is optional for contextual
+translation with a local model you have chosen and tested.
+[OpenAI Whisper](https://github.com/openai/whisper) is optional.
 LingoMux can find its command on `PATH` or its package in a discoverable Python environment.
 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) is also discovered across local Python
 environments and is preferred by the automatic speech fallback when installed. Model downloads
@@ -86,6 +88,22 @@ stay disabled unless `--allow-model-download` is present. `mkvmerge` is also opt
 `lingomux doctor` reports command-line tools.
 
 The `burn` command requires an FFmpeg build with the libass `ass` filter. Common FFmpeg packages include it. FFmpeg reports a direct filter error when a local build does not.
+
+## Install the public alpha
+
+Install the published wheel as an isolated command-line tool:
+
+```console
+uv tool install "https://github.com/lingomux/lingomux/releases/download/v0.1.0a1/lingomux-0.1.0a1-py3-none-any.whl"
+lingomux doctor
+```
+
+This works in CMD, PowerShell, and POSIX shells. The release page also contains the source archive,
+CycloneDX dependency inventory, and SHA-256 checksums. Optional translation, speech recognition,
+and OCR engines are installed separately on the same computer.
+
+See the [v0.1.0a1 release](https://github.com/lingomux/lingomux/releases/tag/v0.1.0a1) for
+known limits before processing important media.
 
 ## Install from the repository
 

@@ -7,6 +7,7 @@ This file records user-visible changes to LingoMux. Versions follow Python's PEP
 ### Changed
 
 - Prepare the repository, documentation, website, and CI for public development.
+- Document direct alpha installation and repository triage labels.
 
 ## 0.1.0a1
 
