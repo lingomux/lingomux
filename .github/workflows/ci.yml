@@ -66,3 +66,36 @@ jobs:
           $packagePython = '.package-check\Scripts\python.exe'
           uv pip install --python $packagePython $wheel
           & $packagePython -I scripts/check_installed_package.py
+
+  macos:
+    name: macOS media checks
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Check out repository
+        shell: bash
+        run: |
+          git init .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_REF}:refs/remotes/origin/workflow"
+          git checkout --detach refs/remotes/origin/workflow
+      - name: Install uv
+        run: |
+          pipx install uv==0.11.29
+          uv --version
+      - name: Install FFmpeg
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            brew install ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
+      - name: Install Python
+        run: uv python install 3.12
+      - name: Install dependencies
+        run: uv sync --locked --all-groups --python 3.12
+      - name: Check media tools
+        run: uv run --python 3.12 lingomux doctor
+      - name: Run full local checks
+        run: uv run --python 3.12 python scripts/run_checks.py
