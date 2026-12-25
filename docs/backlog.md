@@ -227,7 +227,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ORG-006 | P1 | Ready | Add a trusted PyPI release workflow | `ORG-005` | Tags build once, run release checks, publish through trusted identity, and attach checksums |
 | ORG-007 | P1 | Blocked | Publish package provenance and an SBOM | `ORG-006` | Each release contains source provenance, dependency inventory, wheel hash, and source archive hash |
 | ORG-008 | P1 | Complete | Run media integration tests on Windows | None | The generated FFmpeg demo passes on Windows CI rather than excluding all integration tests |
-| ORG-009 | P2 | Ready | Add macOS integration coverage | None | Core media pipeline and CLI encoding tests pass on a current macOS runner |
+| ORG-009 | P2 | Complete | Add macOS integration coverage | None | Core media pipeline and CLI encoding tests pass on a current macOS runner |
 | ORG-010 | P1 | Complete | Add a coverage floor | None | CI fails below an agreed line and branch threshold, with exclusions documented |
 | ORG-011 | P1 | Ready | Add property and fuzz tests for input parsers | None | SRT, ffprobe JSON, language tags, archives, and provider JSON have bounded randomized tests |
 | ORG-012 | P2 | Blocked | Add performance regression jobs | `ASR-009`, `SYNC-006` | Known fixtures track runtime, memory, media hash cost, and provider batch count |

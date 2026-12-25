@@ -943,9 +943,9 @@ uv run python scripts/run_checks.py
 uv build
 ```
 
-Coverage must remain at or above 88 percent. The public repository uses a standard GitHub-hosted
-Windows runner, which is free for public repositories. See [public CI](docs/ci.md) for the `$0`
-budget guard, supported Python versions, and workflow security rules. The
+Coverage must remain at or above 88 percent. The public repository uses standard GitHub-hosted
+Windows and macOS runners, which are free for public repositories. See [public CI](docs/ci.md) for
+the `$0` budget guard, supported Python versions, and workflow security rules. The
 [changelog](CHANGELOG.md) and [release policy](docs/release-policy.md) record compatibility and
 publishing requirements.
 

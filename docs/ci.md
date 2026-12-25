@@ -1,8 +1,8 @@
 # CI for a public repository
 
-The main repository uses a standard GitHub-hosted Windows runner. GitHub does not charge Actions
-minutes for standard hosted runners in public repositories. Each job receives a new virtual
-machine, so pull requests never execute on a contributor's computer.
+The main repository uses standard GitHub-hosted Windows and macOS runners. GitHub does not charge
+Actions minutes for standard hosted runners in public repositories. Each job receives a new
+virtual machine, so pull requests never execute on a contributor's computer.
 
 Do not change the workflow to a larger runner. Larger runners can be billed even for a public
 repository. Do not run this workflow on a private repository after its included minutes are used.
@@ -31,6 +31,11 @@ lint, strict type checks, Studio JavaScript checks, integration tests, and the c
 other supported Python versions run the unit and contract suite. The job then builds the wheel and
 source archive, installs the wheel into a clean environment, and checks packaged schemas and web
 assets.
+
+The macOS job installs FFmpeg, uv, and Python 3.12 on a current Apple Silicon image. It runs the
+same full local gate, including generated media integration tests. The `macos-15` label and
+`ffmpeg-full` formula are intentional: the prebuilt package includes the `ass` subtitle filter on
+that image. An Intel image may compile FFmpeg from source and make the required check much slower.
 
 The workflow uses no external actions. It checks out the public revision with Git and installs a
 fixed uv version through Python. No repository credential is written to the working directory. The
