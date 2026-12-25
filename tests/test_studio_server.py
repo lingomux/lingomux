@@ -395,7 +395,16 @@ def test_studio_server_downloads_job_artifact(tmp_path: Path) -> None:
         )
         assert download.read() == b"subtitle"
 
-        (tmp_path / "film.fa.srt").unlink()
+        artifact_path = tmp_path / "film.fa.srt"
+        deadline = time.monotonic() + 1
+        while True:
+            try:
+                artifact_path.unlink()
+                break
+            except PermissionError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.01)
         connection.request(
             "GET",
             f"/api/v1/jobs/{job_payload['job_id']}/artifacts/0",
@@ -406,7 +415,7 @@ def test_studio_server_downloads_job_artifact(tmp_path: Path) -> None:
         assert deleted.status == 404
         assert deleted_payload["error"]["code"] == "artifact-unavailable"
 
-        (tmp_path / "film.fa.srt").write_bytes(b"replaced")
+        artifact_path.write_bytes(b"replaced")
         connection.request(
             "GET",
             f"/api/v1/jobs/{job_payload['job_id']}/artifacts/0",
