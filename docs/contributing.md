@@ -39,6 +39,13 @@ uv run pytest tests/test_alignment.py
 uv run pytest -k translation
 ```
 
+The parser property suite exercises SRT text, ffprobe JSON, language tags, ZIP paths, and provider
+responses with generated inputs and no network access:
+
+```console
+uv run pytest tests/test_parser_properties.py
+```
+
 Unit and contract tests do not need external media tools:
 
 ```console
