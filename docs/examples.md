@@ -618,8 +618,8 @@ The desktop layout keeps video beside timed text:
 
 ![Desktop subtitle review](assets/review-ui.png)
 
-At a narrow viewport, controls and cue fields stack. The example below also shows cue filtering and
-RTL input:
+At a narrow viewport, controls and cue fields stack. The example below shows filtered cues with the
+editor in RTL layout:
 
 ![Mobile subtitle review](assets/review-ui-mobile.png)
 

@@ -8,6 +8,8 @@ commands as the terminal and keeps file access inside one selected directory.
   <img src="assets/studio-home.png" alt="LingoMux Studio home screen with local tool status and common subtitle workflows">
 </picture>
 
+*Studio checks local tools first and labels workflows that need network access or a model download.*
+
 ## Start with a workspace
 
 ```powershell
@@ -69,6 +71,8 @@ browser never receives unrestricted filesystem access.
 Basic fields contain required paths and the choices used most often. Advanced settings contain
 model, timeout, formatting, verification, and output controls. Studio obtains defaults, numeric
 bounds, choices, help text, and boolean pairs from the Typer command definitions.
+
+![Auto Burn command form with local paths, Persian selected, and an exact PowerShell preview](assets/studio-command.png)
 
 The preview can target:
 

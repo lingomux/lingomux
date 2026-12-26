@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en" dir="ltr">
   <head>
     <meta charset="utf-8">
@@ -42,9 +42,6 @@
             <span id="connection-dot" class="status-dot pending" aria-hidden="true"></span>
             <span id="connection-label">Starting Studio</span>
           </div>
-          <button id="direction-toggle" class="quiet-button" type="button">
-            Use RTL layout
-          </button>
         </div>
       </aside>
 
@@ -57,6 +54,14 @@
           </div>
           <div class="topbar-actions">
             <span id="version-label" class="version-pill">Studio</span>
+            <button
+              id="direction-toggle"
+              class="icon-button direction-button"
+              type="button"
+              aria-label="Use RTL layout"
+            >
+              RTL
+            </button>
             <button id="refresh-button" class="icon-button" type="button" aria-label="Refresh Studio data">
               Refresh
             </button>
@@ -88,7 +93,7 @@
                     Open all tools
                   </button>
                 </div>
-                <ul class="hero-facts" aria-label="Studio safeguards">
+                <ul class="hero-facts">
                   <li>
                     <strong>Local first</strong>
                     <span>Media stays on this computer</span>
@@ -103,7 +108,7 @@
                   </li>
                 </ul>
               </div>
-              <div class="hero-status" aria-label="Studio readiness">
+              <div class="hero-status" role="status">
                 <div class="status-signal">
                   <span class="signal-lines" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
                   <span>System check</span>
@@ -128,7 +133,7 @@
             </section>
 
             <section class="home-lower-grid">
-              <div class="section-block capability-section" aria-labelledby="capability-title">
+              <section class="section-block capability-section" aria-labelledby="capability-title">
                 <div class="section-heading compact">
                   <div>
                     <p class="eyebrow">This computer</p>
@@ -136,9 +141,9 @@
                   </div>
                 </div>
                 <div id="capability-list" class="capability-list" aria-live="polite"></div>
-              </div>
+              </section>
 
-              <div class="section-block recent-section" aria-labelledby="recent-title">
+              <section class="section-block recent-section" aria-labelledby="recent-title">
                 <div class="section-heading compact">
                   <div>
                     <p class="eyebrow">Activity</p>
@@ -147,7 +152,7 @@
                   <button class="text-button" type="button" data-view="jobs">View jobs</button>
                 </div>
                 <div id="recent-jobs" class="recent-jobs" aria-live="polite"></div>
-              </div>
+              </section>
             </section>
           </section>
 
@@ -162,14 +167,14 @@
 
             <div class="tools-layout">
               <aside class="tool-catalog" aria-label="Available commands">
-                <label class="search-field" for="tool-search">
+                <label class="search-field">
                   <span class="sr-only">Find a command</span>
                   <input id="tool-search" type="search" placeholder="Find a command" autocomplete="off">
                 </label>
-                <div id="tool-list" class="tool-list" aria-label="LingoMux commands"></div>
+                <div id="tool-list" class="tool-list"></div>
               </aside>
 
-              <section id="command-workbench" class="command-workbench" aria-live="polite">
+              <section id="command-workbench" class="command-workbench">
                 <div id="command-empty" class="empty-workbench">
                   <span class="empty-mark" aria-hidden="true">LM</span>
                   <h2>Select a tool</h2>
@@ -183,7 +188,7 @@
                       <h2 id="command-title">Command</h2>
                       <p id="command-summary"></p>
                     </div>
-                    <label class="shell-select" for="shell-kind">
+                    <label class="shell-select">
                       <span>Command shell</span>
                       <select id="shell-kind">
                         <option value="powershell">PowerShell</option>
@@ -202,31 +207,31 @@
                       </summary>
                       <div id="advanced-fields" class="field-grid"></div>
                     </details>
-                  </form>
 
-                  <section class="command-preview" aria-labelledby="preview-title">
-                    <div class="preview-heading">
-                      <div>
-                        <p class="eyebrow">Command preview</p>
-                        <h3 id="preview-title">Ready for the local terminal</h3>
+                    <section class="command-preview" aria-labelledby="preview-title">
+                      <div class="preview-heading">
+                        <div>
+                          <p class="eyebrow">Command preview</p>
+                          <h3 id="preview-title">Ready for the local terminal</h3>
+                        </div>
+                        <button id="copy-command" class="text-button" type="button" disabled>Copy command</button>
                       </div>
-                      <button id="copy-command" class="text-button" type="button" disabled>Copy command</button>
-                    </div>
-                    <pre><code id="command-preview-text">Complete the required fields to build a command.</code></pre>
-                    <p id="preview-message" class="inline-message" aria-live="polite"></p>
-                  </section>
+                      <pre><code id="command-preview-text">Complete the required fields to build a command.</code></pre>
+                      <p id="preview-message" class="inline-message" aria-live="polite"></p>
+                    </section>
 
-                  <div id="command-readiness" class="command-readiness" role="status" hidden></div>
+                    <div id="command-readiness" class="command-readiness" role="status" hidden></div>
 
-                  <div class="run-bar">
-                    <div>
-                      <strong>Runs inside this workspace</strong>
-                      <span id="run-workspace">Local files stay under the selected workspace.</span>
+                    <div class="run-bar">
+                      <div>
+                        <strong>Runs inside this workspace</strong>
+                        <span id="run-workspace">Local files stay under the selected workspace.</span>
+                      </div>
+                      <button id="run-command" class="primary-button" type="submit">
+                        Run command
+                      </button>
                     </div>
-                    <button id="run-command" class="primary-button" type="button">
-                      Run command
-                    </button>
-                  </div>
+                  </form>
                 </div>
               </section>
             </div>
@@ -240,7 +245,7 @@
                 <p>Follow active commands, inspect results, or stop work that is still running.</p>
               </div>
               <div class="job-heading-actions">
-                <label class="job-filter" for="job-status-filter">
+                <label class="job-filter">
                   <span>Show</span>
                   <select id="job-status-filter">
                     <option value="all">All jobs</option>
@@ -253,7 +258,8 @@
                 <button id="refresh-jobs" class="secondary-button" type="button">Refresh jobs</button>
               </div>
             </div>
-            <div id="job-list" class="job-list" aria-live="polite"></div>
+            <div id="job-list" class="job-list"></div>
+            <p id="job-status-announcer" class="sr-only" role="status" aria-live="polite"></p>
           </section>
         </main>
       </div>
@@ -290,7 +296,7 @@
         <code id="path-current">.</code>
       </div>
       <div id="path-actions" class="path-actions"></div>
-      <div id="path-list" class="path-list" role="list" aria-live="polite"></div>
+      <ul id="path-list" class="path-list" aria-live="polite"></ul>
       <p id="path-message" class="inline-message" role="status"></p>
     </dialog>
 
@@ -333,7 +339,7 @@
         <div class="job-card-head">
           <div>
             <span class="job-status"></span>
-            <h2 class="job-name"></h2>
+            <h2 class="job-name">Job</h2>
           </div>
           <time class="job-time"></time>
         </div>

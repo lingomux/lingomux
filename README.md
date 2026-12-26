@@ -214,6 +214,8 @@ media and subtitle files you want to work with:
   <img src="docs/assets/studio-home.png" alt="LingoMux Studio home screen with local tool status and common subtitle workflows">
 </picture>
 
+*Studio checks local tools first and labels workflows that need network access or a model download.*
+
 ```powershell
 lingomux ui --workspace "C:\Videos"
 ```
@@ -221,6 +223,10 @@ lingomux ui --workspace "C:\Videos"
 The app reports installed tools, presents common workflows, and builds each form from the current
 CLI command schema. It shows copyable PowerShell, Command Prompt, and POSIX commands before a job
 starts. Completed outputs appear as downloads on the job card.
+
+![Auto Burn command form with local paths, Persian selected, and an exact PowerShell preview](docs/assets/studio-command.png)
+
+*Every form shows the local command before it can start a job.*
 
 Studio runs on `127.0.0.1`. A one-time launch token creates an HttpOnly session cookie, write
 requests require a separate CSRF token, and paths cannot leave the selected workspace. Network
@@ -819,7 +825,7 @@ currently writes SRT only.
 
 <picture>
   <source media="(max-width: 700px)" srcset="docs/assets/review-ui-mobile.png">
-  <img src="docs/assets/review-ui.png" alt="LingoMux subtitle review editor with video, cue timing, RTL text, and quality checks">
+  <img src="docs/assets/review-ui.png" alt="LingoMux subtitle review editor with local video, cue timing fields, search, and quality counts">
 </picture>
 
 ## Job manifest

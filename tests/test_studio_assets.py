@@ -96,11 +96,27 @@ def test_studio_client_has_accessible_local_controls() -> None:
     assert 'data-view="home" aria-current="page" aria-label="Home"' in html
     assert 'data-view="tools" aria-label="All tools"' in html
     assert 'data-view="jobs" aria-label="Jobs"' in html
+    assert 'class="icon-button direction-button"' in html
+    assert 'id="run-command" class="primary-button" type="submit"' in html
+    assert 'id="command-workbench" class="command-workbench"' in html
+    assert 'id="job-list" class="job-list"' in html
+    assert 'id="job-status-announcer" class="sr-only" role="status"' in html
     assert 'aria-live="polite"' in html
     assert 'role="alert"' in html
     assert 'input.dir = "auto"' in script
+    assert 'input.setAttribute("aria-describedby", helpId)' in script
+    assert 'browse.setAttribute("aria-label", `Browse for ${field.label}`)' in script
+    assert 'suggest.setAttribute("aria-label", `Suggest ${field.label} path`)' in script
+    assert "selectCommand(tool.dataset.command);" in script
+    assert 'elements.commandForm.addEventListener("submit"' in script
+    assert "event.preventDefault();" in script
+    assert 'document.createElement("li")' in script
+    assert "function updateDirectionToggle()" in script
+    assert "function announceJobChanges(jobs)" in script
     assert ":focus-visible" in css
     assert "prefers-reduced-motion" in css
+    assert "var(--muted)" not in css
+    assert "margin-inline: 0 var(--sidebar-width)" not in css
     assert ".innerHTML" not in script
     assert "eval(" not in script
 

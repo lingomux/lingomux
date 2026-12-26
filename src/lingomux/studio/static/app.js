@@ -58,6 +58,7 @@ const elements = {
   sessionErrorMessage: document.querySelector("#session-error-message"),
   connectionDot: document.querySelector("#connection-dot"),
   connectionLabel: document.querySelector("#connection-label"),
+  directionToggle: document.querySelector("#direction-toggle"),
   workspaceName: document.querySelector("#workspace-name"),
   workspacePath: document.querySelector("#workspace-path"),
   versionLabel: document.querySelector("#version-label"),
@@ -88,6 +89,7 @@ const elements = {
   runWorkspace: document.querySelector("#run-workspace"),
   jobList: document.querySelector("#job-list"),
   jobStatusFilter: document.querySelector("#job-status-filter"),
+  jobStatusAnnouncer: document.querySelector("#job-status-announcer"),
   pathDialog: document.querySelector("#path-dialog"),
   pathDialogTitle: document.querySelector("#path-dialog-title"),
   pathCurrent: document.querySelector("#path-current"),
@@ -474,10 +476,12 @@ function createCommandField(field) {
   const controlHost = fragment.querySelector(".field-control");
   const help = fragment.querySelector(".field-help");
   const inputId = `field-${field.name}`;
+  const helpId = `${inputId}-help`;
 
   label.textContent = field.label;
   label.htmlFor = inputId;
   required.hidden = !field.required;
+  help.id = helpId;
   help.textContent = field.help || fieldHint(field);
   if (field.multiple || LONG_TEXT_FIELDS.has(field.name)) wrapper.classList.add("full-width");
 
@@ -491,6 +495,7 @@ function createCommandField(field) {
     input.name = field.name;
     input.checked = Boolean(draftFieldValue(field));
     input.dataset.valueKind = field.value_kind;
+    input.setAttribute("aria-describedby", helpId);
     input.setAttribute("role", "switch");
     const stateLabel = document.createElement("span");
     const updateLabel = () => {
@@ -538,6 +543,7 @@ function createCommandField(field) {
   input.name = field.name;
   input.required = field.required;
   input.dataset.valueKind = field.value_kind;
+  input.setAttribute("aria-describedby", helpId);
   input.dir = "auto";
   input.autocomplete = "off";
   if (field.value_kind === "text" && field.name.endsWith("language")) {
@@ -558,6 +564,7 @@ function createCommandField(field) {
     browse.className = "browse-button";
     browse.dataset.browseField = field.name;
     browse.textContent = "Browse";
+    browse.setAttribute("aria-label", `Browse for ${field.label}`);
     pathControl.append(input, browse);
     if (!field.path_exists && field.suffixes?.length) {
       const suggest = document.createElement("button");
@@ -565,6 +572,7 @@ function createCommandField(field) {
       suggest.className = "browse-button";
       suggest.dataset.suggestPath = field.name;
       suggest.textContent = "Suggest";
+      suggest.setAttribute("aria-label", `Suggest ${field.label} path`);
       pathControl.append(suggest);
     }
     controlHost.append(pathControl);
@@ -796,15 +804,28 @@ async function refreshJobs(showErrors = false) {
   if (state.jobsLoading || !state.csrfToken) return;
   state.jobsLoading = true;
   try {
-    state.jobs = await apiRequest(`${API}/jobs`);
+    const previousStatuses = new Map(state.jobs.map((job) => [job.job_id, job.status]));
+    const refreshedJobs = await apiRequest(`${API}/jobs`);
+    const changedJobs = refreshedJobs.filter((job) => (
+      previousStatuses.has(job.job_id) && previousStatuses.get(job.job_id) !== job.status
+    ));
+    state.jobs = refreshedJobs;
     renderJobs();
     renderRecentJobs();
+    announceJobChanges(changedJobs);
   } catch (error) {
     if (showErrors) showToast(normalizedError(error, "Could not refresh jobs."), true);
   } finally {
     state.jobsLoading = false;
     scheduleJobPoll(state.jobs.some((job) => ACTIVE_JOB_STATES.has(job.status)) ? 1200 : 5000);
   }
+}
+
+function announceJobChanges(jobs) {
+  if (!jobs.length) return;
+  elements.jobStatusAnnouncer.textContent = jobs
+    .map((job) => `${humanize(job.preview.command)} is ${job.status.replaceAll("_", " ")}.`)
+    .join(" ");
 }
 
 function scheduleJobPoll(delay) {
@@ -1044,9 +1065,8 @@ function renderPathListing(listing) {
     elements.pathList.append(createEmptyNote("This folder is empty."));
   }
   listing.entries.forEach((entry) => {
-    const row = document.createElement("div");
+    const row = document.createElement("li");
     row.className = "path-entry";
-    row.setAttribute("role", "listitem");
     const kind = document.createElement("span");
     kind.className = "entry-kind";
     kind.textContent = entry.kind === "directory" ? "DIR" : "FILE";
@@ -1170,16 +1190,20 @@ function toggleDirection() {
   const rtl = document.documentElement.dir !== "rtl";
   document.documentElement.dir = rtl ? "rtl" : "ltr";
   window.localStorage.setItem("lingomux-direction", document.documentElement.dir);
-  document.querySelector("#direction-toggle").textContent = rtl ? "Use LTR layout" : "Use RTL layout";
+  updateDirectionToggle();
 }
 
 function restoreDirection() {
   const saved = window.localStorage.getItem("lingomux-direction");
-  if (!["ltr", "rtl"].includes(saved)) return;
-  document.documentElement.dir = saved;
-  document.querySelector("#direction-toggle").textContent = saved === "rtl"
-    ? "Use LTR layout"
-    : "Use RTL layout";
+  document.documentElement.dir = ["ltr", "rtl"].includes(saved) ? saved : "ltr";
+  updateDirectionToggle();
+}
+
+function updateDirectionToggle() {
+  const rtl = document.documentElement.dir === "rtl";
+  const nextDirection = rtl ? "LTR" : "RTL";
+  elements.directionToggle.textContent = nextDirection;
+  elements.directionToggle.setAttribute("aria-label", `Use ${nextDirection} layout`);
 }
 
 function bindEvents() {
@@ -1196,7 +1220,7 @@ function bindEvents() {
     }
     const tool = event.target.closest(".tool-item[data-command]");
     if (tool) {
-      selectCommand(tool.dataset.command, false);
+      selectCommand(tool.dataset.command);
       return;
     }
     const browse = event.target.closest("[data-browse-field]");
@@ -1244,7 +1268,10 @@ function bindEvents() {
   });
   elements.shellKind.addEventListener("change", schedulePreview);
   elements.copyCommand.addEventListener("click", copyPreview);
-  elements.runCommand.addEventListener("click", submitSelectedCommand);
+  elements.commandForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitSelectedCommand();
+  });
   document.querySelector("#refresh-button").addEventListener("click", refreshAllData);
   document.querySelector("#refresh-jobs").addEventListener("click", () => refreshJobs(true));
   elements.jobStatusFilter.addEventListener("change", renderJobs);
@@ -1252,7 +1279,7 @@ function bindEvents() {
   document.querySelector("#close-risk-dialog").addEventListener("click", closeRiskDialog);
   document.querySelector("#cancel-risk-command").addEventListener("click", closeRiskDialog);
   document.querySelector("#confirm-risk-command").addEventListener("click", confirmRiskCommand);
-  document.querySelector("#direction-toggle").addEventListener("click", toggleDirection);
+  elements.directionToggle.addEventListener("click", toggleDirection);
   elements.pathDialog.addEventListener("click", (event) => {
     if (event.target === elements.pathDialog) elements.pathDialog.close();
   });

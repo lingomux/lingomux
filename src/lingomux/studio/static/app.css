@@ -275,10 +275,6 @@ pre {
   margin-inline-start: var(--sidebar-width);
 }
 
-[dir="rtl"] .main-column {
-  margin-inline: 0 var(--sidebar-width);
-}
-
 .topbar {
   position: sticky;
   z-index: 15;
@@ -344,7 +340,6 @@ pre {
 }
 
 .icon-button,
-.quiet-button,
 .text-button {
   border-radius: 8px;
   background: transparent;
@@ -358,12 +353,6 @@ pre {
   font-size: 12px;
 }
 
-.quiet-button {
-  padding: 5px;
-  font-size: 11px;
-  text-align: start;
-}
-
 .text-button {
   padding: 5px 7px;
   color: var(--blue);
@@ -372,10 +361,15 @@ pre {
 }
 
 .icon-button:hover,
-.quiet-button:hover,
 .text-button:hover {
   background: var(--surface-soft);
   color: var(--text);
+}
+
+.direction-button {
+  min-width: 42px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
 }
 
 .text-button:disabled {
@@ -1369,7 +1363,7 @@ main {
 
 .job-artifacts h3 {
   margin: 0;
-  color: var(--muted);
+  color: var(--text-dim);
   font-size: 0.72rem;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -1398,7 +1392,7 @@ main {
 }
 
 .artifact-link span {
-  color: var(--muted);
+  color: var(--text-dim);
   font-size: 0.78rem;
 }
 
@@ -1543,7 +1537,9 @@ main {
   display: grid;
   max-height: 470px;
   overflow-y: auto;
+  margin: 0;
   padding: 12px 14px 18px;
+  list-style: none;
 }
 
 .path-entry {
@@ -1678,9 +1674,7 @@ main {
   }
 
   .brand-copy,
-  .nav-item > span:not(.nav-glyph, .nav-count),
-  .connection-state > span:last-child,
-  .quiet-button {
+  .connection-state > span:last-child {
     display: none;
   }
 
@@ -1691,8 +1685,14 @@ main {
   .nav-item {
     display: grid;
     grid-template-columns: 1fr;
+    gap: 1px;
     justify-items: center;
-    padding: 0;
+    padding: 5px 0;
+  }
+
+  .nav-item > span:not(.nav-glyph, .nav-count) {
+    font-size: 11px;
+    font-weight: 700;
   }
 
   .nav-count {
