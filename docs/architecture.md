@@ -2,6 +2,9 @@
 
 LingoMux separates media handling from language providers. Models can propose subtitle text, but they do not control timestamps, file paths, stream maps, or subprocess arguments.
 
+The [architecture decision records](decisions/README.md) explain the project rules for provider
+isolation, output containers, manifest privacy, model identity, and repository scope.
+
 ## Pipeline
 
 ```mermaid

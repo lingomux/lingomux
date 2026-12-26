@@ -922,13 +922,15 @@ tests/
   fixtures/       stable parser inputs
 docs/
   architecture.md
+  decisions/       accepted architecture decision records
   examples.md
   mobile.md
   research.md
   roadmap.md
 ```
 
-See [Architecture](docs/architecture.md) for trust boundaries, [Examples](docs/examples.md) for
+See [Architecture](docs/architecture.md) and its [decision records](docs/decisions/README.md) for
+trust boundaries and accepted project rules. See [Examples](docs/examples.md) for
 automation-oriented output, [Troubleshooting](docs/troubleshooting.md) for exact failure recovery,
 and [Research](docs/research.md) for the evidence behind the translation and timing choices. The
 [acquisition survey](docs/acquisition-research.md) covers provider search, download safety, and

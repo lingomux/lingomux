@@ -31,7 +31,6 @@ Good first issues that are ready:
 
 - `LANG-009`: add language-profile fixture packs
 - `ACQ-008`: add synthetic acquisition fixtures
-- `ORG-015`: record architecture decisions
 
 Product work with a defined boundary:
 
@@ -233,7 +232,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | ORG-012 | P2 | Blocked | Add performance regression jobs | `ASR-009`, `SYNC-006` | Known fixtures track runtime, memory, media hash cost, and provider batch count |
 | ORG-013 | P0 | Complete | Publish or correct the project website | `ORG-001` | Homepage, installation, source, contribution, privacy, and project-status links resolve for intended users |
 | ORG-014 | P1 | Blocked, GFI | Add examples for each implemented source path | `ACQ-006`, `ASR-004`, `OCR-004` | Acquisition, ASR, OCR, synchronization, translation, review, and recovery examples use generated or licensed inputs |
-| ORG-015 | P1 | Ready, GFI | Add architecture decision records | None | Provider isolation, Matroska-first packaging, manifest privacy, model licensing, and repository boundaries have concise records |
+| ORG-015 | P1 | Complete | Add architecture decision records | None | Provider isolation, Matroska-first packaging, manifest privacy, model licensing, and repository boundaries have concise records |
 | ORG-016 | P1 | Blocked | Publish benchmark contribution rules | `TRANS-008` | Data rights, reviewer consent, redistribution, anonymization, scoring, and removal procedures are explicit |
 | ORG-017 | P1 | Complete | Correct documented architecture drift | None | Documentation matches type-relative stream verification, transactional promotion, planned cue fitting, and Windows test coverage |
 | ORG-018 | P1 | Complete | Update release metadata for tested Python versions | None | Package classifiers and the support policy match the CI matrix |
