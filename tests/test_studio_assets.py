@@ -40,6 +40,8 @@ def test_studio_client_covers_local_api_routes() -> None:
 
     assert 'id="command-form"' in html
     assert 'id="workflow-grid"' in html
+    assert 'id="workspace-path"' in html
+    assert 'class="hero-facts"' in html
     assert 'id="advanced-section"' in html
     assert 'id="command-preview-text"' in html
     assert 'id="command-readiness"' in html
@@ -58,6 +60,8 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert "function saveCurrentDraft()" in script
     assert "commandDrafts: new Map()" in script
     assert "function restoreDirection()" in script
+    assert "elements.workspacePath.textContent = status.workspace" in script
+    assert "focus({ preventScroll: false })" in script
     assert 'localStorage.setItem("lingomux-direction"' in script
     assert 'filter === "active"' in script
     assert "function editJobSettings(jobId)" in script

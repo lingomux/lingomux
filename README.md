@@ -209,7 +209,10 @@ the source, which is rejected.
 Studio exposes the CLI through a local browser interface. Choose the directory that contains the
 media and subtitle files you want to work with:
 
-![LingoMux Studio showing a local transcription workflow](docs/assets/studio-overview.svg)
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/assets/studio-mobile.png">
+  <img src="docs/assets/studio-home.png" alt="LingoMux Studio home screen with local tool status and common subtitle workflows">
+</picture>
 
 ```powershell
 lingomux ui --workspace "C:\Videos"
@@ -813,6 +816,11 @@ The review command binds to `127.0.0.1`, creates a random access token, and open
 The editor follows playback, searches cue text, checks reading speed, and supports RTL input.
 Saves use the file revision loaded by the page and reject an external change. Review editing
 currently writes SRT only.
+
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/assets/review-ui-mobile.png">
+  <img src="docs/assets/review-ui.png" alt="LingoMux subtitle review editor with video, cue timing, RTL text, and quality checks">
+</picture>
 
 ## Job manifest
 

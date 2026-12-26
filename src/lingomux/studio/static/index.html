@@ -28,7 +28,7 @@
           </button>
           <button class="nav-item" type="button" data-view="tools" aria-label="All tools">
             <span class="nav-glyph" aria-hidden="true">02</span>
-            <span>All tools</span>
+            <span>Tools</span>
           </button>
           <button class="nav-item" type="button" data-view="jobs" aria-label="Jobs">
             <span class="nav-glyph" aria-hidden="true">03</span>
@@ -53,6 +53,7 @@
           <div class="workspace-heading">
             <span class="eyebrow">Local workspace</span>
             <strong id="workspace-name">Loading</strong>
+            <span id="workspace-path" class="workspace-path">Reading workspace</span>
           </div>
           <div class="topbar-actions">
             <span id="version-label" class="version-pill">Studio</span>
@@ -74,10 +75,10 @@
             <div class="hero-panel">
               <div class="hero-copy">
                 <p class="eyebrow">Subtitle workspace</p>
-                <h1 id="home-title">Turn local media into finished subtitle tracks</h1>
+                <h1 id="home-title">Build subtitle tracks from local media</h1>
                 <p class="hero-text">
-                  Inspect, transcribe, translate, synchronize, style, and package subtitles from
-                  one private local session.
+                  Find or create text, improve its timing, then package and verify the result from
+                  one private session.
                 </p>
                 <div class="hero-actions">
                   <button class="primary-button" type="button" data-select-command="transcribe-fast">
@@ -87,11 +88,29 @@
                     Open all tools
                   </button>
                 </div>
+                <ul class="hero-facts" aria-label="Studio safeguards">
+                  <li>
+                    <strong>Local first</strong>
+                    <span>Media stays on this computer</span>
+                  </li>
+                  <li>
+                    <strong>Exact commands</strong>
+                    <span>Review every argument before running</span>
+                  </li>
+                  <li>
+                    <strong>Checked output</strong>
+                    <span>Reopen media before completion</span>
+                  </li>
+                </ul>
               </div>
               <div class="hero-status" aria-label="Studio readiness">
-                <span class="signal-lines" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                <div class="status-signal">
+                  <span class="signal-lines" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                  <span>System check</span>
+                </div>
                 <strong id="ready-count">Checking tools</strong>
                 <span id="ready-detail">Reading local capabilities</span>
+                <span class="local-note">Loopback session, no public listener</span>
               </div>
             </div>
 

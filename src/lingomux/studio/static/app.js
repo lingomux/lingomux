@@ -59,6 +59,7 @@ const elements = {
   connectionDot: document.querySelector("#connection-dot"),
   connectionLabel: document.querySelector("#connection-label"),
   workspaceName: document.querySelector("#workspace-name"),
+  workspacePath: document.querySelector("#workspace-path"),
   versionLabel: document.querySelector("#version-label"),
   readyCount: document.querySelector("#ready-count"),
   readyDetail: document.querySelector("#ready-detail"),
@@ -277,8 +278,11 @@ function workflowBadge(label) {
 function renderStatus() {
   const status = state.status;
   if (!status) return;
-  elements.workspaceName.textContent = status.workspace;
+  const workspaceParts = status.workspace.split(/[\\/]/).filter(Boolean);
+  elements.workspaceName.textContent = workspaceParts.at(-1) || status.workspace;
   elements.workspaceName.title = status.workspace;
+  elements.workspacePath.textContent = status.workspace;
+  elements.workspacePath.title = status.workspace;
   elements.versionLabel.textContent = `v${status.version}`;
   elements.runWorkspace.textContent = status.workspace;
   elements.connectionDot.className = "status-dot ready";
@@ -401,7 +405,7 @@ function selectCommand(name, focusForm = true) {
   showView("tools");
   renderToolList();
   renderCommandForm(command);
-  if (focusForm) elements.commandTitle.focus({ preventScroll: true });
+  if (focusForm) elements.commandTitle.focus({ preventScroll: false });
 }
 
 function isBasicField(field) {

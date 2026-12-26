@@ -3,7 +3,10 @@
 I use Studio when I want the CLI's checks without remembering every option. It runs the same
 commands as the terminal and keeps file access inside one selected directory.
 
-![Studio transcription workflow](assets/studio-overview.svg)
+<picture>
+  <source media="(max-width: 700px)" srcset="assets/studio-mobile.png">
+  <img src="assets/studio-home.png" alt="LingoMux Studio home screen with local tool status and common subtitle workflows">
+</picture>
 
 ## Start with a workspace
 
