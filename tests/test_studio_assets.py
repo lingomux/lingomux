@@ -113,6 +113,12 @@ def test_studio_client_has_accessible_local_controls() -> None:
     assert 'document.createElement("li")' in script
     assert "function updateDirectionToggle()" in script
     assert "function announceJobChanges(jobs)" in script
+    assert "function captureJobViewState()" in script
+    assert "function restoreJobViewState(viewState)" in script
+    assert "const jobsChanged = JSON.stringify(state.jobs)" in script
+    assert "2 ** state.jobPollFailures" in script
+    assert "const sequence = ++state.pathSequence" in script
+    assert "window.history.pushState" in script
     assert ":focus-visible" in css
     assert "prefers-reduced-motion" in css
     assert "var(--muted)" not in css

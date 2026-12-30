@@ -45,9 +45,11 @@ const state = {
   jobs: [],
   jobsLoading: false,
   jobsTimer: null,
+  jobPollFailures: 0,
   commandDrafts: new Map(),
   pathField: null,
   pathListing: null,
+  pathSequence: 0,
   lastDirectory: ".",
   pendingOperation: null,
   pendingRisks: [],
@@ -355,7 +357,9 @@ function showView(viewName, updateHash = true) {
     if (active) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   });
-  if (updateHash) window.history.replaceState({}, document.title, `#${viewName}`);
+  if (updateHash && window.location.hash !== `#${viewName}`) {
+    window.history.pushState({}, document.title, `#${viewName}`);
+  }
   document.querySelector("#main-content").focus({ preventScroll: true });
 }
 
@@ -809,15 +813,21 @@ async function refreshJobs(showErrors = false) {
     const changedJobs = refreshedJobs.filter((job) => (
       previousStatuses.has(job.job_id) && previousStatuses.get(job.job_id) !== job.status
     ));
+    const jobsChanged = JSON.stringify(state.jobs) !== JSON.stringify(refreshedJobs);
     state.jobs = refreshedJobs;
-    renderJobs();
-    renderRecentJobs();
+    state.jobPollFailures = 0;
+    if (jobsChanged) {
+      renderJobs();
+      renderRecentJobs();
+    }
     announceJobChanges(changedJobs);
   } catch (error) {
+    state.jobPollFailures += 1;
     if (showErrors) showToast(normalizedError(error, "Could not refresh jobs."), true);
   } finally {
     state.jobsLoading = false;
-    scheduleJobPoll(state.jobs.some((job) => ACTIVE_JOB_STATES.has(job.status)) ? 1200 : 5000);
+    const baseDelay = state.jobs.some((job) => ACTIVE_JOB_STATES.has(job.status)) ? 1200 : 5000;
+    scheduleJobPoll(Math.min(baseDelay * (2 ** state.jobPollFailures), 30000));
   }
 }
 
@@ -835,6 +845,7 @@ function scheduleJobPoll(delay) {
 }
 
 function renderJobs() {
+  const viewState = captureJobViewState();
   elements.jobList.replaceChildren();
   const activeCount = state.jobs.filter((job) => ACTIVE_JOB_STATES.has(job.status)).length;
   elements.navJobCount.hidden = activeCount === 0;
@@ -854,6 +865,36 @@ function renderJobs() {
     return;
   }
   visible.forEach((job) => elements.jobList.append(createJobCard(job)));
+  restoreJobViewState(viewState);
+}
+
+function captureJobViewState() {
+  const openOutputs = new Set();
+  elements.jobList.querySelectorAll(".job-card[data-job-id]").forEach((card) => {
+    if (card.querySelector(".job-output[open]")) openOutputs.add(card.dataset.jobId);
+  });
+  const active = document.activeElement;
+  const activeCard = active?.closest?.(".job-card[data-job-id]");
+  return {
+    openOutputs,
+    focusJobId: activeCard?.dataset.jobId || null,
+    focusKey: active?.dataset?.jobFocus || null,
+  };
+}
+
+function restoreJobViewState(viewState) {
+  elements.jobList.querySelectorAll(".job-card[data-job-id]").forEach((card) => {
+    if (viewState.openOutputs.has(card.dataset.jobId)) {
+      const output = card.querySelector(".job-output:not([hidden])");
+      if (output) output.open = true;
+    }
+  });
+  if (!viewState.focusJobId || !viewState.focusKey) return;
+  const card = [...elements.jobList.querySelectorAll(".job-card[data-job-id]")]
+    .find((item) => item.dataset.jobId === viewState.focusJobId);
+  const control = [...(card?.querySelectorAll("[data-job-focus]") || [])]
+    .find((item) => item.dataset.jobFocus === viewState.focusKey);
+  if (control && !control.disabled) control.focus({preventScroll: true});
 }
 
 function createJobCard(job) {
@@ -902,6 +943,7 @@ function createJobCard(job) {
     artifacts.forEach((artifact, index) => {
       const link = document.createElement("a");
       link.className = "artifact-link";
+      link.dataset.jobFocus = `artifact-${index}`;
       link.href = `${API}/jobs/${encodeURIComponent(job.job_id)}/artifacts/${index}`;
       link.download = artifact.name;
       const name = document.createElement("strong");
@@ -919,12 +961,14 @@ function createJobCard(job) {
   edit.type = "button";
   edit.className = "secondary-button";
   edit.dataset.editJob = job.job_id;
+  edit.dataset.jobFocus = "edit";
   edit.textContent = "Edit settings";
   actions.append(edit);
   const copy = document.createElement("button");
   copy.type = "button";
   copy.className = "secondary-button";
   copy.dataset.copyJob = job.job_id;
+  copy.dataset.jobFocus = "copy";
   copy.textContent = "Copy command";
   actions.append(copy);
   if (ACTIVE_JOB_STATES.has(job.status)) {
@@ -932,6 +976,7 @@ function createJobCard(job) {
     cancel.type = "button";
     cancel.className = "danger-button";
     cancel.dataset.cancelJob = job.job_id;
+    cancel.dataset.jobFocus = "cancel";
     cancel.textContent = job.status === "cancel_requested" ? "Stopping" : "Cancel job";
     cancel.disabled = job.status === "cancel_requested";
     actions.append(cancel);
@@ -1024,15 +1069,18 @@ async function openPathPicker(fieldName) {
 }
 
 async function loadPathListing(relativePath) {
+  const sequence = ++state.pathSequence;
   elements.pathList.replaceChildren(createEmptyNote("Reading workspace folder"));
   elements.pathActions.replaceChildren();
   elements.pathMessage.textContent = "";
   try {
     const listing = await apiRequest(`${API}/files?path=${encodeURIComponent(relativePath || ".")}`);
+    if (sequence !== state.pathSequence) return;
     state.pathListing = listing;
     state.lastDirectory = listing.path;
     renderPathListing(listing);
   } catch (error) {
+    if (sequence !== state.pathSequence) return;
     elements.pathList.replaceChildren();
     elements.pathMessage.textContent = normalizedError(error, "Could not read this workspace folder.");
     elements.pathMessage.className = "inline-message error";

@@ -1442,6 +1442,7 @@ main {
 .path-dialog {
   width: min(720px, calc(100vw - 28px));
   max-height: min(760px, calc(100vh - 28px));
+  flex-direction: column;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--line-strong);
@@ -1449,6 +1450,10 @@ main {
   background: var(--surface);
   box-shadow: var(--shadow);
   color: var(--text);
+}
+
+.path-dialog[open] {
+  display: flex;
 }
 
 .risk-dialog {
@@ -1535,7 +1540,8 @@ main {
 
 .path-list {
   display: grid;
-  max-height: 470px;
+  min-height: 0;
+  flex: 1 1 auto;
   overflow-y: auto;
   margin: 0;
   padding: 12px 14px 18px;
