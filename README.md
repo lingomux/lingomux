@@ -1,72 +1,69 @@
 # LingoMux
 
 [![CI](https://github.com/lingomux/lingomux/actions/workflows/ci.yml/badge.svg)](https://github.com/lingomux/lingomux/actions/workflows/ci.yml)
-[![Release v0.1.0a1](https://img.shields.io/badge/release-v0.1.0a1-72e2b4)](https://github.com/lingomux/lingomux/releases/tag/v0.1.0a1)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-72e2b4)](https://www.python.org/)
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-72e2b4)](LICENSE)
+[![Release v0.1.0a1](https://img.shields.io/badge/release-v0.1.0a1-3567bd)](https://github.com/lingomux/lingomux/releases/tag/v0.1.0a1)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3567bd)](https://www.python.org/)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-3567bd)](LICENSE)
 
-LingoMux adds a missing subtitle language to a video as a selectable track, then checks that the finished media still contains the original streams.
-
-![LingoMux subtitle workflow](docs/assets/lingomux-workflow.svg)
+LingoMux adds missing subtitle languages as selectable tracks or hard subtitles, then reopens the finished media and checks its streams.
 
 I started this project because the job still requires several disconnected tools. You inspect the container, find or create source text, fix timing, translate dialogue, check subtitle rules, call FFmpeg, and reopen the result. LingoMux turns that work into one inspectable pipeline while keeping every stage available as its own command.
 
 > [!IMPORTANT]
-> LingoMux is pre-alpha software. Keep source media and subtitle backups. Speech recognition,
+> LingoMux is public alpha software. Keep source media and subtitle backups. Speech recognition,
 > provider matching, bitmap OCR, and timing checks still need human review before publication.
+
+## Quick start
+
+Install [uv](https://docs.astral.sh/uv/) and put
+[FFmpeg and ffprobe](https://ffmpeg.org/download.html) on `PATH` first. Then install the public
+wheel as an isolated command-line tool and check the required local programs:
+
+```console
+uv tool install "https://github.com/lingomux/lingomux/releases/download/v0.1.0a1/lingomux-0.1.0a1-py3-none-any.whl"
+lingomux doctor
+```
+
+Burn an existing local or embedded Persian subtitle without contacting a provider or hosted model:
+
+```powershell
+lingomux auto-burn "Example.Show.S03E05.mkv" -l fa
+```
+
+Or open the same commands in the local Studio:
+
+```powershell
+lingomux ui --workspace "C:\Videos"
+```
+
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/assets/studio-mobile.png">
+  <img src="docs/assets/studio-home.png" alt="LingoMux Studio home screen with local tool status and common subtitle workflows">
+</picture>
+
+*Studio checks local tools first and labels workflows that need network access or a model download.*
 
 ## What works today
 
-| Capability | Command | Status |
-| --- | --- | --- |
-| Check required tools | `doctor` | Available |
-| Inspect streams and chapters | `inspect` | Available |
-| Validate an embedded text track | `validate` | Available |
-| Choose a language and track subtype | `plan` | Available |
-| Extract embedded text | `extract` | Available |
-| Create SRT from local audio | `transcribe` | Available through installed Whisper |
-| Create word-timed SRT with faster-whisper | `transcribe-fast` | Available through an installed Python package |
-| Create aligned SRT with WhisperX | `transcribe-whisperx` | Available through an installed Python package |
-| Fit timing to an SRT reference | `sync` | Available |
-| Fit coarse timing to speech activity | `sync-audio` | Available |
-| Translate with nearby cue context | `translate` | Available through Ollama or offline Argos packages |
-| Check subtitle quality | `lint` | Available, including Persian rules |
-| Set font and layout preferences | `style` | Available through ASS |
-| Burn subtitles into video | `burn` | Available with checked H.264 or H.265 encoding |
-| Find, build, and burn a target subtitle automatically | `auto-burn` | Available through retrieval, offline translation, or optional Whisper |
-| Add a selectable media track | `mux` | Available for MKV, MP4, M4V, and MOV |
-| Verify a finished container | `verify` | Available |
-| Verify a job manifest and artifacts | `verify-manifest` | Available |
-| Upgrade a version 3 manifest | `migrate-manifest` | Available |
-| Run the embedded text path | `run` | Available |
-| Run audio through translation in one command | `speech` | Available through installed Whisper |
-| Search OpenSubtitles by local file | `search-subtitles` | Available with an API key and network consent |
-| Search OpenSubtitles by film or episode name | `search-title` | Available with an API key and network consent |
-| Download a ranked match by file or name | `fetch-subtitle`, `fetch-title` | Available with an API key and network consent |
-| Find, validate, and optionally sync a subtitle | `acquire` | Available with an API key and network consent |
-| Convert a bitmap track with Tesseract | `ocr` | Available with Tesseract language data |
-| Review SRT beside local video | `review` | Available on a token-guarded loopback server |
-| Run guided workflows in a local app | `ui` | Available for every CLI command |
-| Control Studio from a phone | `mobile` | Available through an SSH port forward |
+| Goal | Main commands |
+| --- | --- |
+| Find or create subtitle text | `extract`, `transcribe`, `transcribe-fast`, `transcribe-whisperx`, `ocr`, `search-subtitles`, `acquire` |
+| Translate and synchronize cues | `translate`, `sync`, `sync-audio`, `lint`, `style` |
+| Package subtitles | `auto-burn`, `burn`, `mux`, `run`, `speech` |
+| Inspect and verify media | `doctor`, `inspect`, `plan`, `validate`, `verify`, `verify-manifest`, `review`, `ui` |
 
-The current release target is local media with at least one embedded text subtitle in a known source language. Persian is the first target profile, but the timed document and provider contracts use BCP 47 language tags.
+See the [command status table](docs/commands.md) for requirements and current availability.
+
+The public alpha handles local media with sidecar, embedded, provider, speech, or bitmap subtitle
+sources. Persian is the first target profile, while timed documents and provider contracts use BCP
+47 language tags.
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A[Inspect] --> B{Target track exists?}
-    B -->|Yes| C[Validate or stop]
-    B -->|No| D{Text source exists?}
-    D -->|Yes| E[Extract SRT]
-    D -->|No| F[Transcribe with installed Whisper]
-    E --> G[Translate gap-bounded cue batches]
-    F --> G
-    G --> H[Lint target text]
-    H --> I[Mux new MKV]
-    I --> J[Round-trip and verify]
-    J --> K[Commit media, sidecar, and manifest]
-```
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/assets/lingomux-workflow-mobile.svg">
+  <img src="docs/assets/lingomux-workflow.svg" alt="Five stages from media inspection through subtitle source selection, translation, packaging, and verification">
+</picture>
 
 Translation providers receive stable cue IDs, source text, nearby dialogue, a register, and glossary entries. They do not receive timestamps or file paths. Only application code can change timing or construct media commands.
 
@@ -89,18 +86,11 @@ stay disabled unless `--allow-model-download` is present. `mkvmerge` is also opt
 
 The `burn` command requires an FFmpeg build with the libass `ass` filter. Common FFmpeg packages include it. FFmpeg reports a direct filter error when a local build does not.
 
-## Install the public alpha
+## Release files
 
-Install the published wheel as an isolated command-line tool:
-
-```console
-uv tool install "https://github.com/lingomux/lingomux/releases/download/v0.1.0a1/lingomux-0.1.0a1-py3-none-any.whl"
-lingomux doctor
-```
-
-This works in CMD, PowerShell, and POSIX shells. The release page also contains the source archive,
-CycloneDX dependency inventory, and SHA-256 checksums. Optional translation, speech recognition,
-and OCR engines are installed separately on the same computer.
+The release page contains the installable wheel, source archive, CycloneDX dependency inventory,
+and SHA-256 checksums. Optional translation, speech recognition, and OCR engines are installed
+separately on the same computer.
 
 See the [v0.1.0a1 release](https://github.com/lingomux/lingomux/releases/tag/v0.1.0a1) for
 known limits before processing important media.
@@ -209,13 +199,6 @@ the source, which is rejected.
 Studio exposes the CLI through a local browser interface. Choose the directory that contains the
 media and subtitle files you want to work with:
 
-<picture>
-  <source media="(max-width: 700px)" srcset="docs/assets/studio-mobile.png">
-  <img src="docs/assets/studio-home.png" alt="LingoMux Studio home screen with local tool status and common subtitle workflows">
-</picture>
-
-*Studio checks local tools first and labels workflows that need network access or a model download.*
-
 ```powershell
 lingomux ui --workspace "C:\Videos"
 ```
@@ -224,7 +207,12 @@ The app reports installed tools, presents common workflows, and builds each form
 CLI command schema. It shows copyable PowerShell, Command Prompt, and POSIX commands before a job
 starts. Completed outputs appear as downloads on the job card.
 
-![Auto Burn command form with local paths, Persian selected, and an exact PowerShell preview](docs/assets/studio-command.png)
+<a href="docs/assets/studio-command.png">
+  <picture>
+    <source media="(max-width: 700px)" srcset="docs/assets/studio-command-mobile.png">
+    <img src="docs/assets/studio-command.png" alt="Auto Burn form with local paths and Persian selected">
+  </picture>
+</a>
 
 *Every form shows the local command before it can start a job.*
 
@@ -252,69 +240,7 @@ forward in the phone's SSH client, then open the URL in the phone browser. Studi
 `127.0.0.1`; only the exact forwarded loopback port is accepted. See the
 [mobile guide](docs/mobile.md) for setup, security boundaries, and the separate review tunnel.
 
-## Use it as a Python library
-
-The supported top-level API exposes automatic hard subtitles, planning, both translated subtitle
-pipelines, manifest schema loading, and manifest verification. Media and subtitle stage services
-stay in their named packages:
-
-```python
-from pathlib import Path
-
-from lingomux import plan_pipeline
-from lingomux.media import validate_subtitle_track
-
-media = Path("film.mkv")
-plan = plan_pipeline(media, source_language="en", target_language="fa")
-track_report = validate_subtitle_track(media, stream_index=2, strict=True)
-
-if not track_report.passed:
-    raise RuntimeError("The selected subtitle track needs review")
-```
-
-The automatic library path uses the same local, embedded, provider, offline translation,
-transcription, encoding, and verification logic as `auto-burn`. Factories stay lazy, so a local
-target does not initialize a provider or translation engine:
-
-```python
-from pathlib import Path
-
-from lingomux import burn_automatically
-from lingomux.acquisition import ProviderNetworkPolicy, opensubtitles_from_environment
-from lingomux.translation import ArgosProvider
-
-policy = ProviderNetworkPolicy(allow_network=True)
-result = burn_automatically(
-    Path("film.mkv"),
-    language="fa",
-    provider_factory=lambda: opensubtitles_from_environment(policy=policy),
-    translation_provider_factory=ArgosProvider,
-)
-print(result.output, result.timings.total_seconds)
-```
-
-Public packages include a `py.typed` marker, so type checkers can inspect their annotations.
-`LingoMuxError` is the stable base exception for application error handling.
-
-Acquisition is also available as a typed service:
-
-```python
-from pathlib import Path
-
-from lingomux.acquisition import (
-    ProviderNetworkPolicy,
-    acquire_media_subtitle,
-    opensubtitles_from_environment,
-)
-
-provider = opensubtitles_from_environment(
-    policy=ProviderNetworkPolicy(allow_network=True),
-)
-report = acquire_media_subtitle(provider, Path("film.mkv"), language="fa")
-print(report.output)
-```
-
-## One-command example
+## Add a selectable subtitle track
 
 First inspect the proposed work. `plan` never changes a file or contacts a provider.
 
@@ -727,6 +653,68 @@ Verification checks:
 `mux --default` stops if a source subtitle is already default because changing an original
 track's disposition would break stream-preservation guarantees.
 
+## Use it as a Python library
+
+The supported top-level API exposes automatic hard subtitles, planning, both translated subtitle
+pipelines, manifest schema loading, and manifest verification. Media and subtitle stage services
+stay in their named packages:
+
+```python
+from pathlib import Path
+
+from lingomux import plan_pipeline
+from lingomux.media import validate_subtitle_track
+
+media = Path("film.mkv")
+plan = plan_pipeline(media, source_language="en", target_language="fa")
+track_report = validate_subtitle_track(media, stream_index=2, strict=True)
+
+if not track_report.passed:
+    raise RuntimeError("The selected subtitle track needs review")
+```
+
+The automatic library path uses the same local, embedded, provider, offline translation,
+transcription, encoding, and verification logic as `auto-burn`. Factories stay lazy, so a local
+target does not initialize a provider or translation engine:
+
+```python
+from pathlib import Path
+
+from lingomux import burn_automatically
+from lingomux.acquisition import ProviderNetworkPolicy, opensubtitles_from_environment
+from lingomux.translation import ArgosProvider
+
+policy = ProviderNetworkPolicy(allow_network=True)
+result = burn_automatically(
+    Path("film.mkv"),
+    language="fa",
+    provider_factory=lambda: opensubtitles_from_environment(policy=policy),
+    translation_provider_factory=ArgosProvider,
+)
+print(result.output, result.timings.total_seconds)
+```
+
+Public packages include a `py.typed` marker, so type checkers can inspect their annotations.
+`LingoMuxError` is the stable base exception for application error handling.
+
+Acquisition is also available as a typed service:
+
+```python
+from pathlib import Path
+
+from lingomux.acquisition import (
+    ProviderNetworkPolicy,
+    acquire_media_subtitle,
+    opensubtitles_from_environment,
+)
+
+provider = opensubtitles_from_environment(
+    policy=ProviderNetworkPolicy(allow_network=True),
+)
+report = acquire_media_subtitle(provider, Path("film.mkv"), language="fa")
+print(report.output)
+```
+
 ## Acquire, OCR, and review
 
 Inspect provider terms, attribution, cache expiry, retry limits, and quota handling without a key
@@ -824,8 +812,8 @@ Saves use the file revision loaded by the page and reject an external change. Re
 currently writes SRT only.
 
 <picture>
-  <source media="(max-width: 700px)" srcset="docs/assets/review-ui-mobile.png">
-  <img src="docs/assets/review-ui.png" alt="LingoMux subtitle review editor with local video, cue timing fields, search, and quality counts">
+  <source media="(max-width: 700px)" srcset="docs/assets/review-ui-mobile.jpg">
+  <img src="docs/assets/review-ui.jpg" alt="LingoMux subtitle review editor with local video, cue timing fields, search, and quality counts">
 </picture>
 
 ## Job manifest

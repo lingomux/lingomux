@@ -72,7 +72,12 @@ Basic fields contain required paths and the choices used most often. Advanced se
 model, timeout, formatting, verification, and output controls. Studio obtains defaults, numeric
 bounds, choices, help text, and boolean pairs from the Typer command definitions.
 
-![Auto Burn command form with local paths, Persian selected, and an exact PowerShell preview](assets/studio-command.png)
+<a href="assets/studio-command.png">
+  <picture>
+    <source media="(max-width: 700px)" srcset="assets/studio-command-mobile.png">
+    <img src="assets/studio-command.png" alt="Auto Burn form with local paths and Persian selected">
+  </picture>
+</a>
 
 The preview can target:
 
@@ -119,7 +124,7 @@ records its default source transcript and translated SRT.
 
 ## Persian and RTL use
 
-Choose **Use RTL layout** to move navigation and form flow to the right. Text inputs use automatic
+Choose **RTL** in the workspace header to move navigation and form flow to the right. Text inputs use automatic
 direction, while command previews and logs retain terminal-friendly direction. Language fields
 accept BCP 47 tags such as `fa`, `fa-IR`, `en`, and `zh-Hans`.
 
@@ -128,7 +133,7 @@ punctuation, digits, and timing while watching the media.
 
 ## Current boundary
 
-Studio covers every current CLI command, but some terminal reports are still plain text. Media
+Studio covers every processing and inspection command, but some terminal reports are still plain text. Media
 inspection does not yet populate track selectors automatically. Provider search does not yet offer
 a visual candidate approval table. Subtitle style controls do not yet render a live sample. These
 items remain in the contribution backlog rather than being represented as finished behavior.

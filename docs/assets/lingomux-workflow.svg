@@ -3,53 +3,53 @@
   <desc id="description">A five-stage workflow that inspects media, selects a subtitle source, translates and checks text, packages the subtitle, and verifies the finished media.</desc>
   <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#071410"/>
-      <stop offset="1" stop-color="#0c211b"/>
+      <stop offset="0" stop-color="#080e18"/>
+      <stop offset="1" stop-color="#111c2f"/>
     </linearGradient>
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="160%">
       <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000000" flood-opacity="0.24"/>
     </filter>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
-      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#63d6ad"/>
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#78a9ff"/>
     </marker>
     <style>
       .text { font-family: Inter, "Segoe UI", Arial, sans-serif; }
-      .label { fill: #8da79d; font-size: 18px; font-weight: 700; letter-spacing: 2px; }
-      .heading { fill: #f4fbf8; font-size: 32px; font-weight: 750; }
-      .detail { fill: #b8cbc4; font-size: 18px; font-weight: 500; }
-      .step { fill: #132b24; stroke: #285043; stroke-width: 2; }
-      .step-number { fill: #071410; font-size: 17px; font-weight: 800; }
-      .step-title { fill: #effaf6; font-size: 24px; font-weight: 750; }
-      .step-copy { fill: #a9c0b7; font-size: 17px; font-weight: 500; }
-      .pill { fill: #17372d; stroke: #2c5f4e; stroke-width: 1.5; }
-      .pill-text { fill: #c7ddd5; font-size: 15px; font-weight: 650; }
+      .label { fill: #91a4c6; font-size: 18px; font-weight: 700; letter-spacing: 2px; }
+      .heading { fill: #f6f8fc; font-size: 32px; font-weight: 750; }
+      .detail { fill: #b7c4db; font-size: 18px; font-weight: 500; }
+      .step { fill: #111927; stroke: #2a3d5c; stroke-width: 2; }
+      .step-number { fill: #080e18; font-size: 17px; font-weight: 800; }
+      .step-title { fill: #eef3fb; font-size: 24px; font-weight: 750; }
+      .step-copy { fill: #9daec8; font-size: 17px; font-weight: 500; }
+      .pill { fill: #17243a; stroke: #34517c; stroke-width: 1.5; }
+      .pill-text { fill: #c7d5eb; font-size: 15px; font-weight: 650; }
     </style>
   </defs>
 
   <rect width="1600" height="720" rx="34" fill="url(#background)"/>
-  <circle cx="1430" cy="95" r="220" fill="#174b3c" opacity="0.24"/>
-  <circle cx="120" cy="680" r="250" fill="#0e3b30" opacity="0.35"/>
+  <circle cx="1430" cy="95" r="220" fill="#1d3f73" opacity="0.24"/>
+  <circle cx="120" cy="680" r="250" fill="#162f56" opacity="0.35"/>
 
   <g class="text">
     <g transform="translate(78 64)">
       <g aria-hidden="true">
-        <rect width="52" height="52" rx="15" fill="#63d6ad"/>
-        <rect x="12" y="13" width="28" height="7" rx="3.5" fill="#071410"/>
-        <rect x="12" y="24" width="20" height="7" rx="3.5" fill="#071410"/>
-        <rect x="12" y="35" width="24" height="5" rx="2.5" fill="#071410" opacity="0.72"/>
+        <rect width="52" height="52" rx="15" fill="#78a9ff"/>
+        <rect x="12" y="13" width="28" height="7" rx="3.5" fill="#080e18"/>
+        <rect x="12" y="24" width="20" height="7" rx="3.5" fill="#080e18"/>
+        <rect x="12" y="35" width="24" height="5" rx="2.5" fill="#080e18" opacity="0.72"/>
       </g>
       <text x="72" y="19" class="label">LINGOMUX</text>
       <text x="72" y="51" class="heading">From source evidence to a verified subtitle track</text>
     </g>
 
-    <path d="M 327 334 H 370" fill="none" stroke="#63d6ad" stroke-width="4" marker-end="url(#arrow)"/>
-    <path d="M 609 334 H 652" fill="none" stroke="#63d6ad" stroke-width="4" marker-end="url(#arrow)"/>
-    <path d="M 891 334 H 934" fill="none" stroke="#63d6ad" stroke-width="4" marker-end="url(#arrow)"/>
-    <path d="M 1173 334 H 1216" fill="none" stroke="#63d6ad" stroke-width="4" marker-end="url(#arrow)"/>
+    <path d="M 327 334 H 370" fill="none" stroke="#78a9ff" stroke-width="4" marker-end="url(#arrow)"/>
+    <path d="M 609 334 H 652" fill="none" stroke="#78a9ff" stroke-width="4" marker-end="url(#arrow)"/>
+    <path d="M 891 334 H 934" fill="none" stroke="#78a9ff" stroke-width="4" marker-end="url(#arrow)"/>
+    <path d="M 1173 334 H 1216" fill="none" stroke="#78a9ff" stroke-width="4" marker-end="url(#arrow)"/>
 
     <g transform="translate(74 205)" filter="url(#shadow)">
       <rect class="step" width="254" height="270" rx="22"/>
-      <circle cx="38" cy="39" r="21" fill="#63d6ad"/>
+      <circle cx="38" cy="39" r="21" fill="#78a9ff"/>
       <text x="38" y="45" text-anchor="middle" class="step-number">01</text>
       <text x="24" y="94" class="step-title">Inspect media</text>
       <text x="24" y="130" class="step-copy">Read streams, chapters,</text>
@@ -64,7 +64,7 @@
 
     <g transform="translate(356 205)" filter="url(#shadow)">
       <rect class="step" width="254" height="270" rx="22"/>
-      <circle cx="38" cy="39" r="21" fill="#63d6ad"/>
+      <circle cx="38" cy="39" r="21" fill="#78a9ff"/>
       <text x="38" y="45" text-anchor="middle" class="step-number">02</text>
       <text x="24" y="94" class="step-title">Select a source</text>
       <text x="24" y="130" class="step-copy">Use text, speech, provider</text>
@@ -79,7 +79,7 @@
 
     <g transform="translate(638 205)" filter="url(#shadow)">
       <rect class="step" width="254" height="270" rx="22"/>
-      <circle cx="38" cy="39" r="21" fill="#63d6ad"/>
+      <circle cx="38" cy="39" r="21" fill="#78a9ff"/>
       <text x="38" y="45" text-anchor="middle" class="step-number">03</text>
       <text x="24" y="94" class="step-title">Translate and check</text>
       <text x="24" y="130" class="step-copy">Preserve cue identity, then</text>
@@ -94,7 +94,7 @@
 
     <g transform="translate(920 205)" filter="url(#shadow)">
       <rect class="step" width="254" height="270" rx="22"/>
-      <circle cx="38" cy="39" r="21" fill="#63d6ad"/>
+      <circle cx="38" cy="39" r="21" fill="#78a9ff"/>
       <text x="38" y="45" text-anchor="middle" class="step-number">04</text>
       <text x="24" y="94" class="step-title">Package output</text>
       <text x="24" y="130" class="step-copy">Add a selectable track or</text>
@@ -109,7 +109,7 @@
 
     <g transform="translate(1202 205)" filter="url(#shadow)">
       <rect class="step" width="324" height="270" rx="22"/>
-      <circle cx="38" cy="39" r="21" fill="#63d6ad"/>
+      <circle cx="38" cy="39" r="21" fill="#78a9ff"/>
       <text x="38" y="45" text-anchor="middle" class="step-number">05</text>
       <text x="24" y="94" class="step-title">Verify the result</text>
       <text x="24" y="130" class="step-copy">Reopen the media and compare</text>
@@ -123,13 +123,13 @@
     </g>
 
     <g transform="translate(74 540)">
-      <rect width="1452" height="104" rx="20" fill="#0b1d18" stroke="#21483c" stroke-width="2"/>
-      <circle cx="36" cy="52" r="7" fill="#63d6ad"/>
+      <rect width="1452" height="104" rx="20" fill="#0c1421" stroke="#263c5f" stroke-width="2"/>
+      <circle cx="36" cy="52" r="7" fill="#78a9ff"/>
       <text x="56" y="44" class="detail">Local processing by default</text>
       <text x="56" y="68" class="step-copy">Media and model inputs stay on this computer.</text>
       <text x="56" y="90" class="step-copy">Network actions need explicit approval.</text>
-      <line x1="726" y1="18" x2="726" y2="86" stroke="#21483c" stroke-width="2"/>
-      <circle cx="768" cy="52" r="7" fill="#63d6ad"/>
+      <line x1="726" y1="18" x2="726" y2="86" stroke="#263c5f" stroke-width="2"/>
+      <circle cx="768" cy="52" r="7" fill="#78a9ff"/>
       <text x="788" y="44" class="detail">Human review remains required</text>
       <text x="788" y="68" class="step-copy">Automated checks find structural errors.</text>
       <text x="788" y="90" class="step-copy">A reviewer approves dialogue for publication.</text>

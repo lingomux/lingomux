@@ -616,12 +616,12 @@ lingomux review film.mp4 film.fa.srt -l fa
 
 The desktop layout keeps video beside timed text:
 
-![Desktop subtitle review](assets/review-ui.png)
+![Desktop subtitle review](assets/review-ui.jpg)
 
 At a narrow viewport, controls and cue fields stack. The example below shows filtered cues with the
 editor in RTL layout:
 
-![Mobile subtitle review](assets/review-ui-mobile.png)
+![Mobile subtitle review](assets/review-ui-mobile.jpg)
 
 The browser page never receives a filesystem path for media access. It requests a token-checked
 media route with HTTP ranges, and the server maps that route to the selected local file.

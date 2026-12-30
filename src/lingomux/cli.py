@@ -90,7 +90,7 @@ from lingomux.translation import (
 
 app = typer.Typer(
     add_completion=False,
-    help="Build and verify selectable translated subtitle tracks.",
+    help="Build and verify selectable tracks and hard subtitles.",
     no_args_is_help=True,
     pretty_exceptions_enable=False,
 )

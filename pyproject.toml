@@ -5,13 +5,13 @@ build-backend = "hatchling.build"
 [project]
 name = "lingomux"
 version = "0.1.0a1"
-description = "Build and verify selectable translated subtitle tracks"
+description = "Build and verify selectable tracks and hard subtitles"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 keywords = ["subtitles", "translation", "ffmpeg", "persian", "matroska"]
 classifiers = [
-  "Development Status :: 2 - Pre-Alpha",
+  "Development Status :: 3 - Alpha",
   "Environment :: Console",
   "License :: OSI Approved :: Apache Software License",
   "Operating System :: OS Independent",

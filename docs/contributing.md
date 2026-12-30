@@ -1,6 +1,6 @@
 # Contributing to LingoMux
 
-LingoMux is pre-alpha software. Small changes should be easy to review, but media handling,
+LingoMux is public alpha software. Small changes should be easy to review, but media handling,
 provider boundaries, and subtitle correctness need evidence. This guide covers the local
 repository workflow. The organization-wide [contribution guide](https://github.com/lingomux/.github/blob/main/CONTRIBUTING.md)
 still governs issue scope and pull request process.

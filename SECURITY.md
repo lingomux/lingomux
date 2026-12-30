@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-LingoMux is pre-alpha software. Security fixes are applied to the latest commit on `main`.
+LingoMux is public alpha software. Security fixes are applied to the latest commit on `main`.
 Older commits and local forks do not receive separate security updates yet.
 
 ## Reporting a vulnerability
