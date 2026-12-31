@@ -132,8 +132,9 @@ def test_persian_windows_download_is_published_as_utf8(tmp_path: Path, archived:
     policy = SubtitleDownloadPolicy(source_encoding=SubtitleDownloadEncoding.WINDOWS_1256)
     prepared = prepare_subtitle_download(result, tmp_path / "work", policy=policy)
 
-    output = write_subtitle_download(prepared.result, tmp_path / "Example.fa.srt", policy=policy)
+    output = write_subtitle_download(prepared.result, tmp_path / "Example.fa.srt")
 
+    assert prepared.result.content == subtitle.encode("utf-8")
     assert output.read_bytes() == subtitle.encode("utf-8")
     assert prepared.archive_member == ("release/Example.fa.srt" if archived else None)
 

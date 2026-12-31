@@ -54,12 +54,17 @@ def prepare_subtitle_download(
     archive_member: str | None = None,
     policy: SubtitleDownloadPolicy | None = None,
 ) -> PreparedSubtitleDownload:
+    """Select a download and return supported text as UTF-8 bytes."""
     rules = policy or SubtitleDownloadPolicy()
     _validate_download_size(result, rules)
     suffix = Path(result.file_name).suffix.casefold()
     if suffix != ".zip":
         if archive_member is not None:
             raise InvalidInputError("Archive member selection requires a ZIP download")
+        if suffix in PARSEABLE_DOWNLOAD_SUFFIXES:
+            normalized = _utf8_content(result.content, Path(result.file_name), rules)
+            if normalized != result.content:
+                result = result.model_copy(update={"content": normalized})
         return PreparedSubtitleDownload(result=result, archive_member=None)
 
     try:
@@ -107,7 +112,7 @@ def prepare_subtitle_download(
         update={
             "file_name": Path(selected.path).name,
             "media_type": DOWNLOAD_MEDIA_TYPES[selected.suffix],
-            "content": content,
+            "content": normalized,
         }
     )
     return PreparedSubtitleDownload(result=prepared, archive_member=selected.path)

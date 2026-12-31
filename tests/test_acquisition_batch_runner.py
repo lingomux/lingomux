@@ -124,6 +124,19 @@ def test_batch_publishes_legacy_downloads_as_utf8(tmp_path: Path) -> None:
     for item in run.items:
         assert Path(item.output_paths[0]).read_bytes() == text.encode("utf-8")
 
+    resumed_provider = FixtureProvider(permanent_failure=True)
+    rerun = acquire_directory_subtitles(
+        resumed_provider,
+        tmp_path,
+        language="fa",
+        source_encoding=SubtitleDownloadEncoding.WINDOWS_1256,
+    )
+
+    assert rerun.completed_count == 2
+    assert resumed_provider.search_calls == resumed_provider.download_calls == 0
+    for item in rerun.items:
+        assert Path(item.output_paths[0]).read_bytes() == text.encode("utf-8")
+
 
 def test_batch_runner_downloads_series_and_writes_atomic_state(tmp_path: Path) -> None:
     write_series(tmp_path)

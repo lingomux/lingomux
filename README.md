@@ -781,8 +781,9 @@ lingomux acquire film.mkv -l fa --archive-member "release/film.fa.srt" --allow-n
 The selected member is extracted under a temporary directory, parsed, checked, and published as
 the sidecar. `fetch-subtitle` still saves the original ZIP when its output path ends in `.zip`.
 For a known Windows-1256 or Windows-1252 subtitle, pass `--source-encoding` to `acquire`,
-`acquire-batch`, `fetch-subtitle`, or `fetch-title`. Text is saved as UTF-8. The default does not
-guess encodings.
+`acquire-batch`, `fetch-subtitle`, or `fetch-title`. SRT, ASS, SSA, and WebVTT are saved as UTF-8.
+Raw `.sub` files and ZIP archives saved as-is are not converted. The default does not guess
+encodings.
 
 Requests use a fixed HTTPS host list, response limits, a timeout, and explicit network consent.
 Downloaded names, timed text, archives, and output extensions are checked before atomic

@@ -155,6 +155,9 @@ def acquire_media_subtitle(
                 archive_member=archive_member,
                 policy=download_policy,
             )
+            publication_policy = SubtitleDownloadPolicy(
+                maximum_download_bytes=request_limits.max_download_bytes,
+            )
             selected_download = prepared.result
             source_suffix = Path(selected_download.file_name).suffix.casefold()
             default_name = f"{source.stem}.{search.request.language}{source_suffix}"
@@ -176,7 +179,7 @@ def acquire_media_subtitle(
             staged_download = write_subtitle_download(
                 selected_download,
                 work / f"downloaded{source_suffix}",
-                policy=download_policy,
+                policy=publication_policy,
             )
             _require_source_identity(source, source_identity)
             acquired_resource = StageResource(
@@ -314,7 +317,7 @@ def acquire_media_subtitle(
                 write_subtitle_download(
                     selected_download,
                     staged_target,
-                    policy=download_policy,
+                    policy=publication_policy,
                 )
             _require_source_identity(source, source_identity)
             published_resource = StageResource(
