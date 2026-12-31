@@ -56,6 +56,7 @@ class ModelFactory(Protocol):
         download_root: str | None,
         local_files_only: bool,
         cpu_threads: int,
+        revision: str | None = None,
     ) -> ModelLike: ...
 
 
@@ -107,6 +108,10 @@ def external_import_paths(paths: Sequence[str]) -> list[str]:
 
 def transcribe(arguments: argparse.Namespace, *, factory: ModelFactory) -> dict[str, object]:
     model_directory = str(arguments.model_directory) if arguments.model_directory else None
+    revision: str | None = arguments.model_revision
+    revision_options = (
+        {} if revision is None or Path(arguments.model).is_dir() else {"revision": revision}
+    )
     model = factory(
         arguments.model,
         device=arguments.device,
@@ -114,6 +119,7 @@ def transcribe(arguments: argparse.Namespace, *, factory: ModelFactory) -> dict[
         download_root=model_directory,
         local_files_only=not arguments.allow_model_download,
         cpu_threads=arguments.threads,
+        **revision_options,
     )
     raw_segments, info = model.transcribe(
         str(arguments.audio),

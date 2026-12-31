@@ -2371,6 +2371,7 @@ def transcribe_media_fast(
             audio_stream_index=audio_track,
             model=model,
             model_revision=model_record.revision,
+            model_record=model_record,
             model_directory=model_directory,
             python_executable=python_executable,
             device=device,
@@ -2444,7 +2445,7 @@ def transcribe_media_aligned(
     output: OutputFile,
     language: Annotated[
         str | None,
-        typer.Option("--language", "-l", help="Spoken BCP 47 language. Omit for detection."),
+        typer.Option("--language", "-l", help="Spoken BCP 47 language for alignment."),
     ] = None,
     audio_track: Annotated[
         int | None,
@@ -2453,7 +2454,15 @@ def transcribe_media_aligned(
     model: Annotated[str, typer.Option(help="WhisperX speech model name.")] = "large-v3",
     alignment_model: Annotated[
         str | None,
-        typer.Option(help="Phoneme alignment model. Omit for the language default."),
+        typer.Option(help="Alignment model name in the inventory."),
+    ] = None,
+    model_path: Annotated[
+        Path | None,
+        typer.Option(exists=True, file_okay=False, help="Local speech model directory."),
+    ] = None,
+    alignment_model_path: Annotated[
+        Path | None,
+        typer.Option(exists=True, file_okay=False, help="Local Wav2Vec2 model directory."),
     ] = None,
     model_inventory: Annotated[
         Path | None,
@@ -2516,6 +2525,11 @@ def transcribe_media_aligned(
             )
         if model_inventory is None:
             raise InvalidInputError("WhisperX requires --model-inventory")
+        if model_path is None or alignment_model_path is None or language is None:
+            raise InvalidInputError(
+                "WhisperX requires --model-path, --alignment-model-path, and --language "
+                "to verify the selected model files"
+            )
         inventory = read_model_inventory(model_inventory)
         model_record = require_selected_model(
             inventory.models,
@@ -2535,6 +2549,8 @@ def transcribe_media_aligned(
             model=model,
             model_revision=model_record.revision,
             alignment_model=alignment_model,
+            model_artifact=(model_path, model_record),
+            alignment_artifact=(alignment_model_path, alignment_record),
             model_directory=model_directory,
             python_executable=python_executable,
             device=device,

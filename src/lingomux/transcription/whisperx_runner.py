@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from lingomux.errors import InvalidInputError, TranscriptionError
 from lingomux.languages import normalize_language_tag
 from lingomux.media import probe_media
+from lingomux.model_records import ModelRecord, verify_model_directory
 from lingomux.paths import prepare_output, promote_outputs
 from lingomux.process import run_command
 from lingomux.subtitles import lint_document, read_srt, write_srt
@@ -55,6 +56,8 @@ def transcribe_media_with_whisperx(
     model: str = "large-v3",
     model_revision: str | None = None,
     alignment_model: str | None = None,
+    model_artifact: tuple[Path, ModelRecord] | None = None,
+    alignment_artifact: tuple[Path, ModelRecord] | None = None,
     model_directory: Path | None = None,
     python_executable: Path | None = None,
     device: str = "cuda",
@@ -83,6 +86,37 @@ def transcribe_media_with_whisperx(
     if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
         raise InvalidInputError("WhisperX timeout must be a finite positive number")
 
+    speech_argument = normalized_model
+    alignment_argument = normalized_alignment
+    if model_artifact is not None or alignment_artifact is not None or normalized_revision:
+        if model_artifact is None or alignment_artifact is None or normalized_language is None:
+            raise InvalidInputError(
+                "Pinned WhisperX runs require both local model directories and an explicit language"
+            )
+        speech_path, speech_record = model_artifact
+        alignment_path, alignment_record = alignment_artifact
+        if (
+            speech_record.role != "speech-recognition"
+            or speech_record.name != normalized_model
+            or normalized_revision not in {None, speech_record.revision}
+            or alignment_record.role != "alignment"
+            or alignment_record.name != normalized_alignment
+        ):
+            raise InvalidInputError("WhisperX model records must match the selected models")
+        speech_argument = str(
+            verify_model_directory(
+                speech_path, sha256=speech_record.sha256, label="WhisperX speech model"
+            )
+        )
+        alignment_argument = str(
+            verify_model_directory(
+                alignment_path, sha256=alignment_record.sha256, label="WhisperX alignment model"
+            )
+        )
+        if not (Path(speech_argument) / "tokenizer.json").is_file():
+            raise InvalidInputError("A pinned WhisperX speech model requires local tokenizer.json")
+        normalized_revision = speech_record.revision
+
     runtime = discover_python_module(
         module="whisperx",
         distribution="whisperx",
@@ -110,8 +144,8 @@ def transcribe_media_with_whisperx(
             runtime,
             audio=audio,
             output_directory=work,
-            model=normalized_model,
-            alignment_model=normalized_alignment,
+            model=speech_argument,
+            alignment_model=alignment_argument,
             model_directory=model_directory,
             language=normalized_language,
             device=normalized_device,

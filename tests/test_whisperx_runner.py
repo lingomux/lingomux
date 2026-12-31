@@ -3,15 +3,19 @@ from pathlib import Path
 
 import pytest
 
+from lingomux.errors import InvalidInputError
 from lingomux.media.models import MediaReport, StreamInfo
+from lingomux.model_records import build_model_record
 from lingomux.process import CommandResult
 from lingomux.transcription.discovery import PythonModuleRuntime
 from lingomux.transcription.whisperx_runner import transcribe_media_with_whisperx
 
 
+@pytest.mark.parametrize("pinned", [False, True])
 def test_transcribe_media_runs_whisperx_module(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    pinned: bool,
 ) -> None:
     media = tmp_path / "movie.mkv"
     media.write_bytes(b"media")
@@ -65,12 +69,31 @@ def test_transcribe_media_runs_whisperx_module(
     )
     monkeypatch.setattr("lingomux.transcription.whisperx_runner.run_command", fake_run)
 
+    speech = tmp_path / "speech model"
+    alignment = tmp_path / "alignment model"
+    speech.mkdir()
+    alignment.mkdir()
+    (speech / "tokenizer.json").write_text("{}", encoding="utf-8")
+    (alignment / "config.json").write_text("{}", encoding="utf-8")
+    speech_record = build_model_record(
+        speech, role="speech-recognition", name="large-v3", revision="speech-a", license="MIT"
+    )
+    alignment_record = build_model_record(
+        alignment,
+        role="alignment",
+        name="WAV2VEC2_ASR_BASE_960H",
+        revision="align-a",
+        license="MIT",
+    )
+
     report = transcribe_media_with_whisperx(
         media,
         output=output,
         language="en",
         model="large-v3",
         alignment_model="WAV2VEC2_ASR_BASE_960H",
+        model_artifact=(speech, speech_record) if pinned else None,
+        alignment_artifact=(alignment, alignment_record) if pinned else None,
         python_executable=python,
     )
 
@@ -80,6 +103,33 @@ def test_transcribe_media_runs_whisperx_module(
     command = calls[1]
     assert command[:3] == (str(python), "-m", "whisperx")
     assert command[command.index("--model_cache_only") + 1] == "True"
+    if pinned:
+        assert command[command.index("--model") + 1] == str(speech)
+        assert command[command.index("--align_model") + 1] == str(alignment)
+        assert report.model_revision == "speech-a"
+
+        (alignment / "config.json").write_text('{"changed":true}', encoding="utf-8")
+        calls.clear()
+        with pytest.raises(InvalidInputError, match="alignment model.*recorded SHA-256"):
+            transcribe_media_with_whisperx(
+                media,
+                output=output,
+                language="en",
+                model="large-v3",
+                alignment_model="WAV2VEC2_ASR_BASE_960H",
+                model_artifact=(speech, speech_record),
+                alignment_artifact=(alignment, alignment_record),
+            )
+        assert not calls
+
+
+def test_whisperx_rejects_revision_without_verified_model_files(tmp_path: Path) -> None:
+    with pytest.raises(InvalidInputError, match="both local model directories"):
+        transcribe_media_with_whisperx(
+            tmp_path / "film.mkv",
+            output=tmp_path / "film.en.srt",
+            model_revision="speech-a",
+        )
 
 
 def test_transcription_package_exports_whisperx() -> None:

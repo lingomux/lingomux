@@ -188,6 +188,14 @@ def model_artifact_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def verify_model_directory(path: Path, *, sha256: str, label: str) -> Path:
+    if not path.is_dir():
+        raise InvalidInputError(f"{label} must be a local model directory: {path}")
+    if model_artifact_sha256(path) != sha256:
+        raise InvalidInputError(f"{label} does not match its recorded SHA-256: {path}")
+    return path.resolve()
+
+
 def build_model_record(
     artifact: Path,
     *,

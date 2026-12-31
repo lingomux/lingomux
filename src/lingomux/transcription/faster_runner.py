@@ -10,6 +10,7 @@ from lingomux.errors import InvalidInputError, TranscriptionError
 from lingomux.languages import normalize_language_tag
 from lingomux.media import probe_media
 from lingomux.media.models import MediaReport
+from lingomux.model_records import ModelRecord, verify_model_directory
 from lingomux.paths import prepare_output, promote_outputs
 from lingomux.process import run_command
 from lingomux.subtitles import lint_document, read_srt, write_srt
@@ -70,6 +71,7 @@ def transcribe_media_with_faster_whisper(
     audio_stream_index: int | None = None,
     model: str = "large-v3",
     model_revision: str | None = None,
+    model_record: ModelRecord | None = None,
     model_directory: Path | None = None,
     python_executable: Path | None = None,
     device: str = "auto",
@@ -89,6 +91,23 @@ def transcribe_media_with_faster_whisper(
     normalized_language = normalize_language_tag(language) if language else None
     normalized_model = _required_option(model, label="faster-whisper model")
     normalized_revision = _optional_option(model_revision, label="model revision")
+    model_argument = normalized_model
+    local_model = Path(normalized_model)
+    if model_record is not None:
+        if model_record.role != "speech-recognition" or model_record.name != normalized_model:
+            raise InvalidInputError("faster-whisper model record must match the selected model")
+        if normalized_revision not in {None, model_record.revision}:
+            raise InvalidInputError("faster-whisper revision must match the model record")
+        normalized_revision = model_record.revision
+    if local_model.is_dir() and normalized_revision is not None:
+        if model_record is None:
+            raise InvalidInputError("A pinned local faster-whisper model requires a model record")
+        verified = verify_model_directory(
+            local_model, sha256=model_record.sha256, label="faster-whisper speech model"
+        )
+        if not (verified / "tokenizer.json").is_file():
+            raise InvalidInputError("A pinned faster-whisper model requires local tokenizer.json")
+        model_argument = str(verified)
     normalized_device = _required_option(device, label="faster-whisper device")
     normalized_compute_type = _required_option(compute_type, label="compute type")
     normalized_prompt = validate_initial_prompt(initial_prompt)
@@ -129,7 +148,7 @@ def transcribe_media_with_faster_whisper(
             runtime,
             audio=audio,
             output=payload,
-            model=normalized_model,
+            model=model_argument,
             model_revision=normalized_revision,
             model_directory=model_directory,
             language=normalized_language,

@@ -54,6 +54,7 @@ def test_faster_worker_serializes_engine_result(tmp_path: Path) -> None:
         download_root: str | None,
         local_files_only: bool,
         cpu_threads: int,
+        revision: str | None = None,
     ) -> FakeModel:
         seen["model"] = model
         seen.update(
@@ -62,6 +63,7 @@ def test_faster_worker_serializes_engine_result(tmp_path: Path) -> None:
             download_root=download_root,
             local_files_only=local_files_only,
             cpu_threads=cpu_threads,
+            revision=revision,
         )
         return FakeModel()
 
@@ -86,6 +88,7 @@ def test_faster_worker_serializes_engine_result(tmp_path: Path) -> None:
     )
 
     assert seen["model"] == "base.en"
+    assert seen["revision"] == "revision-1"
     assert seen["local_files_only"] is True
     assert payload["language"] == "en"
     assert payload["language_override"] == "en-US"

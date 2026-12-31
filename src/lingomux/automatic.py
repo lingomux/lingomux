@@ -654,7 +654,7 @@ def _transcribe_fallback(
         model_directory=model_directory,
         allow_model_download=allow_model_download,
     )
-    require_selected_model(
+    speech_record = require_selected_model(
         model_records,
         role="speech-recognition",
         name=selected_model,
@@ -667,6 +667,8 @@ def _transcribe_fallback(
             language=source_language,
             audio_stream_index=audio_stream_index,
             model=selected_model,
+            model_revision=speech_record.revision,
+            model_record=speech_record,
             model_directory=model_directory,
             python_executable=python_executable,
             device=device or "auto",

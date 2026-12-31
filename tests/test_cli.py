@@ -1140,13 +1140,15 @@ def test_transcribe_whisperx_help_lists_alignment_controls() -> None:
     assert result.exit_code == 0
     assert {
         "--alignment-model",
+        "--alignment-model-path",
+        "--model-path",
         "--hotwords",
         "--allow-model-download",
         "--model-inventory",
     } <= registered_options
 
 
-def test_transcribe_whisperx_forwards_pinned_model_revisions(
+def test_transcribe_whisperx_passes_local_artifacts_with_inventory_records(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
 ) -> None:
@@ -1158,10 +1160,22 @@ def test_transcribe_whisperx_forwards_pinned_model_revisions(
         speech_model="large-v3",
         alignment_model="fixture-align",
     )
+    speech_model = tmp_path / "speech"
+    speech_model.mkdir()
+    align_model = tmp_path / "align"
+    align_model.mkdir()
 
     def fake_transcribe(_media: Path, **options: object) -> WhisperXTranscriptionReport:
         assert options["model_revision"] == "speech-revision-1"
         assert options["alignment_model"] == "fixture-align"
+        assert options["model_artifact"] == (
+            speech_model,
+            read_model_inventory(inventory).models[0],
+        )
+        assert options["alignment_artifact"] == (
+            align_model,
+            read_model_inventory(inventory).models[2],
+        )
         return cast(
             WhisperXTranscriptionReport,
             SimpleNamespace(
@@ -1195,6 +1209,12 @@ def test_transcribe_whisperx_forwards_pinned_model_revisions(
             "large-v3",
             "--alignment-model",
             "fixture-align",
+            "--model-path",
+            str(speech_model),
+            "--alignment-model-path",
+            str(align_model),
+            "--language",
+            "en",
             "--model-inventory",
             str(inventory),
             "--device",
