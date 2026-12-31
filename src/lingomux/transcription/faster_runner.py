@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import re
 import tempfile
 from pathlib import Path
 
@@ -93,13 +94,14 @@ def transcribe_media_with_faster_whisper(
     normalized_revision = _optional_option(model_revision, label="model revision")
     model_argument = normalized_model
     local_model = Path(normalized_model)
+    uses_local_model = local_model.is_dir()
     if model_record is not None:
         if model_record.role != "speech-recognition" or model_record.name != normalized_model:
             raise InvalidInputError("faster-whisper model record must match the selected model")
         if normalized_revision not in {None, model_record.revision}:
             raise InvalidInputError("faster-whisper revision must match the model record")
         normalized_revision = model_record.revision
-    if local_model.is_dir() and normalized_revision is not None:
+    if uses_local_model and normalized_revision is not None:
         if model_record is None:
             raise InvalidInputError("A pinned local faster-whisper model requires a model record")
         verified = verify_model_directory(
@@ -128,6 +130,13 @@ def transcribe_media_with_faster_whisper(
             "faster-whisper is not installed in a discoverable Python environment; "
             "pass --python-executable"
         )
+    if normalized_revision is not None and not uses_local_model:
+        version = re.match(r"^(\d+)\.(\d+)", runtime.package_version)
+        if version is None or (int(version[1]), int(version[2])) < (1, 2):
+            raise InvalidInputError(
+                "Named model revisions require faster-whisper 1.2.0 or later; "
+                f"found {runtime.package_version}. Upgrade it or pass --python-executable."
+            )
     source_report = media_report or probe_media(source)
     if media_report is not None and Path(source_report.path).resolve() != source:
         raise InvalidInputError("Media report does not describe the faster-whisper source")

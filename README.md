@@ -433,8 +433,8 @@ could not be aligned instead of inventing their times:
 lingomux transcribe-whisperx film.mkv -o film.aligned.en.srt -l en --model large-v3 --model-path models/whisper --alignment-model wav2vec2-en --alignment-model-path models/wav2vec2-en --model-inventory models.json --device cuda --compute-type float16
 ```
 
-For named faster-whisper models, LingoMux passes the inventory revision to the model loader.
-Use a commit ID for a fixed revision. For local faster-whisper directories, LingoMux checks the
+For named models, faster-whisper 1.2.0 or later receives the inventory revision. Use a commit ID
+for a fixed revision. For local faster-whisper directories, LingoMux checks the
 directory against the inventory checksum. WhisperX takes an explicit language and two local model
 directories. Both checksums must match before audio is extracted. See the
 [WhisperX setup example](docs/examples.md#whisperx-with-local-models) for the inventory commands.

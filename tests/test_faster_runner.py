@@ -3,15 +3,23 @@ from pathlib import Path
 
 import pytest
 
+from lingomux.errors import InvalidInputError
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.process import CommandResult
 from lingomux.transcription.discovery import PythonModuleRuntime
 from lingomux.transcription.faster_runner import transcribe_media_with_faster_whisper
 
 
+@pytest.mark.parametrize(
+    ("package_version", "revision", "rejected"),
+    [("1.1.0", None, False), ("1.1.0", "fixed-revision", True), ("1.2.0", "fixed-revision", False)],
+)
 def test_transcribe_media_runs_faster_whisper_worker(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    package_version: str,
+    revision: str | None,
+    rejected: bool,
 ) -> None:
     media = tmp_path / "movie.mkv"
     media.write_bytes(b"media")
@@ -50,7 +58,7 @@ def test_transcribe_media_runs_faster_whisper_worker(
             executable=python,
             python_version="3.12.10",
             package="faster-whisper",
-            package_version="1.2.1",
+            package_version=package_version,
         )
 
     monkeypatch.setattr(
@@ -80,11 +88,24 @@ def test_transcribe_media_runs_faster_whisper_worker(
 
     monkeypatch.setattr("lingomux.transcription.faster_runner.run_command", fake_run)
 
+    if rejected:
+        with pytest.raises(InvalidInputError, match="require faster-whisper 1.2.0 or later"):
+            transcribe_media_with_faster_whisper(
+                media,
+                output=output,
+                model_revision=revision,
+                python_executable=python,
+            )
+        assert calls == []
+        assert not output.exists()
+        return
+
     report = transcribe_media_with_faster_whisper(
         media,
         output=output,
         language="en-US",
         model="base.en",
+        model_revision=revision,
         python_executable=python,
         device="cuda",
         compute_type="float16",
@@ -104,6 +125,10 @@ def test_transcribe_media_runs_faster_whisper_worker(
     assert calls[1][0] == str(python)
     assert "--language" in calls[1]
     assert calls[1][calls[1].index("--language-tag") + 1] == "en-US"
+    if revision is not None:
+        assert calls[1][calls[1].index("--model-revision") + 1] == revision
+    else:
+        assert "--model-revision" not in calls[1]
 
 
 def test_faster_whisper_reuses_a_matching_media_report(
