@@ -37,6 +37,14 @@ STATIC_CHECKS = (
         "Studio preference tests",
         ("node", "--test", "tests/js/studio_preferences.test.mjs"),
     ),
+    Check(
+        "Review save state JavaScript",
+        ("node", "--check", "src/lingomux/review/static/save-state.js"),
+    ),
+    Check(
+        "Review save state tests",
+        ("node", "--test", "tests/js/review_save_state.test.mjs"),
+    ),
 )
 FULL_TESTS = Check(
     "tests and coverage",

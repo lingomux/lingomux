@@ -1,7 +1,13 @@
 "use strict";
 
 const accessToken = new URLSearchParams(window.location.search).get("token") || "";
-const state = { revision: "", document: null, cards: [], dirty: false, direction: "ltr" };
+const state = {
+  revision: "",
+  document: null,
+  cards: [],
+  saveTracker: window.LingoMuxReviewSaveState.create(),
+  direction: "ltr",
+};
 const elements = {
   video: document.querySelector("#video"),
   list: document.querySelector("#cue-list"),
@@ -68,7 +74,7 @@ function updateMetrics() {
 }
 
 function markDirty() {
-  state.dirty = true;
+  window.LingoMuxReviewSaveState.markDirty(state.saveTracker);
   elements.save.textContent = "Save changes";
   setMessage("Unsaved changes", "");
   updateMetrics();
@@ -103,7 +109,7 @@ function renderDocument(payload) {
   state.revision = payload.revision;
   state.document = structuredClone(payload.document);
   state.cards = [];
-  state.dirty = false;
+  window.LingoMuxReviewSaveState.reset(state.saveTracker);
   elements.fileName.textContent = payload.path.split(/[\\/]/).pop();
   elements.list.replaceChildren();
   state.document.cues.forEach((cue, index) => {
@@ -169,7 +175,7 @@ async function loadDocument() {
 }
 
 async function saveDocument() {
-  if (!state.document || !state.dirty) return;
+  if (!state.document || !window.LingoMuxReviewSaveState.isDirty(state.saveTracker)) return;
   const invalid = state.document.cues.find((cue, index) => cueIssue(cue, state.document.cues[index - 1]));
   if (invalid && (invalid.start_us < 0 || invalid.end_us <= invalid.start_us || !invalid.text.trim())) {
     setMessage("Fix invalid cue fields before saving", "error");
@@ -177,6 +183,7 @@ async function saveDocument() {
   }
   elements.save.disabled = true;
   elements.save.textContent = "Saving";
+  const saveGeneration = window.LingoMuxReviewSaveState.beginSave(state.saveTracker);
   try {
     const response = await fetch(localUrl("/api/document"), {
       method: "PUT",
@@ -186,9 +193,14 @@ async function saveDocument() {
     if (!response.ok) throw new Error(await response.text());
     const saved = await response.json();
     state.revision = saved.revision;
-    state.dirty = false;
-    elements.save.textContent = "Saved";
-    setMessage(`Saved ${saved.cue_count} cues`, "success");
+    window.LingoMuxReviewSaveState.finishSave(state.saveTracker, saveGeneration);
+    if (window.LingoMuxReviewSaveState.isDirty(state.saveTracker)) {
+      elements.save.textContent = "Save changes";
+      setMessage("Newer changes are not saved", "");
+    } else {
+      elements.save.textContent = "Saved";
+      setMessage(`Saved ${saved.cue_count} cues`, "success");
+    }
   } catch (error) {
     elements.save.textContent = "Save changes";
     setMessage(error.message || "Could not save subtitle", "error");
@@ -206,7 +218,7 @@ elements.direction.addEventListener("click", () => {
 elements.video.addEventListener("timeupdate", followPlayback);
 elements.video.src = localUrl("/media");
 window.addEventListener("beforeunload", (event) => {
-  if (!state.dirty) return;
+  if (!window.LingoMuxReviewSaveState.isDirty(state.saveTracker)) return;
   event.preventDefault();
 });
 window.addEventListener("keydown", (event) => {

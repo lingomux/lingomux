@@ -22,6 +22,11 @@ def main() -> None:
         content = studio.joinpath(name).read_bytes()
         if not content:
             raise RuntimeError(f"Installed Studio asset is empty: {name}")
+    review = files("lingomux.review").joinpath("static")
+    for name in ("index.html", "app.css", "save-state.js", "app.js"):
+        content = review.joinpath(name).read_bytes()
+        if not content:
+            raise RuntimeError(f"Installed Review asset is empty: {name}")
     schema = files("lingomux.schemas").joinpath("manifest-v3.schema.json").read_bytes()
     if not schema:
         raise RuntimeError("Installed manifest schema is empty")

@@ -20,7 +20,11 @@ from lingomux.review.ranges import parse_byte_range
 from lingomux.review.session import load_review_document, save_review_document
 
 MAXIMUM_REQUEST_BYTES = 25_000_000
-STATIC_TYPES = {"app.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8"}
+STATIC_TYPES = {
+    "app.css": "text/css; charset=utf-8",
+    "app.js": "text/javascript; charset=utf-8",
+    "save-state.js": "text/javascript; charset=utf-8",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +83,7 @@ class ReviewRequestHandler(BaseHTTPRequestHandler):
         route = urlsplit(self.path).path
         if route == "/":
             self._send_static("index.html", "text/html; charset=utf-8")
-        elif route in {"/app.css", "/app.js"}:
+        elif route in {"/app.css", "/app.js", "/save-state.js"}:
             name = route.removeprefix("/")
             self._send_static(name, STATIC_TYPES[name])
         elif route == "/api/document":
