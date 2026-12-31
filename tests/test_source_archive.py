@@ -1,12 +1,10 @@
 from __future__ import annotations
 
 import io
+import subprocess
+import sys
 import tarfile
 from pathlib import Path
-
-import pytest
-
-from scripts.check_source_archive import check_source_archive
 
 
 def write_archive(path: Path, *members: str) -> None:
@@ -18,6 +16,17 @@ def write_archive(path: Path, *members: str) -> None:
             package.addfile(item, io.BytesIO(payload))
 
 
+def check_archive(path: Path) -> subprocess.CompletedProcess[str]:
+    repository = Path(__file__).resolve().parents[1]
+    return subprocess.run(
+        [sys.executable, "scripts/check_source_archive.py", str(path)],
+        cwd=repository,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+
 def test_source_archive_accepts_project_files(tmp_path: Path) -> None:
     archive = tmp_path / "lingomux.tar.gz"
     write_archive(
@@ -26,20 +35,21 @@ def test_source_archive_accepts_project_files(tmp_path: Path) -> None:
         "lingomux-0.1.0/src/lingomux/__init__.py",
     )
 
-    check_source_archive(archive)
+    result = check_archive(archive)
+
+    assert result.returncode == 0
 
 
-@pytest.mark.parametrize(
-    "member",
-    [
+def test_source_archive_rejects_generated_files(tmp_path: Path) -> None:
+    archive = tmp_path / "lingomux.tar.gz"
+    write_archive(
+        archive,
         "lingomux-0.1.0/.package-check/Scripts/python.exe",
         "lingomux-0.1.0/.venv/bin/python",
         "lingomux-0.1.0/coverage.xml",
-    ],
-)
-def test_source_archive_rejects_generated_files(tmp_path: Path, member: str) -> None:
-    archive = tmp_path / "lingomux.tar.gz"
-    write_archive(archive, member)
+    )
 
-    with pytest.raises(ValueError, match="Source archive contains generated files"):
-        check_source_archive(archive)
+    result = check_archive(archive)
+
+    assert result.returncode != 0
+    assert "Source archive contains generated files" in result.stderr
