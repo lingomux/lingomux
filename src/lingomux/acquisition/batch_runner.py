@@ -20,6 +20,7 @@ from lingomux.acquisition.batch import (
     BatchAcquisitionPlan,
     plan_directory_acquisition,
 )
+from lingomux.acquisition.download import SubtitleDownloadEncoding
 from lingomux.acquisition.provider import (
     AcquisitionProviderIdentity,
     AcquisitionRequestLimits,
@@ -178,6 +179,7 @@ def acquire_directory_subtitles(
     maximum_media_files: int = 10_000,
     subtype: SubtitleSubtype = SubtitleSubtype.FULL_DIALOGUE,
     limits: AcquisitionRequestLimits | None = None,
+    source_encoding: SubtitleDownloadEncoding = SubtitleDownloadEncoding.UTF8,
     sync_audio: bool = False,
     audio_stream_index: int | None = None,
     audio_search_us: int = 30_000_000,
@@ -222,6 +224,7 @@ def acquire_directory_subtitles(
             language=plan.language,
             subtype=subtype,
             limits=request_limits,
+            source_encoding=source_encoding,
             pacer=pacer,
             sync_audio=sync_audio,
             audio_stream_index=audio_stream_index,
@@ -293,6 +296,7 @@ def _acquire_item(
     language: str,
     subtype: SubtitleSubtype,
     limits: AcquisitionRequestLimits,
+    source_encoding: SubtitleDownloadEncoding,
     pacer: _SearchPacer,
     sync_audio: bool,
     audio_stream_index: int | None,
@@ -314,6 +318,7 @@ def _acquire_item(
             episode=item.identity.episode,
             subtype=subtype,
             limits=limits,
+            source_encoding=source_encoding,
             sync_audio=sync_audio,
             audio_stream_index=audio_stream_index,
             audio_search_us=audio_search_us,

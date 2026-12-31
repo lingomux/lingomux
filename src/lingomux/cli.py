@@ -656,6 +656,7 @@ def acquire_subtitle_batch(
     max_candidates: Annotated[int, typer.Option(min=1, max=1_000)] = 50,
     max_bytes: Annotated[int, typer.Option(min=1, max=100_000_000)] = 20_000_000,
     timeout: Annotated[float, typer.Option(min=1, max=300)] = 30.0,
+    source_encoding: DownloadEncodingOption = SubtitleDownloadEncoding.UTF8,
     allow_network: Annotated[
         bool,
         typer.Option(help="Permit OpenSubtitles network requests."),
@@ -704,6 +705,7 @@ def acquire_subtitle_batch(
             maximum_media_files=max_files,
             subtype=subtype,
             limits=limits,
+            source_encoding=source_encoding,
             sync_audio=sync_audio,
             audio_stream_index=audio_track,
             audio_search_us=round(sync_search_seconds * 1_000_000),

@@ -11,6 +11,7 @@ from lingomux.acquisition import (
     AcquisitionRetryPolicy,
     ProviderAttribution,
     SubtitleCandidate,
+    SubtitleDownloadEncoding,
     SubtitleDownloadResult,
     SubtitleSearchRequest,
     SubtitleSearchResult,
@@ -30,12 +31,14 @@ class FixtureProvider:
         retryable_failures: int = 0,
         retryable_download_failures: int = 0,
         permanent_failure: bool = False,
+        content: bytes = b"1\n00:00:00,000 --> 00:00:01,000\nSalam\n",
     ) -> None:
         self.search_calls = 0
         self.download_calls = 0
         self.retryable_failures = retryable_failures
         self.retryable_download_failures = retryable_download_failures
         self.permanent_failure = permanent_failure
+        self.content = content
         quota = (
             AcquisitionQuotaPolicy(
                 accounting="static",
@@ -97,7 +100,7 @@ class FixtureProvider:
             candidate_id=candidate.candidate_id,
             file_name="subtitle.srt",
             media_type="application/x-subrip",
-            content=b"1\n00:00:00,000 --> 00:00:01,000\nSalam\n",
+            content=self.content,
             attribution=self.identity.attribution,
             terms_url=self.identity.terms_url,
         )
@@ -106,6 +109,20 @@ class FixtureProvider:
 def write_series(directory: Path, count: int = 2) -> None:
     for episode in range(1, count + 1):
         (directory / f"Show.S01E{episode:02d}.mkv").write_bytes(b"fixture")
+
+
+def test_batch_publishes_legacy_downloads_as_utf8(tmp_path: Path) -> None:
+    write_series(tmp_path)
+    text = "1\n00:00:00,000 --> 00:00:01,000\nقطار از راه آمد.\n"
+    provider = FixtureProvider(content=text.encode("windows-1256"))
+
+    run = acquire_directory_subtitles(
+        provider, tmp_path, language="fa", source_encoding=SubtitleDownloadEncoding.WINDOWS_1256
+    )
+
+    assert run.downloaded_count == 2
+    for item in run.items:
+        assert Path(item.output_paths[0]).read_bytes() == text.encode("utf-8")
 
 
 def test_batch_runner_downloads_series_and_writes_atomic_state(tmp_path: Path) -> None:
