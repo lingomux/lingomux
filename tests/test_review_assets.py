@@ -19,4 +19,4 @@ def test_review_assets_are_packaged() -> None:
     assert "finishSave" in save_state
     assert 'fetch(localUrl("/api/document")' in script
     assert 'elements.video.addEventListener("error", showMediaFallback)' in script
-    assert 'navigator.clipboard.writeText(elements.activeTime.textContent)' in script
+    assert "navigator.clipboard.writeText(elements.activeTime.textContent)" in script

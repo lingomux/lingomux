@@ -105,11 +105,20 @@ test("media errors keep cue timing available for an external player", async () =
   assert.equal(nodes.get("#media-fallback").hidden, false);
 
   vm.runInContext(
-    'state.activeCueIndex = 0; elements.activeTime.textContent = "00:17:42.250";',
+    `state.document = {cues: [{start_us: 1000000, end_us: 2000000, text: "First"}]};
+     setActiveCue(0);
+     const edited = {".cue-start": "00:17:42.250", ".cue-end": "00:17:44.250", ".cue-text": "Edited"};
+     const card = {querySelector: (selector) => ({value: edited[selector]})};
+     updateCue(0, card);`,
     context,
   );
   await nodes.get("#copy-active-time").dispatch("click");
 
   assert.deepEqual(copied, ["00:17:42.250"]);
   assert.equal(nodes.get("#media-fallback-status").textContent, "Cue time copied");
+
+  vm.runInContext('edited[".cue-start"] = "?"; updateCue(0, card);', context);
+  assert.equal(nodes.get("#copy-active-time").disabled, true);
+  await nodes.get("#copy-active-time").dispatch("click");
+  assert.equal(copied.length, 1);
 });

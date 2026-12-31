@@ -92,6 +92,7 @@ function updateCue(index, card) {
   cue.start_us = start === null ? -1 : start;
   cue.end_us = end === null ? -1 : end;
   cue.text = card.querySelector(".cue-text").value;
+  if (state.activeCueIndex === index) updateActiveCueDetails(cue);
   markDirty();
 }
 
@@ -107,10 +108,15 @@ function setActiveCue(index) {
   state.cards.forEach((card, position) => card.classList.toggle("active", position === index));
   const cue = state.document.cues[index];
   if (!cue) return;
-  elements.activeTime.textContent = formatTime(cue.start_us);
-  elements.activeText.textContent = cue.text;
   state.activeCueIndex = index;
-  elements.copyActiveTime.disabled = false;
+  updateActiveCueDetails(cue);
+}
+
+function updateActiveCueDetails(cue) {
+  elements.activeTime.textContent = cue.start_us < 0 ? "Invalid start time" : formatTime(cue.start_us);
+  elements.activeText.textContent = cue.text;
+  elements.copyActiveTime.disabled = cue.start_us < 0;
+  elements.mediaFallbackStatus.textContent = "";
 }
 
 function cueActionTitle() {
@@ -128,7 +134,7 @@ function showMediaFallback() {
 }
 
 async function copyActiveTime() {
-  if (state.activeCueIndex === null) return;
+  if (elements.copyActiveTime.disabled) return;
   try {
     await navigator.clipboard.writeText(elements.activeTime.textContent);
     elements.mediaFallbackStatus.textContent = "Cue time copied";
@@ -141,6 +147,8 @@ function renderDocument(payload) {
   state.revision = payload.revision;
   state.document = structuredClone(payload.document);
   state.cards = [];
+  state.activeCueIndex = null;
+  elements.copyActiveTime.disabled = true;
   state.direction = payload.direction;
   window.LingoMuxReviewSaveState.reset(state.saveTracker);
   elements.fileName.textContent = payload.path.split(/[\\/]/).pop();
