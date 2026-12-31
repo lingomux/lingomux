@@ -571,7 +571,7 @@ def test_automatic_burn_uses_provider_only_as_fallback(
 
     def fake_acquire(selected_provider: object, _media: Path, **options: object) -> object:
         assert selected_provider is provider
-        assert options["allow_tied_best"] is True
+        assert not options.get("allow_tied_best", False)
         directory = Path(str(options["output_directory"]))
         subtitle = directory / "film.fa.srt"
         subtitle.write_text(VALID_PERSIAN_SRT, encoding="utf-8")
@@ -667,6 +667,30 @@ def test_automatic_burn_can_leave_provider_subtitle_temporary(
 
     assert result.saved_subtitle is None
     assert not tuple(tmp_path.glob("film.fa.lingomux.*.srt"))
+
+
+def test_automatic_burn_leaves_tied_download_for_manual_selection(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "Film.2026.mkv"
+    media.write_bytes(b"media")
+    _use_media_report(
+        monkeypatch, _media_report(media, StreamInfo(index=0, kind="video", codec="h264"))
+    )
+
+    def reject_tie(_provider: object, _media: Path, **options: object) -> object:
+        assert not options.get("allow_tied_best", False)
+        raise InvalidInputError("Best subtitle match is tied; pass --candidate-id")
+
+    monkeypatch.setattr("lingomux.automatic.acquire_media_subtitle", reject_tie)
+    with pytest.raises(InvalidInputError, match="Best subtitle match is tied"):
+        burn_automatically(
+            media,
+            language="fa",
+            provider_factory=lambda: object(),  # type: ignore[return-value]
+        )
+    assert not list(tmp_path.glob("*.hardsub.mkv"))
 
 
 def test_automatic_burn_requires_a_source(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:

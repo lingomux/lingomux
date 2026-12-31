@@ -415,7 +415,6 @@ def _select_subtitle_source(
                 season=season,
                 episode=episode,
                 limits=request_limits,
-                allow_tied_best=True,
                 sync_audio=sync_audio,
                 audio_stream_index=audio_stream_index,
                 audio_search_us=audio_search_us,

@@ -742,9 +742,8 @@ lingomux search-title "Example Show" -l fa --year 2026 --season 2 --episode 3 --
 ```
 
 The result is scored from language, media identity, subtitle type, frame rate, and release
-evidence. Interactive acquisition does not choose a tied top score silently. Download a unique
-best match, or name a candidate from the search output. `auto-burn` resolves an equal top score by
-the provider's stable result order so unattended work does not stop:
+evidence. When the top score is tied, choose a candidate from the search results. `auto-burn`
+skips tied provider results and tries the configured translation or speech fallback instead:
 
 ```powershell
 lingomux fetch-subtitle film.mkv -l fa -o film.fa.srt --allow-network
