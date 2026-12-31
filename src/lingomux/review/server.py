@@ -3,7 +3,8 @@ from __future__ import annotations
 import json
 import mimetypes
 import secrets
-from dataclasses import dataclass
+import threading
+from dataclasses import dataclass, field
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
@@ -14,7 +15,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from pydantic import ValidationError
 
 from lingomux.errors import LingoMuxError
-from lingomux.review.models import ReviewSaveRequest
+from lingomux.review.models import ReviewSaveRequest, ReviewSaveResult
 from lingomux.review.ranges import parse_byte_range
 from lingomux.review.session import load_review_document, save_review_document
 
@@ -28,6 +29,11 @@ class ReviewServerState:
     subtitle: Path
     language: str
     token: str
+    save_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def save_document(self, request: ReviewSaveRequest) -> ReviewSaveResult:
+        with self.save_lock:
+            return save_review_document(self.subtitle, request)
 
 
 class ReviewHttpServer(ThreadingHTTPServer):
@@ -102,7 +108,7 @@ class ReviewRequestHandler(BaseHTTPRequestHandler):
         try:
             payload = json.loads(self.rfile.read(length))
             request = ReviewSaveRequest.model_validate(payload)
-            result = save_review_document(self.review_server.review_state.subtitle, request)
+            result = self.review_server.review_state.save_document(request)
         except (json.JSONDecodeError, UnicodeDecodeError, ValidationError) as error:
             self._send_text(HTTPStatus.BAD_REQUEST, f"Invalid review document: {error}")
             return
