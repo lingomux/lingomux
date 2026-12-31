@@ -406,6 +406,13 @@ Translate an English sidecar or embedded English track with installed Argos pack
 lingomux auto-burn film.mkv -l fa --from en --model-inventory models.json
 ```
 
+For an episode with Korean and English embedded subtitles and only an English-to-Persian package
+installed, omit `--from` to let LingoMux try the next embedded language if a pair is missing:
+
+```console
+lingomux auto-burn episode.mkv -l fa --model-inventory models.json
+```
+
 Use a cached local speech model only when there is no usable text source:
 
 ```console
@@ -560,6 +567,21 @@ The command stops without publishing the SRT when the engine omits confidence or
 below the threshold. `--language en-US` records an override and does not present the engine's
 probability as detection evidence.
 
+## WhisperX with local models
+
+For an English interview, choose a local CTranslate2 Whisper export with `tokenizer.json` and
+a local English Wav2Vec2 model directory. Record each directory using the revision and license
+from its source. Use the same record names when you transcribe:
+
+```console
+lingomux record-model models/whisper -o models.json --role speech-recognition --name large-v3 --revision WHISPER_COMMIT --license WHISPER_LICENSE
+lingomux record-model models/wav2vec2-en -o models.json --role alignment --name wav2vec2-en --revision ALIGNMENT_COMMIT --license ALIGNMENT_LICENSE --append
+lingomux transcribe-whisperx interview.mov -o interview.en.srt -l en --model large-v3 --model-path models/whisper --alignment-model wav2vec2-en --alignment-model-path models/wav2vec2-en --model-inventory models.json --device cpu --compute-type int8
+```
+
+If the checksum check fails, verify the directory and its source before recording a new inventory.
+Use regular local files for these directories, not linked cache snapshots.
+
 ## Live provider matching
 
 ```powershell
@@ -615,6 +637,20 @@ lingomux acquire "Example.Film.2026.mkv" -l fa --archive-member "release/Example
 Only the selected member is published. The remaining archive entries stay inside the temporary
 job directory and are removed when the command ends.
 
+When a known Windows-1256 Persian release fails the UTF-8 check, pass its encoding explicitly.
+The published SRT is UTF-8 and can go straight to `lint`, `mux`, or `burn`:
+
+```powershell
+lingomux acquire "Example.Film.2026.mkv" -l fa --source-encoding windows-1256 --allow-network
+```
+
+Use the same flag with `acquire-batch` only when the downloads use the same source encoding.
+
+Read `search_attempt_count` in the `--json` output to see how many searches were needed.
+Temporary search failures can be retried, but a failed download is not replayed automatically.
+Batch discovery includes MXF, VOB, and transport streams. FFprobe still has to be able to read
+the individual file.
+
 `fetch-subtitle` does not treat a provider score as proof that the subtitle matches the cut. Check
 the opening, a middle scene, and the ending before muxing.
 
@@ -650,3 +686,7 @@ editor in RTL layout:
 
 The browser page never receives a filesystem path for media access. It requests a token-checked
 media route with HTTP ranges, and the server maps that route to the selected local file.
+
+If the browser cannot play an HEVC MKV, open the original file in VLC or mpv. Select a cue in
+Review, copy its timestamp, and seek to that time in the player. You can still edit and save
+the SRT in Review without creating a preview copy.

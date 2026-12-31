@@ -430,15 +430,14 @@ WhisperX is a separate optional environment. It adds phoneme alignment and repor
 could not be aligned instead of inventing their times:
 
 ```powershell
-lingomux transcribe-whisperx film.mkv -o film.aligned.en.srt -l en --model large-v3 --alignment-model ALIGNMENT_MODEL --model-inventory models.json --device cuda --compute-type float16
+lingomux transcribe-whisperx film.mkv -o film.aligned.en.srt -l en --model large-v3 --model-path models/whisper --alignment-model wav2vec2-en --alignment-model-path models/wav2vec2-en --model-inventory models.json --device cuda --compute-type float16
 ```
 
-Model downloads stay disabled by default in both commands. Pass `--allow-model-download` only
-when the selected environment is allowed to contact its model host.
-Standalone transcription commands require a matching model inventory. WhisperX also requires an
-explicit alignment model and an `alignment` record so its language-dependent default cannot change
-without being recorded. faster-whisper and WhisperX receive the recorded revision as their pinned
-model revision.
+For named faster-whisper models, LingoMux passes the inventory revision to the model loader.
+Use a commit ID for a fixed revision. For local faster-whisper directories, LingoMux checks the
+directory against the inventory checksum. WhisperX takes an explicit language and two local model
+directories. Both checksums must match before audio is extracted. See the
+[WhisperX setup example](docs/examples.md#whisperx-with-local-models) for the inventory commands.
 
 This stage writes source-language SRT. Use `translate`, `lint`, and `mux` when you want to review
 each stage. Use `speech` to run those stages as one checked command.
@@ -781,6 +780,9 @@ lingomux acquire film.mkv -l fa --archive-member "release/film.fa.srt" --allow-n
 
 The selected member is extracted under a temporary directory, parsed, checked, and published as
 the sidecar. `fetch-subtitle` still saves the original ZIP when its output path ends in `.zip`.
+For a known Windows-1256 or Windows-1252 subtitle, pass `--source-encoding` to `acquire`,
+`acquire-batch`, `fetch-subtitle`, or `fetch-title`. Text is saved as UTF-8. The default does not
+guess encodings.
 
 Requests use a fixed HTTPS host list, response limits, a timeout, and explicit network consent.
 Downloaded names, timed text, archives, and output extensions are checked before atomic
@@ -808,7 +810,8 @@ lingomux review film.mkv film.bitmap.fa.srt -l fa
 The review command binds to `127.0.0.1`, creates a random access token, and opens a local page.
 The editor follows playback, searches cue text, checks reading speed, and supports RTL input.
 Saves use the file revision loaded by the page and reject an external change. Review editing
-currently writes SRT only.
+currently writes SRT only. If the browser cannot play the video, the editor still works. Open the
+same file in your desktop player and use **Copy cue time** to seek to the cue.
 
 <picture>
   <source media="(max-width: 700px)" srcset="docs/assets/review-ui-mobile.jpg">

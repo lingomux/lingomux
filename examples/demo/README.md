@@ -13,4 +13,7 @@ uv run lingomux verify examples/demo/generated/source.mkv examples/demo/generate
 
 Every command is on one line and works in PowerShell and POSIX shells. Compare `expected-streams.json` with the stream kinds and metadata from `inspect`. Absolute paths, sizes, bit rates, and codec details vary by FFmpeg build.
 
+The integration suite runs the same mux and verify steps and compares both files with
+`expected-streams.json`. Run just this example's tests with `uv run pytest tests/integration/test_demo.py`.
+
 `sample.fa.srt` is demonstration text, not a translation benchmark or publication approval. `glossary.json` shows the input format used by `translate` and `run`.
