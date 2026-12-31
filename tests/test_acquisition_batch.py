@@ -35,6 +35,27 @@ def test_batch_plan_discovers_supported_media_in_stable_order(tmp_path: Path) ->
     assert ".webm" in SUPPORTED_BATCH_MEDIA_SUFFIXES
 
 
+def test_batch_plan_discovers_legacy_and_pro_containers(tmp_path: Path) -> None:
+    names = (
+        "Archive.S01E01.VOB",
+        "Camera.S01E02.mod",
+        "Film.S01E03.rmvb",
+        "Master.S01E04.mxf",
+        "Mobile.S01E05.3g2",
+        "Recording.S01E06.wtv",
+    )
+    for name in names:
+        (tmp_path / name).write_bytes(b"fixture")
+
+    plan = plan_directory_acquisition(tmp_path, language="fa")
+
+    assert {Path(item.media_path).name for item in plan.items} == set(names)
+    assert plan.ready_count == len(names)
+    assert {".3g2", ".mod", ".mxf", ".rmvb", ".vob", ".wtv"}.issubset(
+        SUPPORTED_BATCH_MEDIA_SUFFIXES
+    )
+
+
 def test_batch_plan_can_limit_discovery_to_one_directory(tmp_path: Path) -> None:
     nested = tmp_path / "nested"
     nested.mkdir()
