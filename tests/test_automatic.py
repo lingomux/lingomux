@@ -13,7 +13,7 @@ from lingomux.automatic import (
     select_cached_speech_model,
     select_embedded_subtitle,
 )
-from lingomux.errors import InvalidInputError
+from lingomux.errors import InvalidInputError, TranslationPairUnavailableError
 from lingomux.media import BurnResult, BurnVerification
 from lingomux.media.models import MediaReport, StreamInfo
 from lingomux.model_records import ModelRecord
@@ -312,24 +312,30 @@ def test_automatic_burn_extracts_an_embedded_target(
     assert result.selection.stream_index == 3
 
 
+@pytest.mark.parametrize("bilingual", [False, True])
 def test_automatic_burn_translates_an_embedded_source_offline(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
+    bilingual: bool,
 ) -> None:
     media = tmp_path / "film.mkv"
     media.write_bytes(b"media")
     output = tmp_path / "out.mkv"
     source_stream = StreamInfo(index=4, kind="subtitle", codec="subrip", language="en")
-    report = _media_report(media, StreamInfo(index=0, kind="video", codec="h264"), source_stream)
+    streams = [StreamInfo(index=0, kind="video", codec="h264"), source_stream]
+    if bilingual:
+        streams.append(StreamInfo(index=2, kind="subtitle", codec="subrip", language="ko"))
+    report = _media_report(media, *streams)
+    attempted: list[str] = []
 
     _use_media_report(monkeypatch, report)
     monkeypatch.setattr("lingomux.automatic.select_automatic_video_encoder", lambda: "libx264")
 
     def fake_extract(_media: Path, **options: object) -> Path:
-        assert options["stream_index"] == 4
         extracted = Path(str(options["output"]))
+        text = "좋은 아침" if options["stream_index"] == 2 else "Good morning"
         extracted.write_text(
-            "1\n00:00:00,100 --> 00:00:01,500\nGood morning\n",
+            f"1\n00:00:00,100 --> 00:00:01,500\n{text}\n",
             encoding="utf-8",
         )
         return extracted
@@ -338,6 +344,9 @@ def test_automatic_burn_translates_an_embedded_source_offline(
         name = "fixture-offline"
 
         def translate(self, batch: TranslationBatch) -> TranslationResult:
+            attempted.append(batch.source_language)
+            if batch.source_language == "ko":
+                raise TranslationPairUnavailableError("No installed Korean to Persian path")
             return TranslationResult(
                 translations=[
                     TranslationText(cue_id=cue.cue_id, text="صبح بخیر") for cue in batch.cues
@@ -363,6 +372,7 @@ def test_automatic_burn_translates_an_embedded_source_offline(
     assert result.selection.translated_from == "en"
     assert result.selection.translation_provider == "fixture-offline"
     assert result.subtitle_fit.cue_count == 1
+    assert attempted == (["ko", "en"] if bilingual else ["en"])
 
 
 def test_automatic_burn_transcribes_then_translates_offline(

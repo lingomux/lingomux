@@ -5,7 +5,11 @@ import re
 from collections.abc import Callable
 from typing import Protocol, cast
 
-from lingomux.errors import ExternalToolError, ProviderResponseError
+from lingomux.errors import (
+    ExternalToolError,
+    ProviderResponseError,
+    TranslationPairUnavailableError,
+)
 from lingomux.languages import normalize_language_tag
 from lingomux.translation.capabilities import (
     LanguageSupportPolicy,
@@ -40,7 +44,7 @@ class ArgosModule(Protocol):
         self,
         source_code: str,
         target_code: str,
-    ) -> ArgosTranslation: ...
+    ) -> ArgosTranslation | None: ...
 
 
 ArgosLoader = Callable[[], ArgosModule]
@@ -69,12 +73,19 @@ class ArgosProvider:
     def translate(self, batch: TranslationBatch) -> TranslationResult:
         source = _base_language(batch.source_language)
         target = _base_language(batch.target_language)
+        module = self._loader()
         try:
-            translation = self._loader().get_translation_from_codes(source, target)
-        except (LookupError, RuntimeError, StopIteration, ValueError) as error:
+            translation = module.get_translation_from_codes(source, target)
+        except (AttributeError, LookupError, StopIteration, ValueError):
+            translation = None
+        except RuntimeError as error:
             raise ExternalToolError(
-                f"Argos has no installed translation path from {source} to {target}"
+                f"Argos could not load translation from {source} to {target}"
             ) from error
+        if translation is None:
+            raise TranslationPairUnavailableError(
+                f"Argos has no installed translation path from {source} to {target}"
+            )
 
         translated: list[TranslationText] = []
         for cue in batch.cues:

@@ -52,6 +52,10 @@ class RetryableProviderError(ExternalToolError):
     """A provider transport failed in a way that may succeed on retry."""
 
 
+class TranslationPairUnavailableError(ExternalToolError):
+    """No installed model supports the requested translation pair."""
+
+
 class InvalidInputError(LingoMuxError):
     """A supplied file or option cannot be used for the requested operation."""
 

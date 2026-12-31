@@ -5,7 +5,7 @@ import os
 import re
 import shutil
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from time import perf_counter
 from typing import Literal
@@ -17,7 +17,7 @@ from lingomux.acquisition import (
     SubtitleAcquisitionProvider,
     acquire_media_subtitle,
 )
-from lingomux.errors import InvalidInputError, LingoMuxError
+from lingomux.errors import InvalidInputError, LingoMuxError, TranslationPairUnavailableError
 from lingomux.languages import languages_match, normalize_language_tag
 from lingomux.media import (
     BurnResult,
@@ -444,15 +444,20 @@ def _select_subtitle_source(
                 fit,
             )
 
-    translated = _translate_available_subtitle(
-        media,
-        report,
-        target_language=target_language,
-        source_language=source_language,
-        provider_factory=translation_provider_factory,
-        work_directory=work_directory,
-        model_records=model_records,
-    )
+    try:
+        translated = _translate_available_subtitle(
+            media,
+            report,
+            target_language=target_language,
+            source_language=source_language,
+            provider_factory=translation_provider_factory,
+            work_directory=work_directory,
+            model_records=model_records,
+        )
+    except TranslationPairUnavailableError:
+        if source_language is not None or not whisper_fallback:
+            raise
+        translated = None
     if translated is not None:
         return translated
 
@@ -531,26 +536,40 @@ def _translate_available_subtitle(
 ) -> tuple[Path, AutomaticSubtitleSelection, SubtitleMediaFit] | None:
     if provider_factory is None:
         return None
-    selected = _select_translation_source(
+    sources = _iter_translation_sources(
         media,
         report,
         target_language=target_language,
         source_language=source_language,
         work_directory=work_directory,
     )
-    if selected is None:
-        return None
-    subtitle_path, selected_language, source_detail = selected
-    return _translate_selected_subtitle(
-        subtitle_path,
-        report,
-        source_language=selected_language,
-        target_language=target_language,
-        source_detail=source_detail,
-        provider_factory=provider_factory,
-        work_directory=work_directory,
-        model_records=model_records,
-    )
+    unavailable: dict[str, TranslationPairUnavailableError] = {}
+    for subtitle_path, selected_language, source_detail in sources:
+        if selected_language in unavailable:
+            continue
+        try:
+            return _translate_selected_subtitle(
+                subtitle_path,
+                report,
+                source_language=selected_language,
+                target_language=target_language,
+                source_detail=source_detail,
+                provider_factory=provider_factory,
+                work_directory=work_directory,
+                model_records=model_records,
+            )
+        except TranslationPairUnavailableError as error:
+            if source_language is not None:
+                raise
+            unavailable[selected_language] = error
+    if len(unavailable) == 1:
+        raise next(iter(unavailable.values()))
+    if unavailable:
+        languages = ", ".join(unavailable)
+        raise TranslationPairUnavailableError(
+            f"No installed translation path to {target_language} from: {languages}"
+        )
+    return None
 
 
 def _translate_selected_subtitle(
@@ -812,14 +831,14 @@ def _is_ctranslate_model(path: Path) -> bool:
     return path.is_dir() and (path / "config.json").is_file() and (path / "model.bin").is_file()
 
 
-def _select_translation_source(
+def _iter_translation_sources(
     media: Path,
     report: MediaReport,
     *,
     target_language: str,
     source_language: str | None,
     work_directory: Path,
-) -> tuple[Path, str, str] | None:
+) -> Iterator[tuple[Path, str, str]]:
     if source_language is not None:
         normalized_source = normalize_language_tag(source_language)
         if languages_match(normalized_source, target_language):
@@ -833,10 +852,11 @@ def _select_translation_source(
                 )
             except InvalidInputError:
                 continue
-            return local, normalized_source, str(local)
+            yield local, normalized_source, str(local)
+            return
         embedded = select_embedded_subtitle(report, language=normalized_source)
         if embedded is None:
-            return None
+            return
         extracted = extract_subtitle(
             media,
             stream_index=embedded.index,
@@ -848,7 +868,8 @@ def _select_translation_source(
             language=normalized_source,
             media_duration_seconds=report.duration_seconds,
         )
-        return extracted, normalized_source, f"embedded stream {embedded.index}"
+        yield extracted, normalized_source, f"embedded stream {embedded.index}"
+        return
 
     candidates = [
         stream
@@ -875,8 +896,7 @@ def _select_translation_source(
             )
         except InvalidInputError:
             continue
-        return extracted, selected_language, f"embedded stream {stream.index}"
-    return None
+        yield extracted, selected_language, f"embedded stream {stream.index}"
 
 
 def _file_name_words(value: str) -> tuple[str, ...]:

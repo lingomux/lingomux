@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 import pytest
 
-from lingomux.errors import ExternalToolError, ProviderResponseError
+from lingomux.errors import ProviderResponseError, TranslationPairUnavailableError
 from lingomux.translation import (
     ArgosProvider,
     ProviderOperation,
@@ -120,16 +120,18 @@ def test_argos_rejects_empty_visible_text_around_markup() -> None:
         provider.translate(batch)
 
 
-def test_argos_rejects_a_missing_language_path() -> None:
+@pytest.mark.parametrize("error_type", [None, AttributeError, ValueError])
+def test_argos_rejects_a_missing_language_path(error_type: type[Exception] | None) -> None:
     class MissingPair:
         def get_translation_from_codes(
             self,
             source_code: str,
             target_code: str,
-        ) -> FixtureTranslation:
-            raise ValueError(f"missing {source_code} {target_code}")
+        ) -> None:
+            if error_type is not None:
+                raise error_type(f"missing {source_code} {target_code}")
 
-    with pytest.raises(ExternalToolError, match="no installed translation path from en to fa"):
+    with pytest.raises(TranslationPairUnavailableError, match="no installed translation path"):
         ArgosProvider(loader=MissingPair).translate(_batch())
 
 
