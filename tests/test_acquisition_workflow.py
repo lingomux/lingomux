@@ -8,6 +8,7 @@ from lingomux.acquisition.provider import (
     AcquisitionProviderCapabilities,
     AcquisitionProviderIdentity,
     AcquisitionRequestLimits,
+    AcquisitionRetryPolicy,
     ProviderAttribution,
     SubtitleCandidate,
     SubtitleDownloadResult,
@@ -16,7 +17,7 @@ from lingomux.acquisition.provider import (
 )
 from lingomux.acquisition.workflow import acquire_media_subtitle
 from lingomux.alignment import ActivityAlignment, AudioSyncReport
-from lingomux.errors import InvalidInputError
+from lingomux.errors import InvalidInputError, RetryableProviderError
 from lingomux.stages import StageFailureKind, StageKind, StageRecord, StageState
 
 
@@ -113,6 +114,53 @@ class ReplacingFixtureProvider(FixtureProvider):
         return result
 
 
+class RetryingFixtureProvider(FixtureProvider):
+    def __init__(
+        self,
+        *,
+        search_failures: int = 0,
+        download_failure: bool = False,
+    ) -> None:
+        self.search_failures = search_failures
+        self.download_failure = download_failure
+        self.search_calls = 0
+        self.download_calls = 0
+
+    @property
+    def identity(self) -> AcquisitionProviderIdentity:
+        return AcquisitionProviderIdentity(
+            provider_id="fixture",
+            display_name="Fixture Subtitles",
+            terms_url="https://example.com/terms",
+            attribution=ProviderAttribution(text="Fixture data"),
+            capabilities=AcquisitionProviderCapabilities(
+                provider_id="fixture",
+                retry_policy=AcquisitionRetryPolicy(
+                    max_attempts=3,
+                    initial_delay_seconds=0.25,
+                    maximum_delay_seconds=0.4,
+                ),
+            ),
+        )
+
+    def search(self, request: SubtitleSearchRequest) -> SubtitleSearchResult:
+        self.search_calls += 1
+        if self.search_failures > 0:
+            self.search_failures -= 1
+            raise RetryableProviderError("temporary search failure")
+        return super().search(request)
+
+    def download(
+        self,
+        candidate: SubtitleCandidate,
+        **kwargs: object,
+    ) -> SubtitleDownloadResult:
+        self.download_calls += 1
+        if self.download_failure:
+            raise RetryableProviderError("uncertain download failure")
+        return super().download(candidate, **kwargs)
+
+
 def test_acquire_media_subtitle_downloads_ranked_match(tmp_path: Path) -> None:
     media = tmp_path / "Example.Film.2026.mkv"
     media.write_bytes(b"fixture")
@@ -155,10 +203,67 @@ def test_acquire_media_subtitle_downloads_ranked_match(tmp_path: Path) -> None:
         "provider-name": "Fixture Subtitles",
         "candidate-id": "file:501",
         "candidate-count": 1,
+        "search-attempts": 1,
         "media-hash-match": True,
         "downloaded-bytes": report.downloaded_bytes,
     }
     assert report.stages[-1].outputs[0].size_bytes == output.stat().st_size
+
+
+def test_acquire_media_subtitle_retries_search_only(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(b"fixture")
+    provider = RetryingFixtureProvider(search_failures=2)
+    delays: list[float] = []
+    monkeypatch.setattr("lingomux.acquisition.workflow.time.sleep", delays.append)
+
+    report = acquire_media_subtitle(provider, media, language="fa")
+
+    assert report.search_attempt_count == 3
+    assert provider.search_calls == 3
+    assert provider.download_calls == 1
+    assert delays == [0.25, 0.4]
+
+
+def test_acquire_media_subtitle_does_not_replay_download(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(b"fixture")
+    provider = RetryingFixtureProvider(download_failure=True)
+    delays: list[float] = []
+    monkeypatch.setattr("lingomux.acquisition.workflow.time.sleep", delays.append)
+
+    with pytest.raises(RetryableProviderError, match="uncertain download failure"):
+        acquire_media_subtitle(provider, media, language="fa")
+
+    assert provider.search_calls == 1
+    assert provider.download_calls == 1
+    assert delays == []
+    assert not (tmp_path / "Example.Film.2026.fa.srt").exists()
+
+
+def test_acquire_media_subtitle_stops_at_search_retry_limit(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    media = tmp_path / "Example.Film.2026.mkv"
+    media.write_bytes(b"fixture")
+    provider = RetryingFixtureProvider(search_failures=3)
+    delays: list[float] = []
+    monkeypatch.setattr("lingomux.acquisition.workflow.time.sleep", delays.append)
+
+    with pytest.raises(RetryableProviderError, match="temporary search failure"):
+        acquire_media_subtitle(provider, media, language="fa")
+
+    assert provider.search_calls == 3
+    assert provider.download_calls == 0
+    assert delays == [0.25, 0.4]
+    assert not (tmp_path / "Example.Film.2026.fa.srt").exists()
 
 
 def test_acquire_media_subtitle_rechecks_provider_size(tmp_path: Path) -> None:

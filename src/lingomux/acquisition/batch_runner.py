@@ -21,16 +21,20 @@ from lingomux.acquisition.batch import (
     plan_directory_acquisition,
 )
 from lingomux.acquisition.provider import (
+    AcquisitionProviderIdentity,
     AcquisitionRequestLimits,
     NormalizedLanguage,
     ProviderId,
     SubtitleAcquisitionProvider,
+    SubtitleCandidate,
+    SubtitleDownloadResult,
+    SubtitleSearchRequest,
+    SubtitleSearchResult,
 )
-from lingomux.acquisition.workflow import SubtitleAcquisitionReport, acquire_media_subtitle
+from lingomux.acquisition.workflow import acquire_media_subtitle
 from lingomux.errors import (
     InvalidInputError,
     LingoMuxError,
-    RetryableProviderError,
     sanitize_external_text,
 )
 from lingomux.paths import prepare_output, promote_outputs, temporary_sibling
@@ -135,6 +139,32 @@ class _SearchPacer:
             if remaining > 0:
                 time.sleep(remaining)
         self._last_request_at = time.monotonic()
+
+
+class _PacedProvider:
+    def __init__(
+        self,
+        provider: SubtitleAcquisitionProvider,
+        pacer: _SearchPacer,
+    ) -> None:
+        self._provider = provider
+        self._pacer = pacer
+
+    @property
+    def identity(self) -> AcquisitionProviderIdentity:
+        return self._provider.identity
+
+    def search(self, request: SubtitleSearchRequest) -> SubtitleSearchResult:
+        self._pacer.wait()
+        return self._provider.search(request)
+
+    def download(
+        self,
+        candidate: SubtitleCandidate,
+        *,
+        limits: AcquisitionRequestLimits,
+    ) -> SubtitleDownloadResult:
+        return self._provider.download(candidate, limits=limits)
 
 
 def acquire_directory_subtitles(
@@ -273,8 +303,8 @@ def _acquire_item(
     output_directory = Path(item.output_directory)
     try:
         output_directory.mkdir(parents=True, exist_ok=True)
-        report, attempts = _acquire_with_retry(
-            provider,
+        report = acquire_media_subtitle(
+            _PacedProvider(provider, pacer),
             Path(item.media_path),
             output_directory=output_directory,
             language=language,
@@ -284,7 +314,6 @@ def _acquire_item(
             episode=item.identity.episode,
             subtype=subtype,
             limits=limits,
-            pacer=pacer,
             sync_audio=sync_audio,
             audio_stream_index=audio_stream_index,
             audio_search_us=audio_search_us,
@@ -302,60 +331,8 @@ def _acquire_item(
         status="downloaded",
         output_paths=(report.output,),
         candidate_id=report.candidate_id,
-        attempt_count=attempts,
+        attempt_count=report.search_attempt_count,
     )
-
-
-def _acquire_with_retry(
-    provider: SubtitleAcquisitionProvider,
-    media: Path,
-    *,
-    output_directory: Path,
-    language: str,
-    title: str,
-    year: int | None,
-    season: int | None,
-    episode: int | None,
-    subtype: SubtitleSubtype,
-    limits: AcquisitionRequestLimits,
-    pacer: _SearchPacer,
-    sync_audio: bool,
-    audio_stream_index: int | None,
-    audio_search_us: int,
-    minimum_sync_score: float,
-    minimum_sync_margin: float,
-) -> tuple[SubtitleAcquisitionReport, int]:
-    retry = provider.identity.capabilities.retry_policy
-    delay = retry.initial_delay_seconds
-    for attempt in range(1, retry.max_attempts + 1):
-        pacer.wait()
-        try:
-            report = acquire_media_subtitle(
-                provider,
-                media,
-                language=language,
-                output_directory=output_directory,
-                title=title,
-                year=year,
-                season=season,
-                episode=episode,
-                subtype=subtype,
-                limits=limits,
-                sync_audio=sync_audio,
-                audio_stream_index=audio_stream_index,
-                audio_search_us=audio_search_us,
-                minimum_sync_score=minimum_sync_score,
-                minimum_sync_margin=minimum_sync_margin,
-            )
-        except RetryableProviderError:
-            if attempt == retry.max_attempts:
-                raise
-            if delay > 0:
-                time.sleep(delay)
-            delay = min(retry.maximum_delay_seconds, delay * 2)
-            continue
-        return report, attempt
-    raise AssertionError("acquisition retry loop did not return or raise")
 
 
 def _valid_subtitle_output(path: Path, language: str) -> bool:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import tempfile
+import time
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,10 +15,10 @@ from lingomux.acquisition.provider import (
     AcquisitionRequestLimits,
     SubtitleAcquisitionProvider,
 )
-from lingomux.acquisition.search import search_media_subtitles
+from lingomux.acquisition.search import SubtitleProviderSearchReport, search_media_subtitles
 from lingomux.acquisition.selection import select_download_candidate
 from lingomux.alignment import AudioSyncReport, synchronize_subtitle_to_audio
-from lingomux.errors import InvalidInputError, sanitize_external_text
+from lingomux.errors import InvalidInputError, RetryableProviderError, sanitize_external_text
 from lingomux.paths import (
     FileIdentity,
     file_identity,
@@ -49,6 +50,7 @@ class SubtitleAcquisitionReport(BaseModel):
     archive_member: str | None = None
     downloaded_bytes: int = Field(gt=0)
     candidate_count: int = Field(ge=0)
+    search_attempt_count: int = Field(default=1, ge=1, le=10)
     media_hash_match: bool
     synchronized: bool
     sync_report: AudioSyncReport | None = None
@@ -124,7 +126,7 @@ def acquire_media_subtitle(
     try:
         with tempfile.TemporaryDirectory(prefix="lingomux-acquire-") as temporary_directory:
             work = Path(temporary_directory)
-            search = search_media_subtitles(
+            search, search_attempt_count = _search_media_subtitles_with_retry(
                 provider,
                 source,
                 language=language,
@@ -210,6 +212,11 @@ def acquire_media_subtitle(
                                 name="candidate-count",
                                 value=len(search.ranking.ranked),
                                 unit="candidates",
+                            ),
+                            StageEvidenceValue(
+                                name="search-attempts",
+                                value=search_attempt_count,
+                                unit="attempts",
                             ),
                             StageEvidenceValue(
                                 name="media-hash-match",
@@ -336,11 +343,50 @@ def acquire_media_subtitle(
         archive_member=prepared.archive_member,
         downloaded_bytes=downloaded.size_bytes,
         candidate_count=len(search.ranking.ranked),
+        search_attempt_count=search_attempt_count,
         media_hash_match=candidate.media_hash_match,
         synchronized=final_sync_report is not None,
         sync_report=final_sync_report,
         stages=journal.records,
     )
+
+
+def _search_media_subtitles_with_retry(
+    provider: SubtitleAcquisitionProvider,
+    media: Path,
+    *,
+    language: str,
+    title: str | None,
+    year: int | None,
+    season: int | None,
+    episode: int | None,
+    subtype: SubtitleSubtype,
+    limits: AcquisitionRequestLimits,
+) -> tuple[SubtitleProviderSearchReport, int]:
+    retry = provider.identity.capabilities.retry_policy
+    delay = retry.initial_delay_seconds
+    for attempt in range(1, retry.max_attempts + 1):
+        try:
+            report = search_media_subtitles(
+                provider,
+                media,
+                language=language,
+                title=title,
+                year=year,
+                season=season,
+                episode=episode,
+                subtype=subtype,
+                limits=limits,
+            )
+        except RetryableProviderError:
+            if attempt == retry.max_attempts:
+                raise
+            if delay > 0:
+                time.sleep(delay)
+            delay = min(retry.maximum_delay_seconds, delay * 2)
+            continue
+        return report, attempt
+    raise AssertionError("acquisition search retry loop did not return or raise")
 
 
 def _require_source_identity(source: Path, expected: FileIdentity) -> None:

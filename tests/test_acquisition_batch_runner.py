@@ -28,11 +28,13 @@ class FixtureProvider:
         search_requests_per_minute: int | None = None,
         downloads_per_day: int | None = None,
         retryable_failures: int = 0,
+        retryable_download_failures: int = 0,
         permanent_failure: bool = False,
     ) -> None:
         self.search_calls = 0
         self.download_calls = 0
         self.retryable_failures = retryable_failures
+        self.retryable_download_failures = retryable_download_failures
         self.permanent_failure = permanent_failure
         quota = (
             AcquisitionQuotaPolicy(
@@ -87,6 +89,9 @@ class FixtureProvider:
 
     def download(self, candidate: SubtitleCandidate, **kwargs: object) -> SubtitleDownloadResult:
         self.download_calls += 1
+        if self.retryable_download_failures > 0:
+            self.retryable_download_failures -= 1
+            raise RetryableProviderError("uncertain download failure")
         return SubtitleDownloadResult(
             provider_id="fixture",
             candidate_id=candidate.candidate_id,
@@ -200,7 +205,7 @@ def test_batch_runner_retries_retryable_provider_failure(
         retryable_failures=1,
     )
     delays: list[float] = []
-    monkeypatch.setattr("lingomux.acquisition.batch_runner.time.sleep", delays.append)
+    monkeypatch.setattr("lingomux.acquisition.workflow.time.sleep", delays.append)
 
     run = acquire_directory_subtitles(provider, tmp_path, language="fa")
 
@@ -208,6 +213,21 @@ def test_batch_runner_retries_retryable_provider_failure(
     assert run.items[0].attempt_count == 2
     assert provider.search_calls == 2
     assert delays == [0.25]
+
+
+def test_batch_runner_does_not_multiply_download_retries(tmp_path: Path) -> None:
+    write_series(tmp_path, count=1)
+    provider = FixtureProvider(
+        retry_attempts=3,
+        retryable_download_failures=1,
+    )
+
+    run = acquire_directory_subtitles(provider, tmp_path, language="fa")
+
+    assert run.failed_count == 1
+    assert provider.search_calls == 1
+    assert provider.download_calls == 1
+    assert not (tmp_path / "Show.S01E01.fa.srt").exists()
 
 
 def test_batch_runner_records_permanent_failure_and_continues(tmp_path: Path) -> None:
