@@ -139,7 +139,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | LANG-006 | P2 | In progress | Add ASS and WebVTT document adapters | None | Round-trip tests cover style spans, positioning, voice tags, notes, and unsupported-feature warnings |
 | LANG-007 | P2 | Complete | Add an MP4 packaging adapter | `LANG-004` | Supported text converts to `mov_text`, incompatible features are reported, and original media preservation is verified |
 | LANG-008 | P1 | Design | Test RTL rendering in supported players | None | Published results cover VLC, mpv, Jellyfin, and browser WebVTT with Persian, numbers, punctuation, markup, and mixed scripts |
-| LANG-009 | P1 | Ready, GFI | Add language-profile fixture packs | `LANG-003` | Each profile has passing and failing samples with expected issue codes |
+| LANG-009 | P1 | Complete | Add language-profile fixture packs | `LANG-003` | Each profile has passing and failing samples with expected issue codes |
 | LANG-010 | P2 | Complete | Write validated ASS presentation settings | None | Font, size, colors, emphasis, scale, spacing, angle, box mode, outline, shadow, alignment, margins, wrapping, and script resolution are tested in generated ASS output |
 | LANG-011 | P1 | Complete | Add checked hard-sub encoding | None | One command styles and burns text, preserves every audio track, checks output structure and decoding, and replaces the destination only after verification |
 | LANG-012 | P0 | Complete | Fix terminal punctuation in RTL rendering | `LANG-010` | Generated ASS applies direction per visual line for RTL language and script tags without changing stored subtitle text |

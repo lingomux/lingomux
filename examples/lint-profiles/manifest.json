@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "license": "Apache-2.0",
+  "cases": [
+    {
+      "id": "general-en-pass",
+      "profile": "general",
+      "language": "en",
+      "path": "general/pass.en.srt",
+      "expected_codes": []
+    },
+    {
+      "id": "general-en-fail",
+      "profile": "general",
+      "language": "en",
+      "path": "general/fail.en.srt",
+      "expected_codes": [
+        "line-count",
+        "line-length",
+        "reading-speed",
+        "short-duration",
+        "short-gap"
+      ]
+    },
+    {
+      "id": "broadcast-fa-pass",
+      "profile": "broadcast",
+      "language": "fa",
+      "path": "broadcast/pass.fa.srt",
+      "expected_codes": []
+    },
+    {
+      "id": "broadcast-fa-fail",
+      "profile": "broadcast",
+      "language": "fa",
+      "path": "broadcast/fail.fa.srt",
+      "expected_codes": [
+        "fa-arabic-codepoint",
+        "line-count",
+        "line-length",
+        "long-duration",
+        "reading-speed",
+        "short-duration",
+        "short-gap"
+      ]
+    },
+    {
+      "id": "streaming-ja-pass",
+      "profile": "streaming",
+      "language": "ja",
+      "path": "streaming/pass.ja.srt",
+      "expected_codes": []
+    },
+    {
+      "id": "streaming-ja-fail",
+      "profile": "streaming",
+      "language": "ja",
+      "path": "streaming/fail.ja.srt",
+      "expected_codes": [
+        "line-count",
+        "line-length",
+        "long-duration",
+        "reading-speed",
+        "short-duration",
+        "short-gap"
+      ]
+    }
+  ]
+}

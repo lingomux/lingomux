@@ -289,6 +289,18 @@ Example issue object:
 }
 ```
 
+The repository includes original passing and failing samples for every named profile. Run them
+directly when changing thresholds or integrating lint into another tool:
+
+```console
+lingomux lint examples/lint-profiles/general/pass.en.srt -l en --profile general --strict
+lingomux lint examples/lint-profiles/broadcast/fail.fa.srt -l fa --profile broadcast --strict
+lingomux lint examples/lint-profiles/streaming/fail.ja.srt -l ja --profile streaming --json
+```
+
+The [fixture manifest](../examples/lint-profiles/manifest.json) lists the expected issue codes. Each
+sample uses original dialogue covered by this repository's license.
+
 ## Reference-text synchronization
 
 ```console

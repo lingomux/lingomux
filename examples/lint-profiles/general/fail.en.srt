@@ -1,0 +1,9 @@
+1
+00:00:01,000 --> 00:00:01,300
+Read this unusually long sentence before the picture changes.
+
+2
+00:00:01,320 --> 00:00:03,000
+First line
+Second line
+Third line
