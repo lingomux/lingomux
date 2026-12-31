@@ -18,6 +18,7 @@ from lingomux.errors import InvalidInputError, LingoMuxError, sanitize_external_
 from lingomux.studio.auth import StudioSessionStore, StudioSessionTokens, session_cookie
 from lingomux.studio.capabilities import StudioCapability, collect_studio_capabilities
 from lingomux.studio.jobs import StudioJobManager
+from lingomux.studio.media import inspect_workspace_media
 from lingomux.studio.models import (
     CommandDefinition,
     CommandRequest,
@@ -157,6 +158,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             query = parse_qs(urlsplit(self.path).query)
             selected = query.get("path", ["."])[0]
             self._send_listing(selected)
+        elif route == "/api/v1/media":
+            query = parse_qs(urlsplit(self.path).query)
+            selected = query.get("path", [""])[0]
+            self._send_media_inspection(selected)
         elif route == "/api/v1/jobs":
             self._send_json(
                 HTTPStatus.OK,
@@ -367,6 +372,17 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_error(HTTPStatus.BAD_REQUEST, "invalid-workspace-path", str(error))
             return
         self._send_json(HTTPStatus.OK, listing.model_dump(mode="json"))
+
+    def _send_media_inspection(self, selected: str) -> None:
+        try:
+            inspection = inspect_workspace_media(
+                self.studio_server.studio_state.workspace,
+                selected,
+            )
+        except LingoMuxError as error:
+            self._send_error(HTTPStatus.BAD_REQUEST, "media-inspection-failed", str(error))
+            return
+        self._send_json(HTTPStatus.OK, inspection.model_dump(mode="json"))
 
     def _authorized_session(self) -> StudioSessionTokens | None:
         session = self.studio_server.studio_state.sessions.session_from_cookie(

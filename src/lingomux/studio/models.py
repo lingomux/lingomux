@@ -189,6 +189,38 @@ class StudioArtifact(BaseModel):
     modified_ns: int = Field(ge=0)
 
 
+class StudioSubtitleKind(StrEnum):
+    BITMAP = "bitmap"
+    TEXT = "text"
+    UNKNOWN = "unknown"
+
+
+class StudioMediaStream(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    index: int = Field(ge=0)
+    kind: str = Field(min_length=1, max_length=100)
+    codec: str = Field(min_length=1, max_length=100)
+    language: str = Field(min_length=1, max_length=100)
+    title: str | None = Field(default=None, max_length=500)
+    is_default: bool = False
+    is_forced: bool = False
+    subtitle_kind: StudioSubtitleKind | None = None
+    width: int | None = Field(default=None, gt=0)
+    height: int | None = Field(default=None, gt=0)
+    channels: int | None = Field(default=None, gt=0)
+    channel_layout: str | None = Field(default=None, max_length=100)
+
+
+class StudioMediaInspection(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    path: str = Field(min_length=1, max_length=32_768)
+    format_name: str = Field(min_length=1, max_length=500)
+    duration_seconds: float | None = Field(default=None, ge=0)
+    streams: tuple[StudioMediaStream, ...]
+
+
 class StudioJobSnapshot(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 

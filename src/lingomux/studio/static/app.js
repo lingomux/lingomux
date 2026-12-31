@@ -19,6 +19,13 @@ const BASIC_FIELD_NAMES = new Set([
   "candidate_id",
   "stream",
 ]);
+const TRACK_FIELD_KINDS = {
+  audio_track: "audio",
+  source_track: "text-subtitle",
+  stream: "bitmap-subtitle",
+  track: "text-subtitle",
+  video_track: "video",
+};
 const LONG_TEXT_FIELDS = new Set(["initial_prompt", "hotwords", "register"]);
 const TERMINAL_JOB_STATES = new Set(["succeeded", "failed", "cancelled"]);
 const CATEGORY_ORDER = [
@@ -47,6 +54,9 @@ const state = {
   jobsTimer: null,
   jobPollFailures: 0,
   commandDrafts: new Map(),
+  mediaInspections: new Map(),
+  mediaInspectionSequence: 0,
+  mediaInspectionTimer: null,
   pathField: null,
   pathListing: null,
   pathSequence: 0,
@@ -446,6 +456,7 @@ function renderCommandForm(command) {
   elements.copyCommand.disabled = true;
   elements.runCommand.disabled = false;
   renderCommandReadiness();
+  scheduleMediaInspection();
   schedulePreview();
 }
 
@@ -487,6 +498,7 @@ function createCommandField(field) {
   required.hidden = !field.required;
   help.id = helpId;
   help.textContent = field.help || fieldHint(field);
+  help.dataset.baseText = help.textContent;
   if (field.multiple || LONG_TEXT_FIELDS.has(field.name)) wrapper.classList.add("full-width");
 
   if (field.value_kind === "boolean") {
@@ -513,10 +525,15 @@ function createCommandField(field) {
   }
 
   let input;
+  const selectorKind = trackSelectorKind(field);
   if (field.multiple || LONG_TEXT_FIELDS.has(field.name)) {
     input = document.createElement("textarea");
     input.rows = field.multiple ? 4 : 3;
     input.dataset.multiple = String(field.multiple);
+  } else if (selectorKind) {
+    input = document.createElement("select");
+    input.dataset.trackKind = selectorKind;
+    appendTrackBaseOption(input, field);
   } else if (field.value_kind === "choice") {
     input = document.createElement("select");
     if (!field.required && field.default === null) {
@@ -556,6 +573,12 @@ function createCommandField(field) {
   }
   const initialValue = draftFieldValue(field);
   if (initialValue !== null && initialValue !== undefined) {
+    if (selectorKind && String(initialValue).trim()) {
+      const current = document.createElement("option");
+      current.value = String(initialValue);
+      current.textContent = `Stream #${initialValue}, inspect media to confirm`;
+      input.append(current);
+    }
     input.value = Array.isArray(initialValue) ? initialValue.join("\n") : String(initialValue);
   }
   if (field.value_kind === "path") {
@@ -601,6 +624,180 @@ function saveCurrentDraft() {
     draft[field.name] = field.value_kind === "boolean" ? input.checked : input.value;
   });
   state.commandDrafts.set(command.name, draft);
+}
+
+function trackSelectorKind(field) {
+  const kind = TRACK_FIELD_KINDS[field.name];
+  if (!kind) return null;
+  const hasMedia = state.selectedCommand?.fields.some((item) => item.name === "media");
+  return hasMedia ? kind : null;
+}
+
+function appendTrackBaseOption(select, field) {
+  const option = document.createElement("option");
+  option.value = "";
+  option.textContent = field.required ? "Choose media to list tracks" : "Use automatic selection";
+  select.append(option);
+}
+
+function addTrackStatusOption(select, message) {
+  if (!message) return;
+  const option = document.createElement("option");
+  option.disabled = true;
+  option.textContent = message;
+  select.append(option);
+}
+
+function scheduleMediaInspection() {
+  window.clearTimeout(state.mediaInspectionTimer);
+  const selectors = Array.from(elements.commandForm.querySelectorAll("select[data-track-kind]"));
+  if (!selectors.length) {
+    state.mediaInspectionSequence += 1;
+    return;
+  }
+  const media = document.querySelector("#field-media");
+  const path = media?.value.trim() || "";
+  if (!path) {
+    state.mediaInspectionSequence += 1;
+    resetTrackSelectors(selectors, "", "Choose media to list tracks.", false);
+    updateMediaHelp();
+    return;
+  }
+  const cached = state.mediaInspections.get(path);
+  if (cached) {
+    renderTrackSelectors(selectors, cached);
+    updateMediaHelp(mediaInspectionSummary(cached));
+    return;
+  }
+  prepareTrackSelectors(selectors, path);
+  updateMediaHelp("Reading stream details.");
+  state.mediaInspectionTimer = window.setTimeout(() => loadMediaInspection(path), 320);
+}
+
+function prepareTrackSelectors(selectors, path) {
+  selectors.forEach((select) => {
+    const field = findCommandField(select.name);
+    if (!field) return;
+    const previousPath = select.dataset.mediaPath || "";
+    const preserveCurrent = !previousPath || previousPath === path;
+    const currentValue = preserveCurrent ? select.value : "";
+    select.replaceChildren();
+    appendTrackBaseOption(select, field);
+    if (currentValue) {
+      const current = document.createElement("option");
+      current.value = currentValue;
+      current.textContent = `Stream #${currentValue}, inspection pending`;
+      select.append(current);
+      select.value = currentValue;
+    }
+    addTrackStatusOption(select, "Reading media tracks");
+    select.dataset.mediaPath = path;
+  });
+}
+
+async function loadMediaInspection(path) {
+  const sequence = ++state.mediaInspectionSequence;
+  try {
+    const inspection = await apiRequest(`${API}/media?path=${encodeURIComponent(path)}`);
+    if (sequence !== state.mediaInspectionSequence || currentMediaPath() !== path) return;
+    state.mediaInspections.set(path, inspection);
+    const selectors = Array.from(elements.commandForm.querySelectorAll("select[data-track-kind]"));
+    renderTrackSelectors(selectors, inspection);
+    updateMediaHelp(mediaInspectionSummary(inspection));
+  } catch (error) {
+    if (sequence !== state.mediaInspectionSequence || currentMediaPath() !== path) return;
+    const selectors = Array.from(elements.commandForm.querySelectorAll("select[data-track-kind]"));
+    resetTrackSelectors(
+      selectors,
+      path,
+      normalizedError(error, "Could not inspect this media file."),
+      true,
+    );
+    updateMediaHelp(normalizedError(error, "Could not inspect this media file."), true);
+  }
+}
+
+function currentMediaPath() {
+  return document.querySelector("#field-media")?.value.trim() || "";
+}
+
+function resetTrackSelectors(selectors, path, message, preserveCurrent) {
+  selectors.forEach((select) => {
+    const field = findCommandField(select.name);
+    if (!field) return;
+    const currentValue = preserveCurrent ? select.value : "";
+    select.replaceChildren();
+    appendTrackBaseOption(select, field);
+    if (currentValue) {
+      const current = document.createElement("option");
+      current.value = currentValue;
+      current.textContent = `Stream #${currentValue}, inspection unavailable`;
+      select.append(current);
+      select.value = currentValue;
+    }
+    addTrackStatusOption(select, message);
+    select.dataset.mediaPath = path;
+  });
+}
+
+function renderTrackSelectors(selectors, inspection) {
+  selectors.forEach((select) => {
+    const field = findCommandField(select.name);
+    if (!field) return;
+    const currentValue = select.value;
+    const matching = inspection.streams.filter((stream) => streamMatchesSelector(stream, select));
+    select.replaceChildren();
+    appendTrackBaseOption(select, field);
+    matching.forEach((stream) => {
+      const option = document.createElement("option");
+      option.value = String(stream.index);
+      option.textContent = streamOptionLabel(stream);
+      select.append(option);
+    });
+    if (!matching.length) addTrackStatusOption(select, "No matching tracks found");
+    if (matching.some((stream) => String(stream.index) === currentValue)) {
+      select.value = currentValue;
+    }
+    select.dataset.mediaPath = inspection.path;
+  });
+}
+
+function streamMatchesSelector(stream, select) {
+  if (select.dataset.trackKind === "audio") return stream.kind === "audio";
+  if (select.dataset.trackKind === "video") return stream.kind === "video";
+  if (select.dataset.trackKind === "text-subtitle") {
+    return stream.kind === "subtitle" && stream.subtitle_kind === "text";
+  }
+  if (select.dataset.trackKind === "bitmap-subtitle") {
+    return stream.kind === "subtitle" && stream.subtitle_kind === "bitmap";
+  }
+  return false;
+}
+
+function streamOptionLabel(stream) {
+  const parts = [`#${stream.index}`, humanize(stream.kind), stream.codec.replaceAll("_", " ").toUpperCase()];
+  if (stream.language && stream.language !== "und") parts.push(stream.language);
+  if (stream.width && stream.height) parts.push(`${stream.width}x${stream.height}`);
+  if (stream.channels) parts.push(`${stream.channels} ch`);
+  if (stream.channel_layout) parts.push(stream.channel_layout);
+  if (stream.title) parts.push(stream.title);
+  if (stream.is_default) parts.push("default");
+  if (stream.is_forced) parts.push("forced");
+  return parts.join(" | ");
+}
+
+function mediaInspectionSummary(inspection) {
+  const count = (kind) => inspection.streams.filter((stream) => stream.kind === kind).length;
+  const item = (value, label) => `${value} ${label}${value === 1 ? "" : "s"}`;
+  return `Found ${item(count("video"), "video track")}, ${item(count("audio"), "audio track")}, and ${item(count("subtitle"), "subtitle track")}.`;
+}
+
+function updateMediaHelp(message = "", isError = false) {
+  const help = document.querySelector("#field-media-help");
+  if (!help) return;
+  const base = help.dataset.baseText || "Select a media file inside the Studio workspace.";
+  help.textContent = message ? `${base} ${message}` : base;
+  help.classList.toggle("error", isError);
 }
 
 function fieldHint(field) {
@@ -1224,6 +1421,8 @@ function showToast(message, isError = false) {
 async function refreshAllData() {
   try {
     if (!state.csrfToken) await establishSession();
+    state.mediaInspections.clear();
+    state.mediaInspectionSequence += 1;
     await loadStudioData();
     elements.sessionError.hidden = true;
     const requestedView = window.location.hash.slice(1);
@@ -1306,8 +1505,9 @@ function bindEvents() {
   });
 
   elements.toolSearch.addEventListener("input", renderToolList);
-  elements.commandForm.addEventListener("input", () => {
+  elements.commandForm.addEventListener("input", (event) => {
     validateLanguagePair();
+    if (event.target?.id === "field-media") scheduleMediaInspection();
     schedulePreview();
   });
   elements.commandForm.addEventListener("change", () => {

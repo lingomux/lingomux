@@ -6,6 +6,7 @@ from lingomux.studio.capabilities import (
 )
 from lingomux.studio.catalog import build_command_catalog
 from lingomux.studio.jobs import StudioJobManager
+from lingomux.studio.media import inspect_workspace_media
 from lingomux.studio.mobile import MobileStudioPlan, build_mobile_studio_plan
 from lingomux.studio.models import (
     CommandDefinition,
@@ -20,9 +21,12 @@ from lingomux.studio.models import (
     StudioArtifact,
     StudioJobRequest,
     StudioJobSnapshot,
+    StudioMediaInspection,
+    StudioMediaStream,
     StudioRiskKind,
     StudioSession,
     StudioStatus,
+    StudioSubtitleKind,
 )
 from lingomux.studio.preview import preview_command
 from lingomux.studio.recipes import StudioRecipe, build_recipe_catalog
@@ -52,9 +56,12 @@ __all__ = [
     "StudioJobRequest",
     "StudioJobManager",
     "StudioJobSnapshot",
+    "StudioMediaInspection",
+    "StudioMediaStream",
     "StudioArtifact",
     "StudioSession",
     "StudioStatus",
+    "StudioSubtitleKind",
     "StudioRiskKind",
     "StudioRecipe",
     "StudioHttpServer",
@@ -74,4 +81,5 @@ __all__ = [
     "studio_server_url",
     "build_recipe_catalog",
     "active_command_risks",
+    "inspect_workspace_media",
 ]

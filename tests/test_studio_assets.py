@@ -32,6 +32,7 @@ def test_studio_client_covers_local_api_routes() -> None:
         "/commands",
         "/recipes",
         "/files?path=",
+        "/media?path=",
         "/preview",
         "/jobs",
         "/cancel",
@@ -86,6 +87,11 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert 'input.setAttribute("list", "language-tags")' in script
     assert "function validateLanguagePair()" in script
     assert "Choose a target language that differs" in script
+    assert "const TRACK_FIELD_KINDS" in script
+    assert "function scheduleMediaInspection()" in script
+    assert "function renderTrackSelectors(selectors, inspection)" in script
+    assert 'select.dataset.trackKind === "bitmap-subtitle"' in script
+    assert "streamOptionLabel(stream)" in script
 
 
 def test_studio_client_has_accessible_local_controls() -> None:

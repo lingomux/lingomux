@@ -16,6 +16,7 @@ from lingomux.model_records import ModelRecord
 from lingomux.pipeline import run_embedded_subtitle_pipeline
 from lingomux.planning import plan_pipeline
 from lingomux.stages import StageKind, StageState
+from lingomux.studio import StudioSubtitleKind, StudioWorkspace, inspect_workspace_media
 from lingomux.translation import (
     TranslationBatch,
     TranslationResult,
@@ -114,6 +115,20 @@ def sample_media(tmp_path: Path) -> Path:
         check=True,
     )
     return media
+
+
+def test_studio_inspects_generated_media_for_track_selectors(
+    sample_media: Path,
+    tmp_path: Path,
+) -> None:
+    inspection = inspect_workspace_media(StudioWorkspace(tmp_path), sample_media.name)
+
+    assert inspection.path == sample_media.name
+    assert [stream.kind for stream in inspection.streams] == ["video", "audio", "subtitle"]
+    assert inspection.streams[0].width == 160
+    assert inspection.streams[1].channels == 1
+    assert inspection.streams[2].subtitle_kind is StudioSubtitleKind.TEXT
+    assert inspection.streams[2].title == "English"
 
 
 def test_inspect_extract_mux_and_verify(sample_media: Path, tmp_path: Path) -> None:

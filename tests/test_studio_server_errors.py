@@ -20,6 +20,8 @@ from lingomux.studio import (
     CapabilityKind,
     StudioCapability,
     StudioHttpServer,
+    StudioMediaInspection,
+    StudioMediaStream,
     build_command_catalog,
     create_studio_server,
 )
@@ -184,6 +186,43 @@ def test_studio_server_validates_json_and_workspace_paths(tmp_path: Path) -> Non
         bad_path = connection.getresponse()
         bad_path.read()
         assert bad_path.status == 400
+
+        connection.request("GET", "/api/v1/media?path=..", headers={"Cookie": cookie})
+        bad_media = connection.getresponse()
+        bad_media_payload = json.loads(bad_media.read())
+        assert bad_media.status == 400
+        assert bad_media_payload["error"]["code"] == "media-inspection-failed"
+
+
+def test_studio_server_returns_media_tracks_without_absolute_paths(tmp_path: Path) -> None:
+    (tmp_path / "episode.mkv").write_bytes(b"media")
+    inspection = StudioMediaInspection(
+        path="episode.mkv",
+        format_name="Matroska / WebM",
+        duration_seconds=2_703.5,
+        streams=(
+            StudioMediaStream(index=0, kind="video", codec="h264", language="und"),
+            StudioMediaStream(index=1, kind="audio", codec="eac3", language="fa"),
+        ),
+    )
+    with (
+        patch("lingomux.studio.server.inspect_workspace_media", return_value=inspection) as inspect,
+        running_studio(tmp_path) as (server, connection, origin),
+    ):
+        cookie, _csrf = bootstrap(connection, origin)
+        connection.request(
+            "GET",
+            "/api/v1/media?path=episode.mkv",
+            headers={"Cookie": cookie},
+        )
+        response = connection.getresponse()
+        payload = json.loads(response.read())
+
+    assert response.status == 200
+    assert payload["path"] == "episode.mkv"
+    assert payload["streams"][1]["language"] == "fa"
+    assert str(tmp_path) not in json.dumps(payload)
+    inspect.assert_called_once_with(server.studio_state.workspace, "episode.mkv")
 
 
 def test_studio_server_drains_body_before_csrf_rejection(tmp_path: Path) -> None:

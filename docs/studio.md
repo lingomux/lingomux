@@ -72,6 +72,13 @@ Basic fields contain required paths and the choices used most often. Advanced se
 model, timeout, formatting, verification, and output controls. Studio obtains defaults, numeric
 bounds, choices, help text, and boolean pairs from the Typer command definitions.
 
+Set the Media field before choosing an explicit stream. Studio reads the file with ffprobe and
+turns stream indexes into named choices. A dubbed episode might show `#1 | Audio | EAC3 | fa | 6
+ch | 5.1(side) | Persian dub` instead of a bare `1`. Video choices include their dimensions. Text
+subtitle fields list only text tracks, while the OCR form lists only bitmap tracks such as PGS and
+VobSub. Leaving an optional selector on **Use automatic selection** keeps the CLI's normal ranking
+behavior.
+
 <a href="assets/studio-command.png">
   <picture>
     <source media="(max-width: 700px)" srcset="assets/studio-command-mobile.png">
@@ -133,7 +140,7 @@ punctuation, digits, and timing while watching the media.
 
 ## Current boundary
 
-Studio covers every processing and inspection command, but some terminal reports are still plain text. Media
-inspection does not yet populate track selectors automatically. Provider search does not yet offer
-a visual candidate approval table. Subtitle style controls do not yet render a live sample. These
-items remain in the contribution backlog rather than being represented as finished behavior.
+Studio covers every processing and inspection command, but some terminal reports are still plain
+text. Provider search does not yet offer a visual candidate approval table. Subtitle style controls
+do not yet render a live sample. These items remain in the contribution backlog rather than being
+represented as finished behavior.

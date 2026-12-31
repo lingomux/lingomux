@@ -46,6 +46,19 @@ Choose **Mux** for a selectable track without video re-encoding:
 & lingomux mux film.mkv film.fa.srt -o film.fa.mkv -l fa --title Persian --default
 ```
 
+For a dubbed series episode, set Media before selecting a stream. Studio labels the actual tracks,
+for example:
+
+- `#0 | Video | H264 | 1920x1080 | default`
+- `#1 | Audio | EAC3 | ko | 6 ch | Korean original | default`
+- `#2 | Audio | EAC3 | fa | 6 ch | Persian dub`
+- `#3 | Subtitle | SUBRIP | en | English`
+- `#4 | Subtitle | HDMV PGS SUBTITLE | ko | Korean signs | forced`
+
+The Audio track selector shows the two audio choices. Extract, Validate, Plan, and Run show only
+the text subtitle at index 3. OCR shows only the PGS track at index 4. Leave an optional selector on
+**Use automatic selection** when the media metadata is trustworthy.
+
 Studio asks before active network, download, overwrite, or in-place actions. The copied command
 contains the corresponding flags, so the same decision remains visible when it is moved to a
 terminal. See the [Studio guide](studio.md) for session and artifact behavior.
