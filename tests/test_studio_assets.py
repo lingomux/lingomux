@@ -2,29 +2,31 @@ import re
 from importlib.resources import files
 
 
-def studio_assets() -> tuple[str, str, str]:
+def studio_assets() -> tuple[str, str, str, str]:
     static = files("lingomux.studio").joinpath("static")
     return (
         static.joinpath("index.html").read_text(encoding="utf-8"),
         static.joinpath("app.css").read_text(encoding="utf-8"),
+        static.joinpath("drafts.js").read_text(encoding="utf-8"),
         static.joinpath("app.js").read_text(encoding="utf-8"),
     )
 
 
 def test_studio_assets_are_packaged_without_inline_code() -> None:
-    html, css, script = studio_assets()
+    html, css, drafts, script = studio_assets()
 
     assert '<link rel="stylesheet" href="/app.css">' in html
+    assert '<script src="/drafts.js" defer></script>' in html
     assert '<script src="/app.js" defer></script>' in html
     assert "<style" not in html.casefold()
     assert not re.search(r"<script(?![^>]+src=)", html, flags=re.IGNORECASE)
     assert not re.search(r"\son[a-z]+\s*=", html, flags=re.IGNORECASE)
-    assert "https://" not in html + css + script
-    assert "http://" not in html + css + script
+    assert "https://" not in html + css + drafts + script
+    assert "http://" not in html + css + drafts + script
 
 
 def test_studio_client_covers_local_api_routes() -> None:
-    html, _, script = studio_assets()
+    html, _, _, script = studio_assets()
 
     for route in (
         "/session",
@@ -92,10 +94,13 @@ def test_studio_client_covers_local_api_routes() -> None:
     assert "function renderTrackSelectors(selectors, inspection)" in script
     assert 'select.dataset.trackKind === "bitmap-subtitle"' in script
     assert "streamOptionLabel(stream)" in script
+    assert "function persistCommandDrafts()" in script
+    assert "function restoreCommandDrafts()" in script
+    assert 'window.addEventListener("beforeunload", saveCurrentDraft)' in script
 
 
 def test_studio_client_has_accessible_local_controls() -> None:
-    html, css, script = studio_assets()
+    html, css, _, script = studio_assets()
 
     assert 'class="skip-link"' in html
     assert 'aria-label="Main navigation"' in html

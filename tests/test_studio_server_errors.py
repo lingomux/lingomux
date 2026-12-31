@@ -129,7 +129,7 @@ def test_studio_server_rejects_bad_and_reused_launch_tokens(tmp_path: Path) -> N
         assert reused.status == 403
 
 
-@pytest.mark.parametrize("path", ["/", "/app.css", "/api/v1/status"])
+@pytest.mark.parametrize("path", ["/", "/app.css", "/drafts.js", "/api/v1/status"])
 def test_studio_server_sets_security_headers_on_every_response(
     tmp_path: Path,
     path: str,

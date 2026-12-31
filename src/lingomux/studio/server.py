@@ -33,6 +33,7 @@ from lingomux.studio.workspace import StudioWorkspace, validate_workspace_reques
 STATIC_TYPES = {
     "app.css": "text/css; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8",
+    "drafts.js": "text/javascript; charset=utf-8",
     "index.html": "text/html; charset=utf-8",
 }
 ARTIFACT_TYPES = {
@@ -133,7 +134,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         if route == "/":
             self._send_static("index.html")
             return
-        if route in {"/app.css", "/app.js"}:
+        if route in {"/app.css", "/app.js", "/drafts.js"}:
             self._send_static(route.removeprefix("/"))
             return
         session = self._authorized_session()

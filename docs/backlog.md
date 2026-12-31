@@ -175,7 +175,7 @@ request limits, attribution rules, and tests that do not contact the live servic
 | STUDIO-006 | P1 | Complete | Turn media inspection into track selectors | `CORE-004` | Inspect results populate audio, video, and subtitle fields without copying indexes |
 | STUDIO-007 | P1 | Design | Add provider candidate approval | `ACQ-003`, `ACQ-007` | Evidence, score reasons, terms, and release identity are shown before download |
 | STUDIO-008 | P1 | Ready | Preview subtitle appearance | None | Font, color, outline, margins, alignment, and RTL text render against a safe sample frame |
-| STUDIO-009 | P2 | Ready | Preserve non-secret form drafts | `STUDIO-001` | Switching commands and reloading restores local values without storing credentials or launch tokens |
+| STUDIO-009 | P2 | Complete | Preserve non-secret form drafts | `STUDIO-001` | Switching commands and reloading restores local values without storing credentials or launch tokens |
 | STUDIO-010 | P1 | Ready | Add browser smoke tests | `STUDIO-001` | Desktop, mobile, keyboard, RTL, consent, cancellation, and artifact flows run in CI |
 | STUDIO-011 | P2 | Complete | Add job filtering and rerun actions | `STUDIO-003` | Users can filter by state and copy a completed job back into an editable form |
 | STUDIO-012 | P1 | Design | Integrate subtitle review into Studio | `REVIEW-001` | Generated SRT artifacts open in the existing session with explicit save behavior |

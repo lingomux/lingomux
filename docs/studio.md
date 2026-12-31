@@ -95,6 +95,11 @@ The preview can target:
 Copying a preview does not start a job. Running a job passes an argument vector directly to a child
 process with `shell=False`.
 
+Studio remembers changed form values in this browser when you switch commands or reload the page.
+Drafts are scoped to the selected workspace, and the stored scope does not contain its filesystem
+path. Credential fields, launch tokens, passwords, and URLs containing credentials are excluded.
+Browser storage errors do not stop command building or job runs.
+
 ## Confirm actions that need attention
 
 Studio asks for confirmation only when the selected values activate one of these actions:

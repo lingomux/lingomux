@@ -1,6 +1,7 @@
 "use strict";
 
 const API = "/api/v1";
+const DRAFT_STORAGE_KEY = "lingomux-command-drafts-v1";
 const ACTIVE_JOB_STATES = new Set(["queued", "running", "cancel_requested"]);
 const BASIC_FIELD_NAMES = new Set([
   "media",
@@ -54,6 +55,8 @@ const state = {
   jobsTimer: null,
   jobPollFailures: 0,
   commandDrafts: new Map(),
+  draftsLoaded: false,
+  draftTimer: null,
   mediaInspections: new Map(),
   mediaInspectionSequence: 0,
   mediaInspectionTimer: null,
@@ -235,6 +238,10 @@ async function loadStudioData() {
   state.commands = commands;
   state.recipes = recipes;
   state.jobs = jobs;
+  if (!state.draftsLoaded) {
+    restoreCommandDrafts();
+    state.draftsLoaded = true;
+  }
   renderStatus();
   renderRecipes();
   renderToolList();
@@ -624,6 +631,39 @@ function saveCurrentDraft() {
     draft[field.name] = field.value_kind === "boolean" ? input.checked : input.value;
   });
   state.commandDrafts.set(command.name, draft);
+  persistCommandDrafts();
+}
+
+function scheduleDraftSave() {
+  window.clearTimeout(state.draftTimer);
+  state.draftTimer = window.setTimeout(saveCurrentDraft, 250);
+}
+
+function persistCommandDrafts() {
+  const storage = window.LingoMuxDraftStorage;
+  const workspace = state.status?.workspace;
+  if (!storage || !workspace) return;
+  const drafts = Object.fromEntries(state.commandDrafts.entries());
+  const serialized = storage.encode(workspace, state.commands, drafts);
+  if (!serialized) return;
+  try {
+    window.localStorage.setItem(DRAFT_STORAGE_KEY, serialized);
+  } catch {
+    // Studio still works when browser storage is disabled or full.
+  }
+}
+
+function restoreCommandDrafts() {
+  const storage = window.LingoMuxDraftStorage;
+  const workspace = state.status?.workspace;
+  if (!storage || !workspace) return;
+  try {
+    const serialized = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+    const drafts = storage.decode(serialized, workspace, state.commands);
+    state.commandDrafts = new Map(Object.entries(drafts));
+  } catch {
+    state.commandDrafts = new Map();
+  }
 }
 
 function trackSelectorKind(field) {
@@ -1246,6 +1286,7 @@ function editJobSettings(jobId) {
   if (!job?.operation) return;
   selectCommand(job.operation.command);
   state.commandDrafts.set(job.operation.command, {...job.operation.values});
+  persistCommandDrafts();
   renderCommandForm(state.selectedCommand);
   elements.shellKind.value = job.operation.shell || "powershell";
   schedulePreview();
@@ -1508,10 +1549,12 @@ function bindEvents() {
   elements.commandForm.addEventListener("input", (event) => {
     validateLanguagePair();
     if (event.target?.id === "field-media") scheduleMediaInspection();
+    scheduleDraftSave();
     schedulePreview();
   });
   elements.commandForm.addEventListener("change", () => {
     validateLanguagePair();
+    scheduleDraftSave();
     schedulePreview();
   });
   elements.shellKind.addEventListener("change", schedulePreview);
@@ -1539,6 +1582,7 @@ function bindEvents() {
     const requested = window.location.hash.slice(1);
     if (["home", "tools", "jobs"].includes(requested)) showView(requested, false);
   });
+  window.addEventListener("beforeunload", saveCurrentDraft);
 }
 
 async function startStudio() {
