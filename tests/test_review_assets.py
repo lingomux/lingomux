@@ -11,6 +11,12 @@ def test_review_assets_are_packaged() -> None:
 
     assert 'id="cue-list"' in html
     assert '<script src="/save-state.js" defer></script>' in html
+    assert 'id="media-fallback"' in html
+    assert '<video id="video" controls preload="metadata"></video>' in html
     assert ".cue-card" in css
+    assert ".media-fallback" in css
+    assert "[hidden] { display: none !important; }" in css
     assert "finishSave" in save_state
     assert 'fetch(localUrl("/api/document")' in script
+    assert 'elements.video.addEventListener("error", showMediaFallback)' in script
+    assert 'navigator.clipboard.writeText(elements.activeTime.textContent)' in script

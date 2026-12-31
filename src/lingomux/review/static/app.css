@@ -13,6 +13,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body { margin: 0; min-width: 320px; min-height: 100vh; }
 button, input, textarea { font: inherit; }
@@ -68,6 +69,26 @@ button { cursor: pointer; }
 .workspace { display: grid; grid-template-columns: minmax(360px, 0.92fr) minmax(460px, 1.08fr); min-height: calc(100vh - 73px); }
 .player-panel { position: sticky; top: 73px; align-self: start; padding: 28px; }
 #video { display: block; width: 100%; max-height: 64vh; border-radius: 12px; background: #000; box-shadow: 0 22px 70px rgba(0, 0, 0, 0.38); }
+.media-fallback {
+  padding: 24px;
+  border: 1px solid #715d3c;
+  border-radius: 12px;
+  background: #211b13;
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.28);
+}
+.media-fallback h2 { margin: 0; font-size: 22px; }
+.media-fallback > p:not(.eyebrow) { max-width: 58ch; margin: 10px 0 0; color: #c4b9a5; }
+.media-fallback-actions { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+.media-fallback-actions button {
+  min-height: 40px;
+  padding: 0 15px;
+  border: 1px solid #8b744c;
+  border-radius: 9px;
+  color: #f5ead7;
+  background: #362b1d;
+}
+.media-fallback-actions button:disabled { cursor: default; opacity: 0.55; }
+.media-fallback-actions span { color: #c4b9a5; font-size: 12px; }
 .now-playing { min-height: 94px; margin-top: 16px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .now-playing span { color: var(--accent); font: 650 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
 .now-playing p { margin: 9px 0 0; font-size: clamp(17px, 2vw, 24px); line-height: 1.55; }
@@ -123,6 +144,7 @@ h1 { margin: 0; font-size: clamp(22px, 3vw, 34px); letter-spacing: -0.035em; }
   .search { order: 3; width: 100%; }
   .search input { width: 100%; }
   .player-panel, .editor-panel { padding: 16px; }
+  .media-fallback-actions { align-items: stretch; flex-direction: column; }
   .editor-heading { align-items: flex-start; flex-direction: column; }
   .cue-card { grid-template-columns: 44px 1fr; }
   .cue-copy, .cue-meta { grid-column: 1 / -1; }

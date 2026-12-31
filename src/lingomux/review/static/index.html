@@ -28,7 +28,19 @@
 
     <main class="workspace">
       <section class="player-panel" aria-label="Video preview">
-        <video id="video" controls preload="metadata" src="/media"></video>
+        <video id="video" controls preload="metadata"></video>
+        <div id="media-fallback" class="media-fallback" role="alert" hidden>
+          <p class="eyebrow">Browser playback unavailable</p>
+          <h2>The subtitle editor still works</h2>
+          <p>
+            Open the original media in VLC or mpv, select a cue below, then copy its timestamp to
+            seek in the player. LingoMux has not converted or copied the video.
+          </p>
+          <div class="media-fallback-actions">
+            <button id="copy-active-time" type="button" disabled>Copy cue time</button>
+            <span id="media-fallback-status" role="status" aria-live="polite"></span>
+          </div>
+        </div>
         <div class="now-playing">
           <span id="active-time">00:00:00.000</span>
           <p id="active-text">Select a cue to begin.</p>

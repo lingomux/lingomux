@@ -7,9 +7,14 @@ const state = {
   cards: [],
   saveTracker: window.LingoMuxReviewSaveState.create(),
   direction: "ltr",
+  activeCueIndex: null,
+  mediaUnavailable: false,
 };
 const elements = {
   video: document.querySelector("#video"),
+  mediaFallback: document.querySelector("#media-fallback"),
+  copyActiveTime: document.querySelector("#copy-active-time"),
+  mediaFallbackStatus: document.querySelector("#media-fallback-status"),
   list: document.querySelector("#cue-list"),
   template: document.querySelector("#cue-template"),
   fileName: document.querySelector("#file-name"),
@@ -92,9 +97,10 @@ function updateCue(index, card) {
 
 function playCue(index) {
   const cue = state.document.cues[index];
+  setActiveCue(index);
+  if (state.mediaUnavailable) return;
   elements.video.currentTime = cue.start_us / 1_000_000;
   elements.video.play().catch(() => {});
-  setActiveCue(index);
 }
 
 function setActiveCue(index) {
@@ -103,6 +109,32 @@ function setActiveCue(index) {
   if (!cue) return;
   elements.activeTime.textContent = formatTime(cue.start_us);
   elements.activeText.textContent = cue.text;
+  state.activeCueIndex = index;
+  elements.copyActiveTime.disabled = false;
+}
+
+function cueActionTitle() {
+  return state.mediaUnavailable ? "Select this cue and show its timestamp" : "Play this cue";
+}
+
+function showMediaFallback() {
+  if (state.mediaUnavailable) return;
+  state.mediaUnavailable = true;
+  elements.video.hidden = true;
+  elements.mediaFallback.hidden = false;
+  state.cards.forEach((card) => {
+    card.querySelector(".cue-index").title = cueActionTitle();
+  });
+}
+
+async function copyActiveTime() {
+  if (state.activeCueIndex === null) return;
+  try {
+    await navigator.clipboard.writeText(elements.activeTime.textContent);
+    elements.mediaFallbackStatus.textContent = "Cue time copied";
+  } catch {
+    elements.mediaFallbackStatus.textContent = "Could not copy the cue time";
+  }
 }
 
 function renderDocument(payload) {
@@ -117,11 +149,13 @@ function renderDocument(payload) {
     const fragment = elements.template.content.cloneNode(true);
     const card = fragment.querySelector(".cue-card");
     card.dataset.index = String(index);
-    card.querySelector(".cue-index").textContent = String(index + 1);
+    const cueButton = card.querySelector(".cue-index");
+    cueButton.textContent = String(index + 1);
+    cueButton.title = cueActionTitle();
     card.querySelector(".cue-start").value = formatTime(cue.start_us);
     card.querySelector(".cue-end").value = formatTime(cue.end_us);
     card.querySelector(".cue-text").value = cue.text;
-    card.querySelector(".cue-index").addEventListener("click", () => playCue(index));
+    cueButton.addEventListener("click", () => playCue(index));
     card.querySelectorAll("input, textarea").forEach((field) => {
       field.addEventListener("input", () => updateCue(index, card));
     });
@@ -217,6 +251,8 @@ elements.direction.addEventListener("click", () => {
   applyDirection();
 });
 elements.video.addEventListener("timeupdate", followPlayback);
+elements.video.addEventListener("error", showMediaFallback);
+elements.copyActiveTime.addEventListener("click", copyActiveTime);
 elements.video.src = localUrl("/media");
 window.addEventListener("beforeunload", (event) => {
   if (!window.LingoMuxReviewSaveState.isDirty(state.saveTracker)) return;

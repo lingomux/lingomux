@@ -7,6 +7,10 @@ const source = await readFile(
   new URL("../../src/lingomux/review/static/save-state.js", import.meta.url),
   "utf8",
 );
+const appSource = await readFile(
+  new URL("../../src/lingomux/review/static/app.js", import.meta.url),
+  "utf8",
+);
 
 function saveState() {
   const window = {};
@@ -38,4 +42,74 @@ test("saving the current generation marks it clean", () => {
   trackerApi.markDirty(tracker);
   trackerApi.reset(tracker);
   assert.equal(trackerApi.isDirty(tracker), false);
+});
+
+class FakeElement {
+  constructor() {
+    this.disabled = false;
+    this.hidden = false;
+    this.listeners = new Map();
+    this.textContent = "";
+  }
+
+  addEventListener(name, listener) {
+    const listeners = this.listeners.get(name) || [];
+    listeners.push(listener);
+    this.listeners.set(name, listeners);
+  }
+
+  async dispatch(name) {
+    await Promise.all((this.listeners.get(name) || []).map((listener) => listener({})));
+  }
+}
+
+test("media errors keep cue timing available for an external player", async () => {
+  const selectors = [
+    "#video",
+    "#media-fallback",
+    "#copy-active-time",
+    "#media-fallback-status",
+    "#cue-list",
+    "#cue-template",
+    "#file-name",
+    "#cue-count",
+    "#issue-count",
+    "#active-time",
+    "#active-text",
+    "#message",
+    "#search",
+    "#direction",
+    "#save",
+  ];
+  const nodes = new Map(selectors.map((selector) => [selector, new FakeElement()]));
+  nodes.get("#media-fallback").hidden = true;
+  nodes.get("#copy-active-time").disabled = true;
+  const copied = [];
+  const context = vm.createContext({
+    URLSearchParams,
+    document: {querySelector: (selector) => nodes.get(selector)},
+    fetch: () => new Promise(() => {}),
+    navigator: {clipboard: {writeText: async (value) => copied.push(value)}},
+    structuredClone,
+    window: {
+      LingoMuxReviewSaveState: saveState(),
+      addEventListener: () => {},
+      location: {search: "?token=test-token"},
+    },
+  });
+  vm.runInContext(appSource, context);
+
+  await nodes.get("#video").dispatch("error");
+
+  assert.equal(nodes.get("#video").hidden, true);
+  assert.equal(nodes.get("#media-fallback").hidden, false);
+
+  vm.runInContext(
+    'state.activeCueIndex = 0; elements.activeTime.textContent = "00:17:42.250";',
+    context,
+  );
+  await nodes.get("#copy-active-time").dispatch("click");
+
+  assert.deepEqual(copied, ["00:17:42.250"]);
+  assert.equal(nodes.get("#media-fallback-status").textContent, "Cue time copied");
 });
