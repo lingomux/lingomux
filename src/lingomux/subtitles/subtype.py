@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import Protocol
 
@@ -9,7 +10,7 @@ TITLE_WORDS = re.compile(r"[^\w]+", flags=re.UNICODE)
 
 class SubtitleStream(Protocol):
     title: str | None
-    disposition: dict[str, int]
+    disposition: Mapping[str, int]
 
 
 class SubtitleSubtype(StrEnum):

@@ -224,8 +224,8 @@ def plan_pipeline(
 
 
 def _select_source(
-    all_streams: list[StreamInfo],
-    text_streams: list[StreamInfo],
+    all_streams: Sequence[StreamInfo],
+    text_streams: Sequence[StreamInfo],
     requested_language: str | None,
     requested_index: int | None,
 ) -> StreamInfo | None:

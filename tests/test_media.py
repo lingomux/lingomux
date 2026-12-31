@@ -8,7 +8,7 @@ from pytest import MonkeyPatch
 from lingomux.errors import InvalidInputError
 from lingomux.media.extract import extract_subtitle
 from lingomux.media.ffprobe import FFPROBE_TIMEOUT_SECONDS, parse_probe_document, probe_media
-from lingomux.media.models import MediaReport, StreamInfo
+from lingomux.media.models import ChapterInfo, MediaReport, StreamInfo
 from lingomux.media.mux import mux_subtitle, validate_subtitle_title
 from lingomux.media.verify import VerificationReport
 from lingomux.paths import promote_outputs
@@ -39,6 +39,84 @@ def test_streams_of_type() -> None:
     report = parse_probe_document(Path("sample.mkv"), payload)
 
     assert [stream.index for stream in report.streams_of_type("subtitle")] == [2]
+
+
+def test_media_report_collections_are_immutable_and_serialize_as_json() -> None:
+    report = MediaReport(
+        path="sample.mkv",
+        format_name="matroska",
+        streams=[
+            StreamInfo(
+                index=1,
+                kind="audio",
+                codec="aac",
+                disposition={"default": 1},
+                tags={"language": "eng"},
+            )
+        ],
+        chapters=[ChapterInfo(id=1, start_seconds=0, end_seconds=10, title="Opening")],
+        tags={"title": "Sample"},
+    )
+
+    with pytest.raises(AttributeError):
+        cast(list[StreamInfo], report.streams).append(
+            StreamInfo(index=2, kind="audio", codec="aac")
+        )
+    with pytest.raises(AttributeError):
+        cast(list[ChapterInfo], report.chapters).clear()
+    with pytest.raises(TypeError):
+        cast(dict[str, str], report.tags)["title"] = "Changed"
+    with pytest.raises(TypeError):
+        cast(dict[str, int], report.streams[0].disposition)["default"] = 0
+    with pytest.raises(TypeError):
+        cast(dict[str, str], report.streams[0].tags)["language"] = "fra"
+
+    assert report.model_dump(mode="json") == {
+        "path": "sample.mkv",
+        "format_name": "matroska",
+        "format_long_name": None,
+        "duration_seconds": None,
+        "size_bytes": None,
+        "bit_rate": None,
+        "streams": [
+            {
+                "index": 1,
+                "kind": "audio",
+                "codec": "aac",
+                "codec_long_name": None,
+                "profile": None,
+                "language": "und",
+                "title": None,
+                "start_seconds": None,
+                "duration_seconds": None,
+                "bit_rate": None,
+                "width": None,
+                "height": None,
+                "pixel_format": None,
+                "sample_rate": None,
+                "channels": None,
+                "channel_layout": None,
+                "frame_rate": None,
+                "extradata_hash": None,
+                "disposition": {"default": 1},
+                "tags": {"language": "eng"},
+            }
+        ],
+        "chapters": [
+            {
+                "id": 1,
+                "start_seconds": 0.0,
+                "end_seconds": 10.0,
+                "title": "Opening",
+            }
+        ],
+        "tags": {"title": "Sample"},
+    }
+    schema = MediaReport.model_json_schema()["properties"]
+    assert schema["streams"]["type"] == "array"
+    assert schema["chapters"]["type"] == "array"
+    assert schema["tags"]["type"] == "object"
+    assert report.model_copy(deep=True).model_dump(mode="json") == report.model_dump(mode="json")
 
 
 def test_probe_media_sets_a_command_timeout(
