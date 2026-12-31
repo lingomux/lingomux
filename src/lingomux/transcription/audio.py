@@ -101,7 +101,15 @@ def select_audio_track(
         _selection(stream, requested_language=requested_language, explicit=False)
         for stream in candidates
     ]
-    return max(selections, key=lambda item: (item.score, -item.stream_index))
+    best_score = max(item.score for item in selections)
+    best = sorted(
+        (item for item in selections if item.score == best_score),
+        key=lambda item: item.stream_index,
+    )
+    if len(best) > 1:
+        indexes = ", ".join(str(item.stream_index) for item in best)
+        raise InvalidInputError(f"Audio streams {indexes} are equally suitable; pass --audio-track")
+    return best[0]
 
 
 def _selection(

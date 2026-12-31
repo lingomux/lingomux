@@ -50,6 +50,21 @@ def test_audio_selection_avoids_commentary() -> None:
     assert selection.stream_index == 2
 
 
+def test_audio_selection_rejects_equally_suitable_tracks() -> None:
+    with pytest.raises(
+        InvalidInputError,
+        match=r"Audio streams 2, 4 are equally suitable; pass --audio-track",
+    ):
+        select_audio_track(
+            report(
+                StreamInfo(index=4, kind="audio", codec="aac", language="eng"),
+                StreamInfo(index=2, kind="audio", codec="aac", language="eng"),
+                StreamInfo(index=6, kind="audio", codec="aac", language="fas"),
+            ),
+            language="en",
+        )
+
+
 def test_audio_selection_respects_an_explicit_stream() -> None:
     selection = select_audio_track(
         report(
