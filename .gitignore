@@ -1,4 +1,5 @@
 .venv/
+.package-check/
 .pytest_cache/
 .hypothesis/
 .ruff_cache/

@@ -55,6 +55,11 @@ jobs:
           uv run --python 3.14 pytest -m "not integration"
       - name: Build wheel and source archive
         run: uv build
+      - name: Check source archive contents
+        shell: powershell
+        run: |
+          $archive = (Get-ChildItem dist -Filter '*.tar.gz' | Select-Object -First 1).FullName
+          uv run --python 3.12 python scripts/check_source_archive.py $archive
       - name: Check installed wheel
         run: |
           uv venv --clear .package-check --python 3.12
