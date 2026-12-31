@@ -109,6 +109,7 @@ function renderDocument(payload) {
   state.revision = payload.revision;
   state.document = structuredClone(payload.document);
   state.cards = [];
+  state.direction = payload.direction;
   window.LingoMuxReviewSaveState.reset(state.saveTracker);
   elements.fileName.textContent = payload.path.split(/[\\/]/).pop();
   elements.list.replaceChildren();

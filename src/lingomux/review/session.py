@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 
 from lingomux.errors import InvalidInputError
+from lingomux.languages import is_rtl_language
 from lingomux.review.models import ReviewDocument, ReviewSaveRequest, ReviewSaveResult
 from lingomux.subtitles import read_subtitle, write_srt
 
@@ -16,6 +17,7 @@ def load_review_document(path: Path, *, language: str = "und") -> ReviewDocument
     return ReviewDocument(
         path=source,
         revision=hashlib.sha256(content).hexdigest(),
+        direction="rtl" if is_rtl_language(language) else "ltr",
         document=read_subtitle(source, language=language),
     )
 

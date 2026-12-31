@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -12,6 +13,7 @@ class ReviewDocument(BaseModel):
 
     path: Path
     revision: str = Field(pattern=r"^[0-9a-f]{64}$")
+    direction: Literal["ltr", "rtl"]
     document: TimedDocument
 
 
