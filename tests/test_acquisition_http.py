@@ -1,6 +1,10 @@
+import io
+import urllib.error
 import urllib.request
+from email.message import Message
 
 import pytest
+from pytest import MonkeyPatch
 
 from lingomux.acquisition.http import HttpPayload, ProviderHttpClient
 from lingomux.acquisition.network import ProviderNetworkPolicy
@@ -199,6 +203,31 @@ def test_provider_http_client_keeps_client_errors_permanent() -> None:
     )
 
     with pytest.raises(ExternalToolError) as captured:
+        client.request_json("GET", "https://api.example.com/search", headers={})
+
+    assert not isinstance(captured.value, RetryableProviderError)
+
+
+def test_urlopen_client_keeps_http_errors_permanent(monkeypatch: MonkeyPatch) -> None:
+    def reject_request(*_args: object, **_kwargs: object) -> None:
+        headers = Message()
+        headers["Content-Type"] = "application/json"
+        raise urllib.error.HTTPError(
+            "https://api.example.com/search",
+            401,
+            "Unauthorized",
+            headers,
+            io.BytesIO(b"invalid credentials"),
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", reject_request)
+    client = ProviderHttpClient(
+        provider_name="Example",
+        policy=ProviderNetworkPolicy(allow_network=True),
+        allowed_hosts=frozenset({"api.example.com"}),
+    )
+
+    with pytest.raises(ExternalToolError, match="HTTP 401: invalid credentials") as captured:
         client.request_json("GET", "https://api.example.com/search", headers={})
 
     assert not isinstance(captured.value, RetryableProviderError)

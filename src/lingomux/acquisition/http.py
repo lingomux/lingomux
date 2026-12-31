@@ -148,7 +148,16 @@ def _urlopen_transport(
     timeout: float,
     maximum_bytes: int,
 ) -> HttpPayload:
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    try:
+        response = urllib.request.urlopen(request, timeout=timeout)
+    except urllib.error.HTTPError as error:
+        return HttpPayload(
+            status=error.code,
+            final_url=error.url,
+            headers=dict(error.headers.items()),
+            content=error.read(maximum_bytes + 1),
+        )
+    with response:
         content = response.read(maximum_bytes + 1)
         return HttpPayload(
             status=response.status,
