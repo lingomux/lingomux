@@ -18,7 +18,7 @@ from lingomux.studio import build_command_catalog, create_studio_server
 
 def main() -> None:
     studio = files("lingomux.studio").joinpath("static")
-    for name in ("index.html", "app.css", "drafts.js", "app.js"):
+    for name in ("index.html", "app.css", "drafts.js", "preferences.js", "app.js"):
         content = studio.joinpath(name).read_bytes()
         if not content:
             raise RuntimeError(f"Installed Studio asset is empty: {name}")

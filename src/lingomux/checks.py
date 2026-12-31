@@ -26,8 +26,16 @@ STATIC_CHECKS = (
         ("node", "--check", "src/lingomux/studio/static/drafts.js"),
     ),
     Check(
+        "Studio preference JavaScript",
+        ("node", "--check", "src/lingomux/studio/static/preferences.js"),
+    ),
+    Check(
         "Studio draft tests",
         ("node", "--test", "tests/js/studio_drafts.test.mjs"),
+    ),
+    Check(
+        "Studio preference tests",
+        ("node", "--test", "tests/js/studio_preferences.test.mjs"),
     ),
 )
 FULL_TESTS = Check(

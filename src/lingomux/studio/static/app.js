@@ -1477,13 +1477,12 @@ async function refreshAllData() {
 function toggleDirection() {
   const rtl = document.documentElement.dir !== "rtl";
   document.documentElement.dir = rtl ? "rtl" : "ltr";
-  window.localStorage.setItem("lingomux-direction", document.documentElement.dir);
+  window.LingoMuxPreferences.writeDirection(window, document.documentElement.dir);
   updateDirectionToggle();
 }
 
 function restoreDirection() {
-  const saved = window.localStorage.getItem("lingomux-direction");
-  document.documentElement.dir = ["ltr", "rtl"].includes(saved) ? saved : "ltr";
+  document.documentElement.dir = window.LingoMuxPreferences.readDirection(window);
   updateDirectionToggle();
 }
 
