@@ -21,6 +21,7 @@ from lingomux.acquisition.batch_runner import (
 )
 from lingomux.acquisition.download import (
     PreparedSubtitleDownload,
+    SubtitleDownloadEncoding,
     SubtitleDownloadPolicy,
     prepare_subtitle_download,
 )
@@ -103,6 +104,7 @@ __all__ = [
     "SubtitleCandidateRanking",
     "SubtitleDownloadResult",
     "SubtitleDownloadPolicy",
+    "SubtitleDownloadEncoding",
     "SubtitleSearchRequest",
     "SubtitleSearchResult",
     "extract_inspected_subtitle_archive",

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -26,11 +27,18 @@ DOWNLOAD_MEDIA_TYPES = {
 }
 
 
+class SubtitleDownloadEncoding(StrEnum):
+    UTF8 = "utf-8"
+    WINDOWS_1256 = "windows-1256"
+    WINDOWS_1252 = "windows-1252"
+
+
 class SubtitleDownloadPolicy(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     maximum_download_bytes: int = Field(default=20_000_000, gt=0)
     maximum_cues: int = Field(default=100_000, gt=0, le=1_000_000)
+    source_encoding: SubtitleDownloadEncoding = SubtitleDownloadEncoding.UTF8
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,7 +94,15 @@ def prepare_subtitle_download(
         raise InvalidInputError(
             f"Cannot read selected subtitle archive member: {selected.path}"
         ) from error
-    _validate_text_subtitle(extracted_path, rules, content=content)
+    normalized = _utf8_content(content, extracted_path, rules)
+    if normalized != content:
+        try:
+            extracted_path.write_bytes(normalized)
+        except OSError as error:
+            raise InvalidInputError(
+                f"Cannot convert selected subtitle archive member: {selected.path}"
+            ) from error
+    _validate_text_subtitle(extracted_path, rules)
     prepared = result.model_copy(
         update={
             "file_name": Path(selected.path).name,
@@ -118,7 +134,10 @@ def write_subtitle_download(
     target = prepare_output(output, overwrite=overwrite)
     staged = temporary_sibling(target)
     try:
-        staged.write_bytes(result.content)
+        content = result.content
+        if output_suffix in PARSEABLE_DOWNLOAD_SUFFIXES:
+            content = _utf8_content(content, target, rules)
+        staged.write_bytes(content)
         _validate_staged_download(staged, rules)
         promote_outputs(((staged, target),), overwrite=overwrite)
     except OSError as error:
@@ -151,19 +170,24 @@ def _validate_staged_download(path: Path, policy: SubtitleDownloadPolicy) -> Non
     _validate_text_subtitle(path, policy)
 
 
-def _validate_text_subtitle(
-    path: Path,
-    policy: SubtitleDownloadPolicy,
-    *,
-    content: bytes | None = None,
-) -> None:
+def _utf8_content(content: bytes, path: Path, policy: SubtitleDownloadPolicy) -> bytes:
+    encoding = policy.source_encoding
+    codec = "utf-8-sig" if encoding == SubtitleDownloadEncoding.UTF8 else encoding.value
     try:
-        raw_content = path.read_bytes() if content is None else content
-        raw_content.decode("utf-8-sig")
+        decoded = content.decode(codec)
     except UnicodeDecodeError as error:
-        raise InvalidInputError(f"Downloaded subtitle is not valid UTF-8: {path.name}") from error
-    except OSError as error:
-        raise InvalidInputError(f"Cannot read downloaded subtitle: {path}") from error
+        raise InvalidInputError(
+            f"Downloaded subtitle is not valid {encoding.value.upper()}: {path.name}"
+        ) from error
+    normalized = content if encoding == SubtitleDownloadEncoding.UTF8 else decoded.encode("utf-8")
+    if len(normalized) > policy.maximum_download_bytes:
+        raise InvalidInputError(
+            f"Downloaded subtitle exceeds the {policy.maximum_download_bytes} byte limit"
+        )
+    return normalized
+
+
+def _validate_text_subtitle(path: Path, policy: SubtitleDownloadPolicy) -> None:
     document = read_subtitle(path)
     if not document.cues:
         raise InvalidInputError("Downloaded subtitle contains no cues")

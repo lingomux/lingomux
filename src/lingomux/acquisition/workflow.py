@@ -7,6 +7,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from lingomux.acquisition.download import (
+    SubtitleDownloadEncoding,
     SubtitleDownloadPolicy,
     prepare_subtitle_download,
     write_subtitle_download,
@@ -73,6 +74,7 @@ def acquire_media_subtitle(
     allow_tied_best: bool = False,
     archive_member: str | None = None,
     limits: AcquisitionRequestLimits | None = None,
+    source_encoding: SubtitleDownloadEncoding = SubtitleDownloadEncoding.UTF8,
     sync_audio: bool = False,
     audio_stream_index: int | None = None,
     audio_search_us: int = 30_000_000,
@@ -144,7 +146,8 @@ def acquire_media_subtitle(
             )
             downloaded = provider.download(candidate, limits=request_limits)
             download_policy = SubtitleDownloadPolicy(
-                maximum_download_bytes=request_limits.max_download_bytes
+                maximum_download_bytes=request_limits.max_download_bytes,
+                source_encoding=source_encoding,
             )
             prepared = prepare_subtitle_download(
                 downloaded,

@@ -333,11 +333,15 @@ def test_acquire_uses_default_output_and_short_options(
         assert kwargs["output"] is None
         assert kwargs["sync_audio"] is False
         assert kwargs["archive_member"] is None
+        assert kwargs["source_encoding"] == "windows-1256"
         return report
 
     monkeypatch.setattr("lingomux.cli.acquire_media_subtitle", fake_acquire)
 
-    invoked = runner.invoke(app, ["acquire", str(media), "-l", "fa", "--allow-network"])
+    invoked = runner.invoke(
+        app,
+        ["acquire", str(media), "-l", "fa", "--allow-network", "--source-encoding", "windows-1256"],
+    )
 
     assert invoked.exit_code == 0
     assert str(output) in invoked.stdout

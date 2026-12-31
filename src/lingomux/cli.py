@@ -15,6 +15,7 @@ from lingomux.acquisition import (
     AcquisitionRequestLimits,
     ProviderNetworkPolicy,
     SubtitleAcquisitionProvider,
+    SubtitleDownloadEncoding,
     acquire_directory_subtitles,
     acquire_media_subtitle,
 )
@@ -102,6 +103,10 @@ InputFile = Annotated[
 OutputFile = Annotated[
     Path,
     typer.Option("--output", "-o", file_okay=True, dir_okay=False, resolve_path=True),
+]
+DownloadEncodingOption = Annotated[
+    SubtitleDownloadEncoding,
+    typer.Option(help="Encoding of downloaded subtitle text. Output is UTF-8."),
 ]
 
 
@@ -326,6 +331,7 @@ def fetch_subtitle(
     max_candidates: Annotated[int, typer.Option(min=1, max=1_000)] = 50,
     max_bytes: Annotated[int, typer.Option(min=1, max=100_000_000)] = 20_000_000,
     timeout: Annotated[float, typer.Option(min=1, max=300)] = 30.0,
+    source_encoding: DownloadEncodingOption = SubtitleDownloadEncoding.UTF8,
     allow_network: Annotated[
         bool,
         typer.Option(help="Permit OpenSubtitles network requests."),
@@ -360,7 +366,9 @@ def fetch_subtitle(
             downloaded,
             output,
             overwrite=overwrite,
-            policy=SubtitleDownloadPolicy(maximum_download_bytes=max_bytes),
+            policy=SubtitleDownloadPolicy(
+                maximum_download_bytes=max_bytes, source_encoding=source_encoding
+            ),
         )
     except LingoMuxError as error:
         typer.echo(f"error: {error}", err=True)
@@ -442,6 +450,7 @@ def fetch_title(
     max_candidates: Annotated[int, typer.Option(min=1, max=1_000)] = 50,
     max_bytes: Annotated[int, typer.Option(min=1, max=100_000_000)] = 20_000_000,
     timeout: Annotated[float, typer.Option(min=1, max=300)] = 30.0,
+    source_encoding: DownloadEncodingOption = SubtitleDownloadEncoding.UTF8,
     allow_network: Annotated[
         bool,
         typer.Option(help="Permit OpenSubtitles network requests."),
@@ -475,7 +484,9 @@ def fetch_title(
             downloaded,
             output,
             overwrite=overwrite,
-            policy=SubtitleDownloadPolicy(maximum_download_bytes=max_bytes),
+            policy=SubtitleDownloadPolicy(
+                maximum_download_bytes=max_bytes, source_encoding=source_encoding
+            ),
         )
     except (LingoMuxError, ValueError) as error:
         typer.echo(f"error: {error}", err=True)
@@ -520,6 +531,7 @@ def acquire_subtitle(
     max_candidates: Annotated[int, typer.Option(min=1, max=1_000)] = 50,
     max_bytes: Annotated[int, typer.Option(min=1, max=100_000_000)] = 20_000_000,
     timeout: Annotated[float, typer.Option(min=1, max=300)] = 30.0,
+    source_encoding: DownloadEncodingOption = SubtitleDownloadEncoding.UTF8,
     allow_network: Annotated[
         bool,
         typer.Option(help="Permit OpenSubtitles network requests."),
@@ -572,6 +584,7 @@ def acquire_subtitle(
             candidate_id=candidate_id,
             archive_member=archive_member,
             limits=limits,
+            source_encoding=source_encoding,
             sync_audio=sync_audio,
             audio_stream_index=audio_track,
             audio_search_us=round(sync_search_seconds * 1_000_000),

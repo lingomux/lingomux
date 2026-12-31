@@ -5,6 +5,7 @@ import pytest
 from pytest import MonkeyPatch
 
 from lingomux.acquisition.download import (
+    SubtitleDownloadEncoding,
     SubtitleDownloadPolicy,
     prepare_subtitle_download,
     write_subtitle_download,
@@ -112,6 +113,41 @@ def test_write_subtitle_download_rejects_non_utf8_ass(tmp_path: Path) -> None:
 
     with pytest.raises(InvalidInputError, match="not valid UTF-8"):
         write_subtitle_download(result, output)
+
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("archived", [False, True])
+def test_persian_windows_download_is_published_as_utf8(tmp_path: Path, archived: bool) -> None:
+    subtitle = "1\n00:00:00,000 --> 00:00:01,000\nقطار از راه آمد.\n"
+    raw = subtitle.encode("windows-1256")
+    result = download_result().model_copy(update={"content": raw})
+    if archived:
+        archive = tmp_path / "source.zip"
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as package:
+            package.writestr("release/Example.fa.srt", raw)
+        result = result.model_copy(
+            update={"file_name": "source.zip", "content": archive.read_bytes()}
+        )
+    policy = SubtitleDownloadPolicy(source_encoding=SubtitleDownloadEncoding.WINDOWS_1256)
+    prepared = prepare_subtitle_download(result, tmp_path / "work", policy=policy)
+
+    output = write_subtitle_download(prepared.result, tmp_path / "Example.fa.srt", policy=policy)
+
+    assert output.read_bytes() == subtitle.encode("utf-8")
+    assert prepared.archive_member == ("release/Example.fa.srt" if archived else None)
+
+
+def test_legacy_conversion_rechecks_expanded_size(tmp_path: Path) -> None:
+    raw = "1\n00:00:00,000 --> 00:00:01,000\nCafé\n".encode("windows-1252")
+    result = download_result().model_copy(update={"content": raw})
+    output = tmp_path / "Example.srt"
+    policy = SubtitleDownloadPolicy(
+        source_encoding=SubtitleDownloadEncoding.WINDOWS_1252, maximum_download_bytes=len(raw)
+    )
+
+    with pytest.raises(InvalidInputError, match="byte limit"):
+        write_subtitle_download(result, output, policy=policy)
 
     assert not output.exists()
 
