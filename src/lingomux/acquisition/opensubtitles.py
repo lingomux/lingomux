@@ -102,15 +102,18 @@ class OpenSubtitlesProvider:
                 f"OpenSubtitles download exceeds {limits.max_download_bytes} bytes"
             )
         file_name = response.file_name or candidate.file_name or f"subtitle-{file_id}.srt"
-        return SubtitleDownloadResult(
-            provider_id=self.identity.provider_id,
-            candidate_id=candidate.candidate_id,
-            file_name=file_name,
-            media_type=_download_media_type(downloaded.headers, file_name),
-            content=downloaded.content,
-            attribution=self.identity.attribution,
-            terms_url=self.identity.terms_url,
-        )
+        try:
+            return SubtitleDownloadResult(
+                provider_id=self.identity.provider_id,
+                candidate_id=candidate.candidate_id,
+                file_name=file_name,
+                media_type=_download_media_type(downloaded.headers, file_name),
+                content=downloaded.content,
+                attribution=self.identity.attribution,
+                terms_url=self.identity.terms_url,
+            )
+        except ValidationError as error:
+            raise ExternalToolError("OpenSubtitles returned invalid download data") from error
 
     def _headers(self) -> dict[str, str]:
         return {

@@ -336,3 +336,38 @@ def test_opensubtitles_download_honors_request_limit() -> None:
 
     with pytest.raises(ExternalToolError, match="exceeds 4 bytes"):
         provider.download(candidate, limits=AcquisitionRequestLimits(max_download_bytes=4))
+
+
+def test_opensubtitles_download_rejects_unsafe_response_file_name() -> None:
+    def transport(
+        request: urllib.request.Request,
+        *,
+        timeout: float,
+        maximum_bytes: int,
+    ) -> HttpPayload:
+        content = (
+            b'{"link":"https://dl.opensubtitles.com/download/501","file_name":"../escape.srt"}'
+            if request.full_url.endswith("/download")
+            else b"subtitle data"
+        )
+        return HttpPayload(
+            status=200,
+            final_url=request.full_url,
+            headers={},
+            content=content,
+        )
+
+    provider = OpenSubtitlesProvider(
+        api_key=SecretStr("example-api-key"),
+        policy=ProviderNetworkPolicy(allow_network=True),
+        transport=transport,
+    )
+    candidate = SubtitleCandidate(
+        provider_id="opensubtitles",
+        candidate_id="file:501",
+        language="fa",
+        file_name="Example.fa.srt",
+    )
+
+    with pytest.raises(ExternalToolError, match="returned invalid download data"):
+        provider.download(candidate, limits=AcquisitionRequestLimits())
